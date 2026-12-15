@@ -252,3 +252,28 @@ def test_cors_headers():
         "http://localhost:3000",
     )
     assert "POST" in response.headers.get("access-control-allow-methods", "")
+
+
+@pytest.mark.parametrize(
+    "body,role,expected",
+    [
+        ({"model": "gpt-4o"}, "Admin", 400),
+        ({"model": "unknown", "messages": [{"role": "user", "content": "hi"}]}, "Admin", 400),
+        ({"model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}]}, "developer", 403),
+    ],
+)
+def test_denied_request_never_reserves_or_dispatches(body, role, expected):
+    async def identify(req):
+        req.state.role = role
+        return req
+
+    with patch("gateway.main.auth_middleware", new=identify), patch(
+        "gateway.main.budget_check_middleware", new_callable=AsyncMock
+    ) as reserve, patch("gateway.main.call_openai_fallback") as fallback, patch(
+        "gateway.main.call_anthropic_non_streaming"
+    ) as primary:
+        response = client.post("/v1/chat/completions", json=body)
+    assert response.status_code == expected
+    reserve.assert_not_awaited()
+    fallback.assert_not_called()
+    primary.assert_not_called()

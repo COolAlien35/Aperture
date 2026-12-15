@@ -33,3 +33,7 @@ On the initial checkout, docker compose config --quiet failed on a missing .env 
 10. Recovery, release and cleanup. Verify restore, attribution, release gates and resource audit.
 
 Team ownership and personal contribution claims await contributor confirmation.
+
+## Separate-machine verification
+
+Run the container build, Compose startup, readiness and authenticated mock completion on a machine with adequate disk capacity. Verify the matching persisted usage record before marking the local-stack gate complete. The original machine's image pull ended with a container storage I/O error. Python unit and mocked HTTP tests run independently with make test-unit.

@@ -27,6 +27,7 @@ import os
 import boto3
 from contextlib import asynccontextmanager
 
+from gateway.auth.rbac import can_access_model
 from gateway.middleware.auth import auth_middleware
 from gateway.middleware.budget import budget_check_middleware
 from gateway.models import ChatCompletionRequest
@@ -197,22 +198,16 @@ async def chat_completions(request: Request):
     6. Reconciliation (Person B hook, in streaming.py finally block)
     7. Publish usage event to Kafka (Person C) — fire-and-forget
     """
-    # ── Step 2: Auth (Person B's stub — always passes for now) ──
     request = await auth_middleware(request)
 
-    # ── Step 3: Budget check (Person B's stub — always allows for now) ──
-    request = await budget_check_middleware(request)
-
-    # ── Step 4: Parse and validate the request body ──
     try:
         body = await request.json()
         chat_request = ChatCompletionRequest(**body)
-    except Exception as e:
-        logger.warning(f"Invalid request body: {e}")
+    except (ValueError, TypeError):
         return JSONResponse(
             content={
                 "error": {
-                    "message": f"Invalid request: {str(e)}",
+                    "message": "Invalid chat completion request.",
                     "type": "invalid_request_error",
                     "code": "invalid_request",
                 }
@@ -222,20 +217,6 @@ async def chat_completions(request: Request):
 
     original_model = chat_request.model
     is_streaming = chat_request.stream
-
-    # ── Step 5: Circuit breaker check ──
-    if anthropic_breaker.should_route_to_fallback():
-        logger.info(
-            f"Circuit breaker OPEN — routing to OpenAI fallback "
-            f"(request_id={request.state.request_id})"
-        )
-        # OpenAI fallback: the request is already in OpenAI format,
-        # so we pass it through directly.
-        response = await call_openai_fallback(request, body)
-
-        # Record success/failure for the fallback too
-        # (though we don't circuit-break OpenAI in this version)
-        return response
 
     # ── Step 6: Translate to Anthropic format ──
     try:
@@ -252,6 +233,28 @@ async def chat_completions(request: Request):
             },
             status_code=400,
         )
+
+    if not can_access_model(request.state.role, original_model):
+        return JSONResponse(
+            content={"error": {"message": "Model access denied", "code": "forbidden"}},
+            status_code=403,
+        )
+
+    request = await budget_check_middleware(request)
+
+    # ── Step 5: Circuit breaker check ──
+    if anthropic_breaker.should_route_to_fallback():
+        logger.info(
+            f"Circuit breaker OPEN — routing to OpenAI fallback "
+            f"(request_id={request.state.request_id})"
+        )
+        # OpenAI fallback: the request is already in OpenAI format,
+        # so we pass it through directly.
+        response = await call_openai_fallback(request, body)
+
+        # Record success/failure for the fallback too
+        # (though we don't circuit-break OpenAI in this version)
+        return response
 
     # ── Step 7: Call Anthropic (streaming or non-streaming) ──
     try:

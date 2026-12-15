@@ -25,6 +25,13 @@ async def require_auth(request: Request) -> Request:
     return await auth_middleware(request)
 
 
+def authenticated_team(request: Request, requested_team: Optional[str]) -> str:
+    team = request.state.team_id
+    if not team or (requested_team is not None and requested_team != team):
+        raise HTTPException(status_code=403, detail="Team access denied")
+    return team
+
+
 def require_admin_or_lead(request: Request):
     role = getattr(request.state, "role", "").lower()
     if role not in ["admin", "team lead"]:
@@ -90,6 +97,7 @@ async def get_budget_requests(
 ):
     """List pending budget requests."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
@@ -112,6 +120,7 @@ async def approve_request(
 ):
     """Admin approves a budget request, automatically increasing the live Redis limit."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
@@ -144,6 +153,7 @@ async def deny_request(
 ):
     """Admin denies a budget request."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
@@ -174,6 +184,7 @@ from gateway.budget.forecasting import calculate_forecast
 async def get_forecast(team_id: str, request: Request):
     """Predictive overage forecasting for a team's budget."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
 
     redis_client = getattr(request.app.state, "redis", None)
 
@@ -218,6 +229,7 @@ from gateway.budget.summary import generate_spend_summary
 async def get_spend_summary(team_id: str, request: Request):
     """Generates a plain-language spend summary for the dashboard."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
 
     redis_client = getattr(request.app.state, "redis", None)
 
