@@ -28,3 +28,17 @@ async def test_dispatch_requires_confirmed_reservation(result, status):
     args = store.evalsha.await_args.args
     assert args[1] == 2
     assert args[3] == "budget:limit:tenant"
+
+
+@pytest.mark.asyncio
+async def test_admission_records_the_exact_redis_key_used_for_the_hold():
+    store = AsyncMock()
+    store.evalsha.return_value = 1
+    request = SimpleNamespace(
+        state=SimpleNamespace(team_id="tenant"),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha")),
+        json=AsyncMock(return_value={"model": "gpt-4", "max_tokens": 8}),
+    )
+    await budget_check_middleware(request)
+    assert request.state.reservation_usage_key == store.evalsha.await_args.args[2]
+    assert request.state.reservation_usage_key.startswith("usage:tenant:")

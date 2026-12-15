@@ -20,9 +20,10 @@ async def budget_check_middleware(request: Request) -> Request:
         body["model"], prompt_tokens=50, requested_max_tokens=max_tokens
     )
     month = datetime.now(timezone.utc).strftime("%Y-%m")
+    usage_key = f"usage:{team_id}:{month}"
     try:
         result = await redis_client.evalsha(
-            script_sha, 2, f"usage:{team_id}:{month}", f"budget:limit:{team_id}",
+            script_sha, 2, usage_key, f"budget:limit:{team_id}",
             "RESERVE", str(estimated_cost),
         )
     except RedisError:
@@ -33,6 +34,7 @@ async def budget_check_middleware(request: Request) -> Request:
     if result != 1:
         raise HTTPException(status_code=503, detail="Budget policy unavailable")
 
+    request.state.reservation_usage_key = usage_key
     request.state.reserved = True
     request.state.estimated_cost = estimated_cost
     return request
