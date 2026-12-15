@@ -1,0 +1,30 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
+from redis.exceptions import TimeoutError
+
+from gateway.middleware.budget import budget_check_middleware
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("result,status", [(0, 402), (-1, 503), (None, 503), (TimeoutError(), 503)])
+async def test_dispatch_requires_confirmed_reservation(result, status):
+    store = AsyncMock()
+    if isinstance(result, Exception):
+        store.evalsha.side_effect = result
+    else:
+        store.evalsha.return_value = result
+    request = SimpleNamespace(
+        state=SimpleNamespace(team_id="tenant"),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha")),
+        json=AsyncMock(return_value={"model": "gpt-4", "max_completion_tokens": 12}),
+    )
+    with pytest.raises(HTTPException) as error:
+        await budget_check_middleware(request)
+    assert error.value.status_code == status
+    assert not getattr(request.state, "reserved", False)
+    args = store.evalsha.await_args.args
+    assert args[1] == 2
+    assert args[3] == "budget:limit:tenant"

@@ -4,14 +4,17 @@
 -- KEYS[1]: The budget usage key (e.g., 'usage:team_id:YYYY-MM')
 -- ARGV[1]: Action ('RESERVE' or 'RECONCILE')
 -- ARGV[2]: Amount to add/subtract (Estimated cost for RESERVE, Cost Difference for RECONCILE)
--- ARGV[3]: Maximum budget limit (Only used for RESERVE)
+-- KEYS[2]: Configured tenant limit (RESERVE only)
 
 local usage_key = KEYS[1]
 local action = ARGV[1]
 
 if action == 'RESERVE' then
     local estimated_cost = tonumber(ARGV[2])
-    local budget_limit = tonumber(ARGV[3])
+    local budget_limit = tonumber(redis.call('GET', KEYS[2]) or "")
+    if not budget_limit or budget_limit ~= budget_limit or budget_limit < 0 or budget_limit == math.huge then
+        return -1
+    end
     
     -- Get current usage, default to 0 if it doesn't exist
     local current_usage = tonumber(redis.call('GET', usage_key) or "0")
