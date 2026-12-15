@@ -12,6 +12,7 @@ Tests cover:
 """
 
 import pytest
+from pydantic import ValidationError
 from gateway.models import (
     ChatMessage,
     ChatCompletionRequest,
@@ -35,11 +36,11 @@ class TestModels:
     def test_chat_message_list_blocks(self):
         msg = ChatMessage(role="user", content=[{"type": "text", "text": "block"}])
         assert isinstance(msg.content, list)
-        assert msg.content[0]["text"] == "block"
+        assert msg.content[0].text == "block"
 
     def test_chat_message_none_content(self):
-        msg = ChatMessage(role="assistant", content=None)
-        assert msg.content is None or msg.content == ""
+        with pytest.raises(ValidationError):
+            ChatMessage(role="assistant", content=None)
 
     def test_chat_completion_request_defaults(self):
         req = ChatCompletionRequest(
@@ -107,15 +108,10 @@ class TestModels:
         )
         assert err.error["code"] == "budget_exceeded"
 
-    def test_request_allows_extra_parameters(self):
-        """Requests with custom fields (user, seed, response_format) don't error."""
-        req = ChatCompletionRequest(
-            model="gpt-4o",
-            messages=[ChatMessage(role="user", content="Hi", custom_metadata="test")],
-            user="org-user-99",
-            seed=42,
-            max_completion_tokens=2048,
-        )
-        assert req.max_completion_tokens == 2048
-        assert req.model_extra.get("user") == "org-user-99"
-        assert req.model_extra.get("seed") == 42
+    @pytest.mark.parametrize("option", ["user", "seed", "response_format", "tools"])
+    def test_request_rejects_unsupported_parameters(self, option):
+        with pytest.raises(ValidationError):
+            ChatCompletionRequest(
+                model="gpt-4o", messages=[ChatMessage(role="user", content="Hi")],
+                **{option: "unsupported"},
+            )

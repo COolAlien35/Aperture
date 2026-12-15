@@ -7,31 +7,49 @@ are a shared contract. Do NOT rename without team agreement.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, ConfigDict
-from typing import Any
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from typing import Annotated, Any, Literal
 
 # ──────────────────────────────────────────────
 # Request models (OpenAI-compatible public API)
 # ──────────────────────────────────────────────
 
 
+NonEmptyText = Annotated[str, Field(min_length=1)]
+OutputLimit = Annotated[int, Field(gt=0, le=4096)]
+
+
+class TextBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    type: Literal["text"]
+    text: NonEmptyText
+
+
 class ChatMessage(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    role: str  # "system" | "user" | "assistant" | "developer" | "tool"
-    content: str | list[Any] | None = ""  # string, content blocks, or None
+    model_config = ConfigDict(extra="forbid", strict=True)
+    role: Literal["system", "developer", "user", "assistant"]
+    content: NonEmptyText | Annotated[list[TextBlock], Field(min_length=1)]
 
 
 class ChatCompletionRequest(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    model: str
-    messages: list[ChatMessage]
-    max_tokens: int | None = None
-    max_completion_tokens: int | None = None
-    temperature: float | None = None
-    top_p: float | None = None
+    model_config = ConfigDict(extra="forbid", strict=True)
+    model: NonEmptyText
+    messages: list[ChatMessage] = Field(min_length=1)
+    max_tokens: OutputLimit | None = None
+    max_completion_tokens: OutputLimit | None = None
+    temperature: float | None = Field(default=None, ge=0, le=1)
+    top_p: float | None = Field(default=None, ge=0, le=1)
     stream: bool = False
-    stop: str | list[str] | None = None
-    n: int = 1
+    stop: NonEmptyText | Annotated[list[NonEmptyText], Field(min_length=1, max_length=4)] | None = None
+    n: int = Field(default=1, ge=1, le=1)
+
+    @model_validator(mode="after")
+    def check_options(self):
+        if self.max_tokens is not None and self.max_completion_tokens is not None:
+            raise ValueError("Specify one output-token limit")
+        if not any(message.role == "user" for message in self.messages):
+            raise ValueError("A user message is required")
+        return self
 
 
 # ──────────────────────────────────────────────

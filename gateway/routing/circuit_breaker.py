@@ -212,8 +212,6 @@ async def call_openai_fallback(
         "Content-Type": "application/json",
     }
 
-    # Ensure stream is False for non-streaming fallback
-    openai_payload["stream"] = False
 
     timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
 

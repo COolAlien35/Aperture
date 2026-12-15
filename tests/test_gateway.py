@@ -277,3 +277,33 @@ def test_denied_request_never_reserves_or_dispatches(body, role, expected):
     reserve.assert_not_awaited()
     fallback.assert_not_called()
     primary.assert_not_called()
+
+
+@pytest.mark.parametrize("options", [
+    {"tools": []}, {"response_format": {"type": "json_object"}}, {"n": 2},
+    {"max_completion_tokens": 0}, {"max_tokens": 4097},
+    {"max_tokens": 10, "max_completion_tokens": 20}, {"stream": "false"},
+    {"messages": [{"role": "tool", "content": "result"}]},
+    {"messages": [{"role": "user", "content": [{"type": "image_url"}]}]},
+    {"messages": [{"role": "assistant", "content": None, "tool_calls": []}]},
+])
+def test_unsupported_options_return_400_before_reservation(options):
+    body = {"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}], **options}
+    with patch("gateway.main.budget_check_middleware", new_callable=AsyncMock) as reserve:
+        response = client.post("/v1/chat/completions", json=body)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_request"
+    reserve.assert_not_awaited()
+
+
+def test_unavailable_stream_returns_503_without_reserving_or_dispatching():
+    with patch.object(anthropic_breaker, "should_route_to_fallback", return_value=True), patch(
+        "gateway.main.budget_check_middleware", new_callable=AsyncMock
+    ) as reserve, patch("gateway.main.call_openai_fallback") as fallback:
+        response = client.post("/v1/chat/completions", json={
+            "model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}], "stream": True,
+        })
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "streaming_unavailable"
+    reserve.assert_not_awaited()
+    fallback.assert_not_called()

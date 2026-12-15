@@ -240,10 +240,16 @@ async def chat_completions(request: Request):
             status_code=403,
         )
 
-    request = await budget_check_middleware(request)
+    use_fallback = anthropic_breaker.should_route_to_fallback()
+    if use_fallback and is_streaming:
+        return JSONResponse(
+            content={"error": {"message": "Streaming provider unavailable",
+                               "type": "server_error", "code": "streaming_unavailable"}},
+            status_code=503,
+        )
 
-    # ── Step 5: Circuit breaker check ──
-    if anthropic_breaker.should_route_to_fallback():
+    request = await budget_check_middleware(request)
+    if use_fallback:
         logger.info(
             f"Circuit breaker OPEN — routing to OpenAI fallback "
             f"(request_id={request.state.request_id})"
