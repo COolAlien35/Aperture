@@ -159,12 +159,18 @@ async def call_anthropic_non_streaming(
 
             # Fire usage event — fire-and-forget (design decision #7)
             usage = openai_response.get("usage", {})
+            reported = response_data.get("usage") or {}
+            counts_reported = all(
+                type(reported.get(field)) is int and reported[field] >= 0
+                for field in ("input_tokens", "output_tokens")
+            )
             await _publish_event_safe(
                 request=request,
                 original_model=original_model,
                 prompt_tokens=usage.get("prompt_tokens", 0),
                 completion_tokens=usage.get("completion_tokens", 0),
                 status="success",
+                usage_source="provider" if counts_reported else "unknown",
             )
 
             return JSONResponse(content=openai_response)
@@ -557,8 +563,7 @@ async def _publish_event_safe(
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "total_tokens": prompt_tokens + completion_tokens,
-            "estimated_cost_usd": 0.0,  # TODO: compute from pricing table
-            "actual_cost_usd": 0.0,  # TODO: compute from pricing table
+            "estimated_cost_usd": getattr(request.state, "estimated_cost", None),
             "status": status,
             "usage_source": usage_source,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

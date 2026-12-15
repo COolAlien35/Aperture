@@ -103,6 +103,9 @@ class TestCallAnthropicNonStreaming:
             assert data["usage"]["completion_tokens"] == 5
             assert data["_aperture"]["request_id"] == "test-req-123"
             mock_pub.assert_called_once()
+            event = mock_pub.await_args.args[0]
+            assert event.usage_source == "provider"
+            assert event.actual_cost_usd is None
 
     @pytest.mark.asyncio
     async def test_provider_error_status(self):
@@ -221,6 +224,7 @@ class TestCallAnthropicStreaming:
             event = kafka.send_and_wait.await_args.kwargs["value"]
             assert event["completion_tokens"] == reported
             assert event["usage_source"] == "provider"
+            assert event["actual_cost_usd"] is None
             assert anthropic_breaker.state.value == "closed"
 
     @pytest.mark.asyncio

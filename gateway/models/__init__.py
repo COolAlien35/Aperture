@@ -157,8 +157,8 @@ class UsageEvent(BaseModel):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
-    estimated_cost_usd: float = 0.0
-    actual_cost_usd: float = 0.0
+    estimated_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    actual_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     usage_source: Literal["provider", "estimated", "unknown"] = "unknown"
     status: str = "success"  # "success" | "error" | "partial"
     timestamp: str  # ISO 8601 UTC
@@ -182,14 +182,16 @@ class UsageEvent(BaseModel):
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
-            "actual_cost_usd": Decimal(str(self.actual_cost_usd)),
-            "estimated_cost_usd": Decimal(str(self.estimated_cost_usd)),
             "status": self.status,
             "usage_source": self.usage_source,
             "timestamp": self.timestamp,
             "GSI1PK": self.team_id,
             "GSI1SK": f"USAGE#{self.timestamp}",
         }
+        for field in ("estimated_cost_usd", "actual_cost_usd"):
+            value = getattr(self, field)
+            if value is not None:
+                item[field] = Decimal(str(value))
         if self.error_message:
             item["error_message"] = self.error_message
         return item

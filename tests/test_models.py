@@ -115,3 +115,19 @@ class TestModels:
                 model="gpt-4o", messages=[ChatMessage(role="user", content="Hi")],
                 **{option: "unsupported"},
             )
+
+
+@pytest.mark.parametrize("actual", [None, 0.0, 0.5])
+def test_unknown_and_measured_charges_remain_distinct(actual):
+    from decimal import Decimal
+    from gateway.models import UsageEvent
+
+    event = UsageEvent(request_id="r", key_id="k", team_id="t", model="m",
+                       timestamp="2026-12-15T00:00:00Z", actual_cost_usd=actual,
+                       estimated_cost_usd=0.75)
+    item = event.to_dynamodb_usage_item()
+    assert item["estimated_cost_usd"] == Decimal("0.75")
+    if actual is None:
+        assert "actual_cost_usd" not in item
+    else:
+        assert item["actual_cost_usd"] == Decimal(str(actual))
