@@ -158,7 +158,8 @@ class TestCallAnthropicNonStreaming:
 
 class TestCallAnthropicStreaming:
     @pytest.mark.asyncio
-    async def test_clean_streaming_completion(self):
+    @pytest.mark.parametrize("reported", [0, 4])
+    async def test_clean_streaming_completion(self, reported):
         req = _make_dummy_request()
         anthropic_breaker.reset()
 
@@ -180,9 +181,11 @@ class TestCallAnthropicStreaming:
             "\n",
         ]
 
+        kafka = AsyncMock()
+
         async def mock_aiter_lines():
             for line in sse_lines:
-                yield line
+                yield line.replace('"output_tokens":4', f'"output_tokens":{reported}')
 
         mock_resp = MagicMock()
         mock_resp.status_code = 200
@@ -193,7 +196,9 @@ class TestCallAnthropicStreaming:
         stream_context.__aenter__.return_value = mock_resp
         stream_context.__aexit__.return_value = None
 
-        with patch("httpx.AsyncClient.stream", return_value=stream_context):
+        with patch("httpx.AsyncClient.stream", return_value=stream_context), patch(
+            "gateway.events.producer.get_producer", return_value=kafka
+        ):
             streaming_resp = await call_anthropic_streaming(
                 req, {"model": "claude-sonnet-4-6", "messages": []}, "gpt-4o"
             )
@@ -212,7 +217,10 @@ class TestCallAnthropicStreaming:
             assert "Hello " in full_stream
             assert "World!" in full_stream
             assert req.state.prompt_tokens == 12
-            assert req.state.tokens_streamed_so_far == 4
+            assert req.state.tokens_streamed_so_far == reported
+            event = kafka.send_and_wait.await_args.kwargs["value"]
+            assert event["completion_tokens"] == reported
+            assert event["usage_source"] == "provider"
             assert anthropic_breaker.state.value == "closed"
 
     @pytest.mark.asyncio
@@ -298,7 +306,8 @@ class TestCallAnthropicStreaming:
                 pass
 
             mock_pub.assert_called_once()
-            event = mock_pub.call_args[0][0]
+            event = mock_pub.call_args[0][0].model_dump()
+            assert event["usage_source"] == "estimated"
             assert event["status"] == "partial"
             assert event["completion_tokens"] > 0
 
@@ -318,7 +327,7 @@ class TestSafeEventPublishing:
                 status="success",
             )
             mock_pub.assert_called_once()
-            called_event = mock_pub.call_args[0][0]
+            called_event = mock_pub.call_args[0][0].model_dump()
             assert called_event["request_id"] == "test-req-123"
             assert called_event["key_id"] == "test-key"
             assert called_event["team_id"] == "test-team"

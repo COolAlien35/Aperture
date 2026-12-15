@@ -149,6 +149,7 @@ async def publish_usage_event(event: UsageEvent) -> None:
         "estimated_cost_usd": event.estimated_cost_usd,
         "actual_cost_usd": event.actual_cost_usd,
         "status": event.status,
+        "usage_source": event.usage_source,
         "timestamp": event.timestamp,
         # Include error message only when present (saves space in the happy path)
         **({"error_message": event.error_message} if event.error_message else {}),

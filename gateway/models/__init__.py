@@ -159,6 +159,7 @@ class UsageEvent(BaseModel):
     total_tokens: int = 0
     estimated_cost_usd: float = 0.0
     actual_cost_usd: float = 0.0
+    usage_source: Literal["provider", "estimated", "unknown"] = "unknown"
     status: str = "success"  # "success" | "error" | "partial"
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None
@@ -184,6 +185,7 @@ class UsageEvent(BaseModel):
             "actual_cost_usd": Decimal(str(self.actual_cost_usd)),
             "estimated_cost_usd": Decimal(str(self.estimated_cost_usd)),
             "status": self.status,
+            "usage_source": self.usage_source,
             "timestamp": self.timestamp,
             "GSI1PK": self.team_id,
             "GSI1SK": f"USAGE#{self.timestamp}",

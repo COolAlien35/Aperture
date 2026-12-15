@@ -33,6 +33,7 @@ from gateway.routing.translator import (
     translate_error_from_anthropic,
 )
 from gateway.events.producer import publish_usage_event
+from gateway.models import UsageEvent
 
 logger = logging.getLogger(__name__)
 
@@ -246,7 +247,9 @@ async def call_anthropic_streaming(
         completion_tokens = 0
         prompt_tokens = 0
         finish_reason = None
-        stream_status = "success"
+        stream_status = "partial"
+        provider_input = False
+        provider_output = False
 
         try:
             timeout = httpx.Timeout(
@@ -340,7 +343,9 @@ async def call_anthropic_streaming(
                         if event_type == "message_start":
                             message = data.get("message", {})
                             usage = message.get("usage", {})
-                            prompt_tokens = usage.get("input_tokens", 0)
+                            count = usage.get("input_tokens")
+                            provider_input = type(count) is int and count >= 0
+                            prompt_tokens = count if provider_input else 0
                             request.state.prompt_tokens = prompt_tokens
 
                             chunk = {
@@ -399,8 +404,10 @@ async def call_anthropic_streaming(
                             finish_reason = STOP_REASON_MAP.get(stop_reason, "stop")
 
                             # Use accurate output tokens from the final event
-                            if usage.get("output_tokens"):
-                                completion_tokens = usage["output_tokens"]
+                            count = usage.get("output_tokens")
+                            provider_output = type(count) is int and count >= 0
+                            if provider_output:
+                                completion_tokens = count
                                 request.state.tokens_streamed_so_far = completion_tokens
 
                             chunk = {
@@ -426,8 +433,8 @@ async def call_anthropic_streaming(
                         # ── message_stop ──
                         # Stream is done
                         elif event_type == "message_stop":
-                            yield "data: [DONE]\n\n"
                             stream_status = "success"
+                            yield "data: [DONE]\n\n"
                             from gateway.routing.circuit_breaker import (
                                 anthropic_breaker,
                             )
@@ -503,6 +510,8 @@ async def call_anthropic_streaming(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 status=stream_status,
+                usage_source=("provider" if provider_input and provider_output
+                              else "estimated" if completion_tokens else "unknown"),
             )
 
     return StreamingResponse(
@@ -522,6 +531,7 @@ async def _publish_event_safe(
     prompt_tokens: int,
     completion_tokens: int,
     status: str,
+    usage_source: str = "unknown",
 ) -> None:
     """
     Fire-and-forget usage event publication.
@@ -550,9 +560,10 @@ async def _publish_event_safe(
             "estimated_cost_usd": 0.0,  # TODO: compute from pricing table
             "actual_cost_usd": 0.0,  # TODO: compute from pricing table
             "status": status,
+            "usage_source": usage_source,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
-        await publish_usage_event(event)
+        await publish_usage_event(UsageEvent.model_validate(event))
     except Exception as e:
         # Per decision #7: silently drop, never block the response
         logger.warning(f"Failed to publish usage event: {e}")
