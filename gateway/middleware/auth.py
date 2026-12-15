@@ -18,23 +18,23 @@ async def auth_middleware(request: Request) -> Request:
             status_code=401, detail="Missing or invalid Authorization header"
         )
 
-    key_id = auth_header.split(" ")[1]
+    key_id = auth_header.removeprefix("Bearer ")
 
     # Use the real clients initialized in lifespan
     redis_client = getattr(request.app.state, "redis", None)
     dynamo_client = getattr(request.app.state, "dynamo", None)
 
     if dynamo_client is None:
-        raise HTTPException(status_code=500, detail="DynamoDB client not initialized")
+        raise HTTPException(status_code=503, detail="DynamoDB client not initialized")
 
     try:
         metadata = await get_key_metadata(
             redis_client, dynamo_client, os.getenv("DYNAMODB_TABLE", "aperture_data"), key_id
         )
-    except Exception as e:
-        logger.error(f"Auth error: {e}")
+    except Exception:
+        logger.error("Virtual-key lookup unavailable")
         raise HTTPException(
-            status_code=500, detail="Internal server error during authentication"
+            status_code=503, detail="Internal server error during authentication"
         )
 
     if not metadata:
@@ -44,7 +44,7 @@ async def auth_middleware(request: Request) -> Request:
     if role is None or not metadata.get("team_id"):
         raise HTTPException(status_code=403, detail="Invalid key permissions")
 
-    request.state.key_id = key_id
+    request.state.key_id = metadata["key_id"]
     request.state.team_id = metadata["team_id"]
     request.state.role = role.value
 

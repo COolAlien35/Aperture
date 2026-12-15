@@ -5,6 +5,7 @@ import json
 # Import the modules we just created
 from gateway.auth.key_management import (
     generate_virtual_key,
+    lookup_id,
     get_key_metadata,
     KEY_PREFIX,
 )
@@ -64,20 +65,21 @@ class TestTeamBModules(unittest.IsolatedAsyncioTestCase):
         expected = (0.5 * 0.0005) + (1.0 * 0.0015)
         self.assertAlmostEqual(actual_cost, expected, places=5)
 
-    async def test_key_metadata_cache_hit(self):
-        """Test get_key_metadata when Redis cache has the data."""
+    async def test_stale_cache_cannot_authorize(self):
+        """A stale Redis entry cannot authorize a missing durable key."""
         mock_redis = AsyncMock()
         mock_redis.get.return_value = json.dumps(
             {"team_id": "team_1", "role": "Admin", "status": "active"}
         )
         mock_dynamo = MagicMock()
 
+        mock_dynamo.get_item.return_value = {}
         key = generate_virtual_key()
         metadata = await get_key_metadata(mock_redis, mock_dynamo, "KeysTable", key)
 
-        self.assertIsNotNone(metadata)
-        self.assertEqual(metadata["team_id"], "team_1")
-        mock_dynamo.get_item.assert_not_called()
+        self.assertIsNone(metadata)
+        mock_dynamo.get_item.assert_called_once()
+        mock_redis.get.assert_not_awaited()
 
     async def test_key_metadata_dynamo_fallback(self):
         """Test get_key_metadata when Redis misses and fetches from DynamoDB."""
@@ -98,7 +100,13 @@ class TestTeamBModules(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNotNone(metadata)
         self.assertEqual(metadata["team_id"], "team_2")
-        mock_redis.setex.assert_called_once()
+        self.assertEqual(metadata["key_id"], lookup_id(key))
+        mock_dynamo.get_item.assert_called_once_with(
+            TableName="KeysTable", ConsistentRead=True,
+            Key={"PK": {"S": "KEY#" + lookup_id(key)}, "SK": {"S": "METADATA"}},
+        )
+        self.assertNotIn(key, repr(mock_dynamo.mock_calls))
+        self.assertFalse(mock_redis.mock_calls)
 
     async def test_key_metadata_inactive_key(self):
         """Test that inactive keys are rejected."""
@@ -171,3 +179,31 @@ class TestTeamBModules(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestVirtualKeyLifecycle(unittest.IsolatedAsyncioTestCase):
+    async def test_issue_authenticate_revoke_and_deny(self):
+        from boto3.dynamodb.types import TypeSerializer
+        from scripts.virtual_key import issue, revoke
+
+        table = MagicMock()
+        token = issue(table, "team_1", Role.DEVELOPER)
+        item = table.put_item.call_args.kwargs["Item"]
+        self.assertNotIn(token, repr(item))
+        self.assertEqual(item["PK"], "KEY#" + lookup_id(token))
+
+        dynamo = MagicMock()
+        def read(**kwargs):
+            self.assertTrue(kwargs["ConsistentRead"])
+            self.assertEqual(kwargs["Key"]["PK"]["S"], item["PK"])
+            return {"Item": {k: TypeSerializer().serialize(v) for k, v in item.items()}}
+        dynamo.get_item.side_effect = read
+        metadata = await get_key_metadata(None, dynamo, "table", token)
+        self.assertEqual(metadata["key_id"], item["key_id"])
+
+        revoke(table, "team_1", metadata["key_id"])
+        update = table.update_item.call_args.kwargs
+        self.assertEqual(update["ConditionExpression"], "team_id = :team")
+        self.assertEqual(update["ExpressionAttributeValues"][":team"], "team_1")
+        item["status"] = update["ExpressionAttributeValues"][":revoked"]
+        self.assertIsNone(await get_key_metadata(None, dynamo, "table", token))
