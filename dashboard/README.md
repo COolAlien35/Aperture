@@ -15,3 +15,9 @@ The team_id-index query evaluates up to 25 records per page before applying the 
 An Admin can open Manage keys, select a role and confirm issuance. Copy the new credential before dismissing it. The dashboard keeps the secret in component memory until dismissal or sign-out. Subsequent reads return identifiers and permissions only. Use a second administrator key to change the current credential.
 
 Role edits require the displayed previous role. Refresh if another operator changed the record. The list reads the eventually consistent team index. If a creation response is lost, inspect the list and revoke any newly issued credential whose secret was lost before issuing a replacement.
+
+## Monthly key limits
+
+Under Manage keys, enter a USD amount with up to nine decimal places, save and confirm. The cap repeats each UTC month. An empty field removes the key cap while the team budget continues to apply. Zero blocks new paid requests when the key has no existing commitments. A limit below settled spend plus outstanding holds is rejected. Use another admin credential to edit the signed-in key.
+
+PUT /v1/governance/keys/{identifier}/limit accepts limit_nano and expected_limit_nano as integer strings of up to 18 digits or null. Refresh before retrying a conflict. The displayed limit is read from the team index and can briefly lag a change.

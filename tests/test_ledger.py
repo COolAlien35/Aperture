@@ -25,6 +25,9 @@ def ledger():
         client.put_item(TableName="ledger", Item=encode({
             **hold.key("BUDGET#2025-12"), "available_nano": 270,
         }))
+        client.put_item(TableName="ledger", Item=encode({
+            "PK": "KEY#key", "SK": "METADATA", "team_id": "tenant", "status": "active",
+        }))
         yield client, hold
 
 
@@ -327,3 +330,32 @@ async def test_independent_ledger_audit(ledger):
     assert result["issues"]["missing_marker"] == 1
     assert result["issues"]["settled_balance"] == 1
     assert not result["passed"]
+
+
+def test_key_contention_and_month_rollover(ledger):
+    client, hold = ledger
+    key = encode({"PK": "KEY#key", "SK": "METADATA"})
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="SET monthly_limit_nano = :limit",
+                       ExpressionAttributeValues=encode({":limit": 270}))
+    for month in ("2025-12", "2026-01"):
+        client.put_item(TableName="ledger", Item=encode({
+            **hold.key("BUDGET#" + month), "available_nano": 10000,
+        }))
+
+    def attempt(number):
+        candidate = replace(hold, attempt=str(number))
+        try:
+            candidate.reserve(client, "ledger", 270)
+            return candidate
+        except HTTPException as exc:
+            assert exc.status_code == 402
+            return None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        winners = [result for result in pool.map(attempt, range(8)) if result]
+    assert len(winners) == 1
+    replace(hold, attempt="new", month="2026-01").reserve(client, "ledger", 270)
+    winners[0].settle(client, "ledger", 10, 3)
+    row = client.get_item(TableName="ledger", Key=key)["Item"]
+    assert row["committed_2025-12"]["N"] == "41"
+    assert row["committed_2026-01"]["N"] == "270"

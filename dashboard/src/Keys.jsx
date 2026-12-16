@@ -2,10 +2,22 @@ import { useState } from 'react'
 
 const roles = ['Developer', 'Team Lead', 'Admin']
 
-export function KeyList({ items, busy, change }) {
+export function nanoAmount(value) {
+  if (!value) return null
+  const [whole, fraction = ''] = value.split('.')
+  return BigInt(whole + fraction.padEnd(9, '0')).toString()
+}
+
+function displayLimit(value) {
+  if (value == null) return ''
+  const digits = value.padStart(10, '0')
+  return (digits.slice(0, -9) + '.' + digits.slice(-9)).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+export function KeyList({ items, busy, change, setLimit }) {
   if (!items.length) return <p>No keys reported yet. Refresh after the index updates.</p>
   return <div className="scroll"><table>
-    <thead><tr><th>Key identifier</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Key identifier</th><th>Role</th><th>Monthly limit (USD)</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>{items.map(item => {
       const editable = item.active && !item.current
       return <tr key={item.id}>
@@ -14,6 +26,19 @@ export function KeyList({ items, busy, change }) {
           onChange={event => change(item, event.target.value)}>
           {roles.map(role => <option key={role}>{role}</option>)}
         </select> : item.role}</td>
+        <td>{editable ? <form className="row" key={item.limit_nano ?? 'none'} onSubmit={event => {
+          event.preventDefault()
+          const value = event.currentTarget.elements.amount.value
+          const limit = nanoAmount(value)
+          if (limit === (item.limit_nano ?? null)) return
+          const label = limit === null ? 'Remove monthly limit' : 'Set monthly limit to $' + value
+          if (window.confirm(label + ' for key ending in ' + item.id.slice(-6) + '?')) setLimit(item, limit)
+        }}>
+          <input aria-label={'Monthly USD limit for ' + item.id} name="amount" inputMode="decimal"
+            defaultValue={displayLimit(item.limit_nano)} placeholder="Team limit only"
+            pattern="[0-9]{1,9}([.][0-9]{1,9})?" title="USD with up to nine decimal places"/>
+          <button disabled={busy}>Save</button>
+        </form> : displayLimit(item.limit_nano) || 'Team limit only'}</td>
         <td>{item.active ? 'Active' : 'Revoked'}</td>
         <td>{item.current ? 'Current key' : editable &&
           <button disabled={busy} onClick={() => change(item)}>Revoke</button>}</td>
@@ -33,12 +58,16 @@ export default function Keys({ credential, logout }) {
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/v1/governance/keys' + (id ? '/' + id : ''), {
+      const response = await fetch('/api/v1/governance/keys' + (id ? '/' + id : '') + (method === 'PUT' ? '/limit' : ''), {
         method, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: {Authorization: 'Bearer ' + credential.current, 'Content-Type': 'application/json'},
         ...(body ? {body: JSON.stringify(body)} : {})
       })
       if ([401, 403].includes(response.status)) return logout()
+      if (response.status === 409 && method === 'PUT') {
+        setError('Limit conflicts with existing commitments or a recent edit. Refresh keys and check the balance.')
+        return
+      }
       if (!response.ok) throw new Error()
       const result = await response.json()
       if (method === 'GET') setItems(result)
@@ -84,7 +113,11 @@ export default function Keys({ credential, logout }) {
         </label>
         <button onClick={() => setSecret('')}>Dismiss</button>
       </div>}
-      <KeyList items={items} busy={busy} change={change}/>
+      <p>Clear a monthly limit to use only the team budget. Zero blocks new paid requests.</p>
+      <KeyList items={items} busy={busy} change={change}
+        setLimit={(item, limit) => execute('PUT', item.id, {
+          limit_nano: limit, expected_limit_nano: item.limit_nano ?? null
+        })}/>
     </>}
   </section>
 }

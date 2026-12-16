@@ -46,6 +46,7 @@ class Hold:
     output_limit: int
     price: Price
     key_id: str
+    track_key: bool = True
 
     @property
     def amount(self):
@@ -58,7 +59,32 @@ class Hold:
     def key(self, suffix):
         return {"PK": "TEAM#" + self.team, "SK": suffix}
 
-    def reserve(self, client, table):
+    def key_balance(self, table, delta, limit=None):
+        names = {"#used": "committed_" + self.month}
+        values = {":delta": delta, ":team": self.team}
+        condition = "team_id = :team"
+        if delta > 0:
+            names["#status"] = "status"
+            values.update({":active": "active", ":yes": True})
+            condition += " AND #status = :active AND (attribute_not_exists(is_active) OR is_active = :yes)"
+            if limit is None:
+                condition += " AND attribute_not_exists(monthly_limit_nano)"
+            else:
+                if delta > limit:
+                    raise HTTPException(402, "Key budget exceeded")
+                values.update({":limit": limit, ":remaining": limit - delta})
+                condition += (" AND monthly_limit_nano = :limit AND "
+                              "(attribute_not_exists(#used) OR #used <= :remaining)")
+        else:
+            values[":held"] = self.amount
+            condition += " AND #used >= :held"
+        return {"Update": {
+            "TableName": table, "Key": encode({"PK": "KEY#" + self.key_id, "SK": "METADATA"}),
+            "UpdateExpression": "ADD #used :delta", "ConditionExpression": condition,
+            "ExpressionAttributeNames": names, "ExpressionAttributeValues": encode(values),
+        }}
+
+    def reserve(self, client, table, key_limit=None):
         now = datetime.now(timezone.utc).isoformat()
         item = {
             **self.key("ATTEMPT#" + self.attempt),
@@ -75,9 +101,13 @@ class Hold:
         put = {"TableName": table, "Item": encode(item),
                "ConditionExpression": "attribute_not_exists(PK)"}
         try:
-            client.transact_write_items(TransactItems=[{"Update": update}, {"Put": put}])
+            client.transact_write_items(TransactItems=[
+                {"Update": update}, {"Put": put}, self.key_balance(table, self.amount, key_limit),
+            ])
         except ClientError as exc:
             reasons = exc.response.get("CancellationReasons") or []
+            if len(reasons) > 2 and reasons[2].get("Code") == "ConditionalCheckFailed":
+                raise HTTPException(402, "Key budget or authorization changed") from None
             if reasons and reasons[0].get("Code") == "ConditionalCheckFailed":
                 raise HTTPException(402, "Monthly budget unavailable or exhausted") from None
             raise
@@ -140,6 +170,8 @@ class Hold:
             }),
         }
         writes = [{"Update": update}, {"Update": attempt}, {"Put": outbox}]
+        if self.track_key:
+            writes.append(self.key_balance(table, cost - self.amount))
         if audit is not None:
             attempt["ConditionExpression"] = (
                 "#s = :held AND held_nano = :amount AND #m = :month AND "
@@ -175,7 +207,7 @@ def restore_hold(row):
         max_input_tokens=integer(rates["max_input_tokens"]),
     )
     hold = Hold(row["team"], row["attempt"], row["provider"], row["model"],
-                row["month"], integer(row["output_limit"]), price, row["key_id"])
+                row["month"], integer(row["output_limit"]), price, row["key_id"], row.get("track_key", False))
     if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
         raise ValueError("Mismatched attempt identity")
     if hold.amount != row["held_nano"]:

@@ -28,7 +28,7 @@ test('missing budget is distinct from a zero balance', () => {
   assert.doesNotMatch(html, /\$0/)
 })
 
-const { KeyList } = await server.ssrLoadModule('/src/Keys.jsx')
+const { KeyList, nanoAmount } = await server.ssrLoadModule('/src/Keys.jsx')
 
 test('only active keys other than the current credential have edit controls', () => {
   const items = [
@@ -42,4 +42,11 @@ test('only active keys other than the current credential have edit controls', ()
   assert.equal(html.match(/<select/g).length, 1)
   assert.match(html, /Role for editable/)
   assert.equal(html.match(/>Revoke</g).length, 1)
+})
+
+test('key limits preserve nano-USD precision and distinguish zero from removal', async () => {
+  assert.equal(nanoAmount(''), null)
+  assert.equal(nanoAmount('0'), '0')
+  assert.equal(nanoAmount('0.000000001'), '1')
+  assert.equal(nanoAmount('999999999.999999999'), '999999999999999999')
 })

@@ -29,7 +29,8 @@ async def budget_check_middleware(request: Request) -> Request:
             raise HTTPException(402, "Team budget exceeded")
         if result != 1:
             raise HTTPException(503, "Budget policy unavailable")
-        await asyncio.to_thread(hold.reserve, request.app.state.dynamo, table)
+        await asyncio.to_thread(hold.reserve, request.app.state.dynamo, table,
+                                getattr(request.state, "key_limit", None))
     except HTTPException:
         raise
     except Exception:

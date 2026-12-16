@@ -44,6 +44,7 @@ async def auth_middleware(request: Request) -> Request:
     if role is None or not metadata.get("team_id"):
         raise HTTPException(status_code=403, detail="Invalid key permissions")
 
+    request.state.key_limit = metadata.get("monthly_limit_nano")
     request.state.key_id = metadata["key_id"]
     request.state.team_id = metadata["team_id"]
     request.state.role = role.value
