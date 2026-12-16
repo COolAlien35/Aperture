@@ -1,3 +1,4 @@
+import Keys from "./Keys"
 import { useRef, useState } from 'react'
 import { ArrowRight, LogOut, RefreshCw } from 'lucide-react'
 import ApertureLogo from './components/ApertureLogo'
@@ -114,5 +115,6 @@ export default function App() {
       </table></div> : <p>No matching requests on this page.</p>}
       {data.next && <button disabled={loading} onClick={() => load({...filter, cursor:data.next})}>Next page <ArrowRight size={15}/></button>}
     </section>
+    {data.role === "Admin" && <Keys credential={key} logout={logout}/>}
   </main>
 }

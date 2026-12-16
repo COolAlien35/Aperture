@@ -44,6 +44,7 @@ from gateway.routing.circuit_breaker import call_openai_fallback
 from gateway.routing.shared import acquire
 from gateway.routes.governance import router as governance_router
 from gateway.routes.dashboard import router as dashboard_router
+from gateway.routes.keys import router as keys_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -112,6 +113,7 @@ app.add_middleware(
 
 app.include_router(governance_router)
 app.include_router(dashboard_router)
+app.include_router(keys_router)
 
 
 # ──────────────────────────────────────────────

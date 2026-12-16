@@ -27,3 +27,19 @@ test('missing budget is distinct from a zero balance', () => {
   assert.match(html, /No budget configured/)
   assert.doesNotMatch(html, /\$0/)
 })
+
+const { KeyList } = await server.ssrLoadModule('/src/Keys.jsx')
+
+test('only active keys other than the current credential have edit controls', () => {
+  const items = [
+    {id: 'current', active: true, current: true, role: 'Admin'},
+    {id: 'old', active: false, role: 'Team Lead'},
+    {id: 'editable', active: true, role: 'Developer'}
+  ]
+  const html = renderToStaticMarkup(createElement(KeyList, {items}))
+  assert.match(html, /Current key/)
+  assert.match(html, /Revoked/)
+  assert.equal(html.match(/<select/g).length, 1)
+  assert.match(html, /Role for editable/)
+  assert.equal(html.match(/>Revoke</g).length, 1)
+})

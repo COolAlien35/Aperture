@@ -31,3 +31,7 @@ td, th { padding: 14px; border-bottom: 1px solid #eeeef4 }
 th { background: #efeff6 }
 section { padding-bottom: 50px }
 [role=alert] { color: #af243f }
+select { display: block; padding: 10px; border: 1px solid #d3d4df; background: white; border-radius: 8px; min-height: 42px; font: inherit }
+label select { margin-top: 6px }
+.secret { padding: 18px; background: #ede9ff; border-radius: 12px; margin-bottom: 16px }
+.secret input { width: 100%; font-family: monospace; margin-bottom: 12px }
