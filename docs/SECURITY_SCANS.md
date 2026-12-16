@@ -85,7 +85,7 @@ without credentials, published ports or external networking. The production
 command starts one Uvicorn process. Hot reload and the read-only gateway source
 mount are specific to development Compose.
 
-The build uses a digest-pinned Python base, a separate dependency stage and
+The build uses a digest-pinned Python base from the public ECR mirror, a separate dependency stage and
 binary wheels from the runtime lock. Only service Python files and Lua scripts
 are copied into the application directory. UID and GID 10001 run the application.
 The smoke test checks worker imports, liveness and SIGTERM shutdown with a
