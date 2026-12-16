@@ -342,6 +342,7 @@ async def call_anthropic_streaming(
                             text = delta.get("text", "")
 
                             if text:
+                                request.state.sending_text = True
                                 # Track running token count
                                 estimated = _estimate_tokens_from_text(text)
                                 completion_tokens += estimated
@@ -441,6 +442,7 @@ async def call_anthropic_streaming(
             yield f"data: {json.dumps(chunk)}\n\n"
             yield "data: [DONE]\n\n"
         finally:
+            request.state.stream_status = stream_status
             permit = getattr(request.state, "provider_permit", None)
             if permit is not None:
                 await permit.finish(outcome)

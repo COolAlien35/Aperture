@@ -24,7 +24,7 @@ def test_dashboard_scopes_ledger_and_usage(monkeypatch, role):
         "Items": [{"team_id": {"S": "other"}}, {
             "team_id": {"S": "alpha"}, "request_id": {"S": "r1"}, "model": {"S": "m"},
             "timestamp": {"S": "2026-12-01T00:00:00Z"}, "status": {"S": "success"},
-            "total_tokens": {"N": "5"}, "actual_cost_usd": {"N": "0.000000041"},
+            "reporting_lag_ms": {"N": "0"}, "total_tokens": {"N": "5"}, "actual_cost_usd": {"N": "0.000000041"},
             "key_id": {"S": "private-identifier"},
         }],
         "LastEvaluatedKey": {"PK": {"S": "key"}, "SK": {"S": "usage"}},
@@ -42,6 +42,7 @@ def test_dashboard_scopes_ledger_and_usage(monkeypatch, role):
     assert db.get_item.call_args.kwargs["Key"]["PK"]["S"] == "TEAM#alpha"
     assert db.query.call_args.kwargs["ExpressionAttributeValues"][":team"]["S"] == "alpha"
     assert len(result.json()["requests"]) == 1
+    assert result.json()["requests"][0]["reporting_lag_ms"] == 0
     assert result.json()["requests"][0]["cost"] == "41"
     assert result.json()["budget"]["available"] == "12345678901234567"
     assert "private-identifier" not in result.text

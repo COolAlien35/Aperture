@@ -74,6 +74,7 @@ async def dashboard(
             amount = row.get("actual_cost_usd")
             requests.append({
                 "id": row["request_id"], "model": row["model"], "time": row["timestamp"],
+                "reporting_lag_ms": row.get("reporting_lag_ms"),
                 "status": row["status"], "tokens": int(row["total_tokens"]),
                 "cost": str(int(amount * Decimal(10**9))) if amount is not None else None,
             })

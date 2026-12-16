@@ -1,6 +1,7 @@
 """Atomically project each immutable usage event into the reporting table."""
 import asyncio
 import hashlib
+from datetime import datetime, timedelta, timezone
 import os
 from functools import lru_cache
 
@@ -23,6 +24,14 @@ def _values(mapping):
 
 def project(client, table, event):
     item = event.to_dynamodb_usage_item()
+    projected = datetime.now(timezone.utc)
+    item["projected_at"] = projected.isoformat()
+    try:
+        created = datetime.fromisoformat(event.timestamp)
+        if created.tzinfo is not None and created <= projected:
+            item["reporting_lag_ms"] = (projected - created) // timedelta(milliseconds=1)
+    except ValueError:
+        pass  # Legacy timestamps may have no usable clock.
     item["SK"] += "#" + event.request_id
     item["pricing_status"] = "priced" if "actual_cost_usd" in item else "pending"
     marker = {"PK": "TEAM#" + event.team_id, "SK": "PROCESSED#" + event.request_id}

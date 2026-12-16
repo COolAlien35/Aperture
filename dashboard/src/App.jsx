@@ -106,11 +106,12 @@ export default function App() {
       <h2>Reported requests{filter.model && ' · ' + filter.model}</h2>
       <p role="status">{loading ? 'Loading…' : 'Read ' + new Date(data.read_at).toLocaleString()} · Reporting can lag behind the ledger.</p>
       {data.requests.length ? <div className="scroll"><table>
-        <thead><tr>{['Time (UTC)', 'Request', 'Model', 'Outcome', 'Tokens', 'Charge'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Time (UTC)', 'Request', 'Model', 'Outcome', 'Tokens', 'Charge', 'Reporting lag'].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{data.requests.map(row => <tr key={row.id}>
           <td>{new Date(row.time).toISOString().slice(5,19).replace('T',' ')}</td>
           <td><code>{row.id}</code></td><td>{row.model}</td><td>{row.status}</td>
           <td>{row.tokens}</td><td>{dollars(row.cost)}</td>
+          <td>{row.reporting_lag_ms == null ? '—' : row.reporting_lag_ms + ' ms'}</td>
         </tr>)}</tbody>
       </table></div> : <p>No matching requests on this page.</p>}
       {data.next && <button disabled={loading} onClick={() => load({...filter, cursor:data.next})}>Next page <ArrowRight size={15}/></button>}

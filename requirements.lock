@@ -60,6 +60,8 @@ packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via pytest
+prometheus-client==0.23.1
+    # via -r requirements.txt
 pydantic==2.14.4
     # via
     #   -r requirements.txt

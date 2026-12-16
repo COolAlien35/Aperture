@@ -40,3 +40,19 @@ async def test_failed_projection_leaves_offset_uncommitted(monkeypatch):
     with pytest.raises(RuntimeError):
         await _consume_batch(kafka, asyncio.Event())
     kafka.commit.assert_not_awaited()
+
+
+@pytest.mark.parametrize("timestamp, lag", [
+    ("2026-12-15T01:00:00+01:00", {"N": "1250"}),
+    ("2026-12-15T00:00:00", None),
+    ("2099-12-15T00:00:00Z", None),
+])
+def test_reporting_lag(monkeypatch, timestamp, lag):
+    from datetime import datetime
+    clock = MagicMock(wraps=datetime)
+    clock.now.return_value = datetime.fromisoformat("2026-12-15T00:00:01.250Z")
+    monkeypatch.setattr("consumer.handler.datetime", clock)
+    db = MagicMock()
+    project(db, "table", usage(None).model_copy(update={"timestamp": timestamp}))
+    row = db.transact_write_items.call_args.kwargs["TransactItems"][2]["Put"]["Item"]
+    assert row.get("reporting_lag_ms") == lag

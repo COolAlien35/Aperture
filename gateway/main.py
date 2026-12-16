@@ -28,6 +28,7 @@ import os
 import boto3
 from contextlib import asynccontextmanager
 
+from gateway.observability import ChatMetrics, router as ops_router
 from gateway.auth.rbac import can_access_model
 from gateway.cache import lookup
 from gateway.middleware.auth import auth_middleware
@@ -114,6 +115,7 @@ app.add_middleware(
 app.include_router(governance_router)
 app.include_router(dashboard_router)
 app.include_router(keys_router)
+app.include_router(ops_router)
 
 
 # ──────────────────────────────────────────────
@@ -138,14 +140,25 @@ class RequestMetadata:
         state["start_time"] = time.time()
         started = time.monotonic()
 
+        chat = scope["method"] == "POST" and scope["path"] == "/v1/chat/completions"
+        metrics = ChatMetrics(started) if chat else None
+
         async def send_with_metadata(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["X-Request-ID"] = state["request_id"]
                 headers["X-Latency-Ms"] = f"{(time.monotonic() - started) * 1000:.1f}"
+                if metrics:
+                    metrics.start(message["status"], headers)
             await send(message)
+            if metrics and message["type"] == "http.response.body":
+                metrics.sent(state)
 
-        await self.app(scope, receive, send_with_metadata)
+        try:
+            await self.app(scope, receive, send_with_metadata)
+        finally:
+            if metrics:
+                metrics.finish(state)
 
 
 app.add_middleware(RequestMetadata)
