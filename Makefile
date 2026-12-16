@@ -15,3 +15,7 @@ PROMTOOL ?= promtool
 test-alerts:
 	$(PROMTOOL) check rules monitoring/alerts.yml
 	$(PROMTOOL) test rules monitoring/alerts.test.yml
+
+.PHONY: test-dashboards
+test-dashboards:
+	.venv/bin/python scripts/test_dashboard_queries.py "$(PROMTOOL)"
