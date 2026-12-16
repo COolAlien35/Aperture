@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P02 and P05 complete. Shared chat admission is on main.
-- **Last known base** · `main@bc5b073` after [PR #23](https://github.com/COolAlien35/Aperture/pull/23).
-- **Next item** · P03.01, exercise client disconnects and slow streams while checking the ledger and provider cleanup.
+- **Date and state** · 2026-12-17, P00–P03 and P05 complete. Hosted streaming fault and settlement evidence is recorded in P03.
+- **Last verified implementation** · `main@c67ca46` after [PR #25](https://github.com/COolAlien35/Aperture/pull/25).
+- **Next item** · P04.01, recover from a Redis restart with the gateway processes still running, including reloading the Lua script and rebuilding advisory state.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -120,13 +120,18 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P01, P05. **Spec** · §§4.2, 11 API-02/STREAM-01, 12. **Gates** · G1, G3, G8. **Priority** · P0.
 
-- [ ] P03.01 Add hosted client disconnect and slow-client tests.
-  - [ ] P03.01.1 Disconnect before first output and during SSE. Assert provider and connection cleanup, bounded memory/resource usage, admission slot release, and an auditable settled or pending outcome.
-  - [ ] P03.01.2 Test malformed/split chunks, idle timeouts, partial output and stalled downstream sends. Verify terminal semantics and absence of midstream replay or failover after output.
-- [ ] P03.02 Verify deadlines and buffering through a proxy. Record time to first token, full duration and cancellation behavior. Repeat the applicable check through the ALB in P15.
-- [ ] **Close P03** when the hosted SSE matrix passes and each disconnect or upstream fault has an independently checked ledger outcome.
+- [x] P03.01 Add hosted client disconnect and slow-client tests.
+  - [x] P03.01.1 Disconnect before first output and during SSE. Assert provider and connection cleanup, bounded memory/resource usage, admission slot release, and an auditable settled or pending outcome.
+  - [x] P03.01.2 Test malformed/split chunks, idle timeouts, partial output and stalled downstream sends. Verify terminal semantics and absence of midstream replay or failover after output.
+- [x] P03.02 Verify deadlines and buffering through a proxy. Record time to first token, full duration and cancellation behavior. Repeat the applicable check through the ALB in P15.
+- [x] **Close P03** when the hosted SSE matrix passes and each disconnect or upstream fault has an independently checked ledger outcome.
 
-**Phase note** · Record the hosted SSE run, proxy configuration and ledger audit here.
+**Phase note** · 2026-12-17, [PR #25](https://github.com/COolAlien35/Aperture/pull/25) delays the successful finish until the provider's terminal event. Code review was performed in the implementation session and GitHub records no independent approval.
+
+- **P03.01.1** · The hosted disconnects before and during output and the stalled send closed the upstream and released the Redis admission slot. The byte and line limit tests verify bounded reads, and the stalled-send regression checks that the gateway does not read ahead. [Limit tests](../tests/test_provider_limits.py) · [Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/49925135998/job/153873858634)
+- **P03.01.2** · The split frame was reassembled. Malformed data, premature EOF and provider idle timeout each produced one error finish and one `[DONE]` with no replay or fallback. The unit regression also covers EOF after usage arrives and before the provider terminator. [Streaming tests](../tests/test_streaming.py)
+- **P03.02** · NGINX forwarded the first text while the mock provider was paused and forwarded disconnects. One fixture run measured 5,284 ms to first text and 5,453 ms to completion with shortened test deadlines and a deliberate provider pause. P15.02.2 covers the deployed ALB. [Proxy configuration](../integration/stream-proxy.conf) · [Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/49925135998/job/153873858634)
+- **Close P03** · The independent DynamoDB Local audit verified one settlement of 41 nano-USD and six fault cases with one owned hold and no charge each. PR CI ran 309 Python tests with 86.34% overall and 90.73% billing/access coverage. [PR CI](https://github.com/COolAlien35/Aperture/actions/runs/49925135998) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49926668272) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49926668337)
 
 ## P04 — Recover from Redis, Kafka and DynamoDB outages
 
