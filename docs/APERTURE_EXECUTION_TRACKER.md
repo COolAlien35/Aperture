@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P02 complete. P02 rollover, durable team budgets and hold recovery are on main.
-- **Last known base** · `main@b520752` after the P02 implementation merge.
-- **Next item** · P05.01 is the remaining prerequisite for P03.01. Start shared request protection before the full streaming lifecycle checks.
+- **Date and state** · 2026-12-17, P00–P02 and P05 complete. Shared chat admission is on main.
+- **Last known base** · `main@bc5b073` after [PR #23](https://github.com/COolAlien35/Aperture/pull/23).
+- **Next item** · P03.01, exercise client disconnects and slow streams while checking the ledger and provider cleanup.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -146,13 +146,13 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P00. **Spec** · §§4.1, 8, 11 API-03. **Gate** · G2. **Priority** · P0.
 
-- [ ] P05.01 Define limits, errors and failure behavior for body bytes, tokens, queue depth, per-key and tenant rates, and in-flight requests.
-  - [ ] P05.01.1 Enforce size limits before paid admission, including streamed or chunked inputs.
-  - [ ] P05.01.2 Enforce atomic shared rate and concurrency limits across replicas. Cover cancellation, lease expiry, dependency failure and safe recovery.
-- [ ] P05.02 Test exact limits, rejection paths, tenant/key independence and cache hits. Verify bounded queues, sanitized OpenAI-style errors, and zero paid calls on rejected requests.
-- [ ] **Close P05** when tests prove the documented limits across multiple replicas and confirm cleanup after cancellation.
+- [x] P05.01 Define limits, errors and failure behavior for body bytes, tokens, queue depth, per-key and tenant rates, and in-flight requests.
+  - [x] P05.01.1 Enforce size limits before paid admission, including streamed or chunked inputs.
+  - [x] P05.01.2 Enforce atomic shared rate and concurrency limits across replicas. Cover cancellation, lease expiry, dependency failure and safe recovery.
+- [x] P05.02 Test exact limits, rejection paths, tenant/key independence and cache hits. Verify bounded queues, sanitized OpenAI-style errors, and zero paid calls on rejected requests.
+- [x] **Close P05** when tests prove the documented limits across multiple replicas and confirm cleanup after cancellation.
 
-**Phase note** · Record limit defaults, operator configuration and negative-test results here.
+**Phase note** · The [API documentation](API.md#shared-chat-admission) records the defaults, operator settings, and limits of Redis recovery. [PR #23](https://github.com/COolAlien35/Aperture/pull/23) uses one Redis operation for tenant and key limits and holds concurrency slots through the response. Hosted tests verified two replicas, byte and rate rejection, five paid calls for five accepted requests, a reconciled ledger, and admission on a peer after SSE disconnection. Local tests verified cache-hit accounting, Redis script reload, lease expiry and request timeout cleanup. [Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/49921607854) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/49921607757).
 
 ## P06 — Finish permissions, key migration and security documentation
 
