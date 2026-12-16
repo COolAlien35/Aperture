@@ -1,0 +1,33 @@
+:root { --font-sans: Inter, system-ui, sans-serif; --brand-primary: #5140b5; --text-primary: #19192e; color: var(--text-primary); font: 15px var(--font-sans); background: #f6f6fa; }
+* { box-sizing: border-box }
+body { margin: 0 }
+main { max-width: 1180px; padding: 0 5%; margin: auto }
+.login { max-width: 430px; width: 92%; background: white; border: 1px solid #dedeea; border-radius: 18px; padding: 36px; margin: 15vh auto }
+.login input, .login button { width: 100% }
+.login button { margin-top: 18px }
+h1 { font-size: 32px; letter-spacing: -1px; margin: 24px 0 6px }
+h2 { margin: 36px 0 12px; font-size: 19px }
+p, header span, .metric-label { color: #5b5d74; line-height: 1.6 }
+header, .row, button { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+header { padding: 20px 0; border-bottom: 1px solid #dddde7 }
+header span, .row h1 { margin-right: auto }
+form.row { align-items: end; margin: 18px 0 }
+label { font-size: 13px; font-weight: 600 }
+input, button { border: 1px solid #d3d4df; background: white; font: inherit; padding: 10px 14px; border-radius: 8px; min-height: 42px }
+input { display: block; margin-top: 6px; font-size: 15px; font-weight: 400 }
+button { color: #393956; cursor: pointer; justify-content: center; gap: 7px }
+button:hover { border-color: #6753de }
+button:disabled { opacity: .6 }
+form button { color: white; background: #503aba }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); gap: 12px }
+.metric-card, .scroll { padding: 18px; border: 1px solid #e0e1eb; background: white; border-radius: 12px; overflow: auto }
+.metric-value { font-size: 24px; font-weight: 650; margin-top: 6px; font-variant-numeric: tabular-nums }
+.bar { background: #d8dbe7; border-radius: 8px; overflow: hidden; display: flex; height: 9px; margin-top: 15px }
+.settled { background: #5843be }
+.reserved { background: #c58016 }
+.scroll { padding: 0; margin-bottom: 16px }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; white-space: nowrap }
+td, th { padding: 14px; border-bottom: 1px solid #eeeef4 }
+th { background: #efeff6 }
+section { padding-bottom: 50px }
+[role=alert] { color: #af243f }

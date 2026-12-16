@@ -43,6 +43,7 @@ from gateway.routing.streaming import (
 from gateway.routing.circuit_breaker import call_openai_fallback
 from gateway.routing.shared import acquire
 from gateway.routes.governance import router as governance_router
+from gateway.routes.dashboard import router as dashboard_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -98,14 +99,19 @@ app = FastAPI(
 # Enable CORS for dashboards, playgrounds, and web apps
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[
+        origin.strip() for origin in os.getenv(
+            "DASHBOARD_ORIGINS", "http://localhost:3000,http://localhost:5173"
+        ).split(",") if origin.strip() not in ("", "*")
+    ],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID", "X-Latency-Ms"],
 )
 
 app.include_router(governance_router)
+app.include_router(dashboard_router)
 
 
 # ──────────────────────────────────────────────
