@@ -36,11 +36,15 @@ even after a failed assertion and removes the project's containers and volumes.
 
 ## Dependency and recovery drills
 
-Before the normal requests, CI stops Redis and uses a disposable authenticated
-key. Liveness must return 200 while readiness and chat return 503. The probe
-checks that no hold was created and the mock received no calls. CI restores
-Redis and recreates the gateway to reload the Lua budget script. The normal
-settlement checks then verify that dispatch works again.
+After the baseline check, CI settles one request on a disposable tenant and
+stops the non-persistent Redis fixture with both gateways running. Liveness
+must return 200 on both replicas while readiness and chat return 503. The
+outage probe checks for zero new holds and provider calls. After Redis starts,
+the recovery probe checks readiness, reconstructs the month's admission
+snapshot from DynamoDB and explicitly flushes cached scripts to exercise the
+request-side reload. It tests stale low and high snapshots and audits all
+three settlements across the restart. The workflow checks gateway container
+IDs and process start times and records recovery timing in `redis.log`.
 
 After the ledger audit, the [recovery probe](../integration/recovery.py) runs
 a separate reporting fixture on a single-partition topic and a dedicated

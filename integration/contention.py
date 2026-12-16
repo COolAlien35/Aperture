@@ -162,15 +162,11 @@ async def verify_rejected_cases(http, table, month):
         for name, value, expected in (
             ("zero", "0", 402),
             ("negative", "-1", 503),
-            ("missing", None, 503),
         ):
             team = "invalid-limit-" + name
             token, _ = seed(table, month, team, HOLD, None)
             key = "budget:limit:" + team
-            if value is None:
-                cache.delete(key)
-            else:
-                cache.set(key, value)
+            cache.set(key, value)
             response = await chat(http, GATEWAYS[0], token)
             assert response.status_code == expected, (team, response.status_code)
             assert snapshot(table, team, month) == (HOLD, 0, 0)

@@ -6,6 +6,7 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import httpx
 import redis
@@ -21,6 +22,8 @@ from scripts.verify_ledger import audit, read_rows
 
 TEAM = "integration"
 LIMIT = 311  # Two 41 nano-USD charges. Third reservation of 270 must fail.
+REDIS_RECOVERY_TEAM = "redis-recovery"
+REDIS_RECOVERY_LIMIT = 352  # One charge before the restart, two after it.
 
 
 def initialize():
@@ -46,27 +49,114 @@ def chat_body():
     }
 
 
-def redis_outage():
-    table = get_dynamodb_client().Table(TABLE_NAME)
+def redis_probe_token(table, team):
     token = generate_virtual_key()
-    team = "redis-outage"
     key = {"PK": "KEY#" + lookup_id(token), "SK": "METADATA"}
     table.put_item(Item={**key, "team_id": team, "role": "Admin", "status": "active"})
-    with httpx.Client(base_url="http://gateway:8000", timeout=20) as http:
-        assert http.get("/health/live").status_code == 200
-        assert http.get("/health/ready").status_code == 503
-        response = http.post(
-            "/v1/chat/completions",
-            json=chat_body(),
-            headers={"Authorization": "Bearer " + token},
-        )
-        assert response.status_code == 503
-        assert response.json()["error"]["code"] == "admission_unavailable"
-    assert httpx.get("http://mock:8080/calls").json() == {"json": 0, "stream": 0}
+    return token
+
+
+def redis_outage():
+    table = get_dynamodb_client().Table(TABLE_NAME)
+    team = "redis-outage"
+    token = redis_probe_token(table, team)
+    with httpx.Client(timeout=20) as http:
+        calls = http.get("http://mock:8080/calls").json()
+        for hostname in ("gateway", "gateway-peer"):
+            url = f"http://{hostname}:8000"
+            assert http.get(url + "/health/live").status_code == 200
+            assert http.get(url + "/health/ready").status_code == 503
+            response = http.post(
+                url + "/v1/chat/completions",
+                json=chat_body(),
+                headers={"Authorization": "Bearer " + token},
+            )
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "admission_unavailable"
+        assert http.get("http://mock:8080/calls").json() == calls
     assert not list(read_rows(table, team))
     print(
         "Redis unavailable: live 200, ready 503, chat 503, no holds or provider calls"
     )
+
+
+def prepare_redis_recovery():
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    table = get_dynamodb_client().Table(TABLE_NAME)
+    table.put_item(
+        Item={
+            "PK": "TEAM#" + REDIS_RECOVERY_TEAM,
+            "SK": "BUDGET#" + month,
+            "available_nano": REDIS_RECOVERY_LIMIT,
+        }
+    )
+    token = redis_probe_token(table, REDIS_RECOVERY_TEAM)
+    response = httpx.post(
+        "http://gateway:8000/v1/chat/completions",
+        json=chat_body(),
+        headers={"Authorization": "Bearer " + token},
+        timeout=10,
+    )
+    response.raise_for_status()
+
+
+def redis_recovery():
+    started = time.monotonic()
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    team = REDIS_RECOVERY_TEAM
+    table = get_dynamodb_client().Table(TABLE_NAME)
+    token = redis_probe_token(table, team)
+    gateway = "http://gateway:8000"
+    peer = "http://gateway-peer:8000"
+    mock = "http://mock:8080/calls"
+    recovered_key = f"budget:recovered:{team}:{month}"
+    with (
+        httpx.Client(timeout=5, headers={"Authorization": "Bearer " + token}) as http,
+        redis.from_url(os.environ["REDIS_URL"]) as cache,
+    ):
+        for host in (gateway, peer):
+            for _ in range(20):
+                if http.get(host + "/health/ready").status_code == 200:
+                    break
+                time.sleep(0.25)
+            else:
+                raise AssertionError(f"{host} stayed unready after Redis restart")
+        ready_ms = round((time.monotonic() - started) * 1000)
+        before = http.get(mock).json()
+        assert not cache.exists("budget:limit:" + team, recovered_key)
+        path = "/v1/chat/completions"
+        first = http.post(gateway + path, json=chat_body())
+        first.raise_for_status()
+        assert Decimal(cache.get(recovered_key).decode()) == Decimal("0.000000311")
+
+        # Exercise the request reload path directly, with no readiness poll.
+        cache.script_flush()
+        cache.set(recovered_key, "0")
+        second = http.post(peer + path, json=chat_body())
+        second.raise_for_status()
+        assert cache.ttl(recovered_key) > 0
+
+        # A permissive snapshot cannot admit beyond the durable remaining amount.
+        cache.set(recovered_key, "1")
+        assert http.post(gateway + path, json=chat_body()).status_code == 402
+        assert http.get(mock).json() == {
+            "json": before["json"] + 2,
+            "stream": before["stream"],
+        }
+
+    for _ in range(40):
+        result = audit(
+            read_rows(table, team),
+            team,
+            month,
+            REDIS_RECOVERY_LIMIT,
+            expected_attempts=3,
+        )
+        if result["passed"]:
+            break
+        time.sleep(0.25)
+    assert result["passed"] and result["settled_nano"] == 123, result
+    print(json.dumps({"case": "redis-recovery", "ready_ms": ready_ms, "audit": result}))
 
 
 def exercise_gateway(http):
@@ -203,7 +293,13 @@ if __name__ == "__main__":
         initialize()
     elif sys.argv[1:] == ["redis-outage"]:
         redis_outage()
+    elif sys.argv[1:] == ["redis-prepare"]:
+        prepare_redis_recovery()
+    elif sys.argv[1:] == ["redis-recovery"]:
+        redis_recovery()
     elif sys.argv[1:] == ["verify"]:
         asyncio.run(verify())
     else:
-        raise SystemExit("Expected init, redis-outage or verify")
+        raise SystemExit(
+            "Expected init, redis-prepare, redis-outage, redis-recovery or verify"
+        )

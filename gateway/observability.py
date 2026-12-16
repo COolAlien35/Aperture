@@ -12,6 +12,7 @@ from prometheus_client.exposition import CONTENT_TYPE_LATEST
 
 from gateway.budget.ledger import get_price
 from gateway.metrics import registry
+from gateway.middleware.budget import BUDGET_SCRIPT
 from gateway.routing import streaming
 from gateway.routing.translator import MODEL_MAP
 
@@ -141,11 +142,11 @@ async def table_available(state):
 async def dependencies(state):
     async def redis_ready():
         sha = state.budget_script_sha
-        return bool(
-            sha
-            and await state.redis.ping()
-            and (await state.redis.script_exists(sha))[0]
-        )
+        if not sha or not await state.redis.ping():
+            return False
+        if (await state.redis.script_exists(sha))[0]:
+            return True
+        return await state.redis.script_load(BUDGET_SCRIPT) == sha
 
     async def check(probe):
         try:

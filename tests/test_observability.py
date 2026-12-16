@@ -44,6 +44,10 @@ def test_readiness(monkeypatch):
     db.describe_table.assert_not_called()
     assert client.get("/health/ready").status_code == 200
     redis.script_exists.return_value = [False]
+    redis.script_load.return_value = "sha"
+    assert client.get("/health/ready").status_code == 200
+    redis.script_load.assert_awaited_once()
+    redis.ping.side_effect = ConnectionError
     assert client.get("/health/ready").status_code == 503
     db.describe_table.side_effect = RuntimeError("private")
     monkeypatch.delenv("APERTURE_PRICES")

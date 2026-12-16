@@ -4,7 +4,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
-from redis.exceptions import TimeoutError
+from redis.exceptions import NoScriptError, TimeoutError
 
 from gateway.middleware.budget import budget_check_middleware
 
@@ -32,8 +32,45 @@ async def test_dispatch_requires_confirmed_reservation(result, status):
     assert error.value.status_code == status
     assert not getattr(request.state, "reserved", False)
     args = store.evalsha.await_args.args
-    assert args[1] == 2
+    assert args[1] == 3
     assert args[3] == "budget:limit:tenant"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("available,status", [(284, None), (0, 402), (None, 503)])
+async def test_missing_script_and_mirror_recover_from_durable_budget(available, status):
+    store = AsyncMock()
+    store.evalsha.side_effect = [NoScriptError(), -2]
+    dynamo = MagicMock()
+    dynamo.get_item.return_value = (
+        {"Item": {"available_nano": {"N": str(available)}}}
+        if available is not None else {}
+    )
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            team_id="tenant", request_id="attempt", key_id="key",
+            billing_route=("openai", "gpt-4", 12),
+        ),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=dynamo)),
+    )
+    if status is None:
+        await budget_check_middleware(request)
+        assert request.state.reserved
+        dynamo.transact_write_items.assert_called_once()
+        dynamo.update_item.assert_called_once()
+    else:
+        with pytest.raises(HTTPException) as error:
+            await budget_check_middleware(request)
+        assert error.value.status_code == status
+        dynamo.transact_write_items.assert_not_called()
+        dynamo.update_item.assert_not_called()
+    store.script_load.assert_awaited_once()
+    assert store.evalsha.await_args_list[0] == store.evalsha.await_args_list[1]
+    assert dynamo.get_item.call_args.kwargs["ConsistentRead"] is True
+    if available is None:
+        store.set.assert_not_awaited()
+    else:
+        assert store.set.await_args.args[0].startswith("budget:recovered:tenant:")
 
 
 @pytest.mark.asyncio

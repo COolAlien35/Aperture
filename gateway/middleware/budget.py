@@ -1,11 +1,42 @@
 import asyncio
+import hashlib
 import os
 from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
 
 from fastapi import HTTPException, Request
+from redis.exceptions import NoScriptError
 
 from gateway.telemetry import operation, traceparent
-from gateway.budget.ledger import Hold, get_price
+from gateway.budget.ledger import Hold, encode, get_price
+from gateway.budget.policy import BudgetPolicyConflict, monthly_amounts
+
+BUDGET_SCRIPT = (
+    Path(__file__).resolve().parents[1] / "redis_scripts" / "budget_script.lua"
+).read_text()
+BUDGET_SCRIPT_SHA = hashlib.sha1(
+    BUDGET_SCRIPT.encode(), usedforsecurity=False
+).hexdigest()
+RECOVERED_BUDGET_SECONDS = 60
+
+
+async def recover_budget(redis, client, table, hold, cache_key):
+    """Rebuild an advisory balance for this month from a consistent ledger read."""
+    response = await asyncio.to_thread(
+        client.get_item,
+        TableName=table,
+        Key=encode(hold.key("BUDGET#" + hold.month)),
+        ConsistentRead=True,
+    )
+    try:
+        available = monthly_amounts(response.get("Item", {}))["available_nano"]
+    except BudgetPolicyConflict:
+        raise HTTPException(503, "Budget policy unavailable") from None
+    await redis.set(
+        cache_key, str(Decimal(available).scaleb(-9)), ex=RECOVERED_BUDGET_SECONDS
+    )
+    return available >= hold.amount
 
 
 async def budget_check_middleware(request: Request) -> Request:
@@ -30,12 +61,30 @@ async def budget_check_middleware(request: Request) -> Request:
         traceparent=traceparent(),
     )
     usage_key = f"usage:{team}:{month}"
+    recovered_key = f"budget:recovered:{team}:{month}"
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     try:
         with operation("gateway", "redis.preflight"):
-            result = await redis.evalsha(
-                sha, 2, usage_key, f"budget:limit:{team}", "CHECK", str(hold.dollars)
+            arguments = (
+                sha,
+                3,
+                usage_key,
+                f"budget:limit:{team}",
+                recovered_key,
+                "CHECK",
+                str(hold.dollars),
             )
+            try:
+                result = await redis.evalsha(*arguments)
+            except NoScriptError:
+                await redis.script_load(BUDGET_SCRIPT)
+                result = await redis.evalsha(*arguments)
+            if result == -2:
+                result = int(
+                    await recover_budget(
+                        redis, request.app.state.dynamo, table, hold, recovered_key
+                    )
+                )
         if result == 0:
             raise HTTPException(402, "Team budget exceeded")
         if result != 1:
