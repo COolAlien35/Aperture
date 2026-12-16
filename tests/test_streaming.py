@@ -359,7 +359,7 @@ class TestSafeEventPublishing:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("end", ["eof", "malformed", "provider_error", "timeout", "read_error"])
+@pytest.mark.parametrize("end", ["eof", "eof_after_delta", "malformed", "provider_error", "timeout", "read_error"])
 async def test_partial_stream_never_replays_or_settles(end):
     import asyncio
 
@@ -368,6 +368,8 @@ async def test_partial_stream_never_replays_or_settles(end):
     async def events():
         yield 'data: {"type":"message_start","message":{"usage":{"input_tokens":1}}}'
         yield 'data: {"type":"content_block_delta","delta":{"text":"partial"}}'
+        if end == "eof_after_delta":
+            yield 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}'
         if end == "malformed":
             yield 'data: {bad'
         elif end == "provider_error":
@@ -388,6 +390,7 @@ async def test_partial_stream_never_replays_or_settles(end):
         chunks = [chunk async for chunk in response.body_iterator]
     assert "partial" in chunks[1]
     assert "_error" in chunks[-2] and "private" not in chunks[-2]
+    assert all('"usage"' not in chunk for chunk in chunks)
     assert chunks.count("data: [DONE]\n\n") == 1
     assert open_stream.call_count == 1
     settle.assert_not_awaited()

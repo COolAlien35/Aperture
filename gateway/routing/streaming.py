@@ -383,6 +383,16 @@ async def call_anthropic_streaming(
                                 completion_tokens = count
                                 request.state.tokens_streamed_so_far = completion_tokens
 
+                        # Wait for message_stop before publishing a successful
+                        # finish. A truncated provider response may include a
+                        # message_delta but still requires an error and a hold.
+                        elif event_type == "message_stop":
+                            if finish_reason is None:
+                                raise httpx.RemoteProtocolError(
+                                    "Missing final message delta"
+                                )
+                            stream_status = "success"
+                            outcome = 200
                             chunk = {
                                 "id": response_id,
                                 "object": "chat.completion.chunk",
@@ -398,20 +408,10 @@ async def call_anthropic_streaming(
                                 "usage": {
                                     "prompt_tokens": prompt_tokens,
                                     "completion_tokens": completion_tokens,
-                                    "total_tokens": (prompt_tokens + completion_tokens),
+                                    "total_tokens": prompt_tokens + completion_tokens,
                                 },
                             }
                             yield f"data: {json.dumps(chunk)}\n\n"
-
-                        # ── message_stop ──
-                        # Stream is done
-                        elif event_type == "message_stop":
-                            if finish_reason is None:
-                                raise httpx.RemoteProtocolError(
-                                    "Missing final message delta"
-                                )
-                            stream_status = "success"
-                            outcome = 200
                             yield "data: [DONE]\n\n"
                             return
 
@@ -473,6 +473,7 @@ async def call_anthropic_streaming(
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
             "X-Request-ID": getattr(request.state, "request_id", "unknown"),
         },
