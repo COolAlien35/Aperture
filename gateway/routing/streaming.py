@@ -34,7 +34,7 @@ from gateway.routing.translator import (
 )
 from gateway.events.producer import publish_usage_event
 from gateway.models import UsageEvent
-from gateway.budget.ledger import settle_usage
+from gateway.budget.ledger import Hold, settle_usage
 
 logger = logging.getLogger(__name__)
 
@@ -558,6 +558,9 @@ async def _publish_event_safe(
     try:
         if status == "success" and usage_source == "provider":
             await settle_usage(request, prompt_tokens, completion_tokens)
+        if isinstance(getattr(request.state, "budget_hold", None), Hold):
+            # Ledger-backed charges are published exclusively by the relay.
+            return
         event = {
             "request_id": getattr(request.state, "request_id", "unknown"),
             "key_id": getattr(request.state, "key_id", "unknown"),

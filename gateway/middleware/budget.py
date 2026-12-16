@@ -18,7 +18,7 @@ async def budget_check_middleware(request: Request) -> Request:
     provider, model, limit = request.state.billing_route
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     hold = Hold(team, request.state.request_id, provider, model, month, limit,
-                get_price(provider, model))
+                get_price(provider, model), request.state.key_id)
     usage_key = f"usage:{team}:{month}"
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     try:

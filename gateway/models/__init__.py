@@ -163,6 +163,9 @@ class UsageEvent(BaseModel):
     status: str = "success"  # "success" | "error" | "partial"
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None
+    event_id: str | None = None
+    reservation_month: str | None = Field(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    cost_nano: int | None = Field(default=None, strict=True, ge=0)
 
     def model_post_init(self, __context: Any) -> None:
         if self.total_tokens == 0 and (self.prompt_tokens or self.completion_tokens):
@@ -192,6 +195,10 @@ class UsageEvent(BaseModel):
             value = getattr(self, field)
             if value is not None:
                 item[field] = Decimal(str(value))
+        if self.cost_nano is not None:
+            item["actual_cost_usd"] = Decimal(self.cost_nano).scaleb(-9)
+        if self.event_id:
+            item["event_id"] = self.event_id
         if self.error_message:
             item["error_message"] = self.error_message
         return item

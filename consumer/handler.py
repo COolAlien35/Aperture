@@ -24,9 +24,11 @@ def _values(mapping):
 def project(client, table, event):
     item = event.to_dynamodb_usage_item()
     item["SK"] += "#" + event.request_id
-    item["pricing_status"] = "pending" if event.actual_cost_usd is None else "priced"
+    item["pricing_status"] = "priced" if "actual_cost_usd" in item else "pending"
     marker = {"PK": "TEAM#" + event.team_id, "SK": "PROCESSED#" + event.request_id}
-    digest = hashlib.sha256(event.model_dump_json().encode()).hexdigest()
+    optional = {"event_id", "reservation_month", "cost_nano"}
+    omitted = {name for name in optional if getattr(event, name) is None}
+    digest = hashlib.sha256(event.model_dump_json(exclude=omitted).encode()).hexdigest()
     guard = {"TableName": table, "Item": _values(dict(marker, digest=digest)),
              "ConditionExpression": "attribute_not_exists(PK)"}
     log = {"TableName": table, "Item": _values(item),
@@ -35,14 +37,14 @@ def project(client, table, event):
     values = {":one": 1, ":tokens": event.total_tokens}
     if event.status == "blocked":
         increments.append("requests_blocked :one")
-    elif event.actual_cost_usd is None:
+    elif "actual_cost_usd" not in item:
         increments.append("pending_requests :one")
     else:
         increments.append("total_spend_usd :cost")
         values[":cost"] = item["actual_cost_usd"]
     aggregate = {
         "TableName": table,
-        "Key": _values({"PK": marker["PK"], "SK": "SPEND#" + event.timestamp[:7]}),
+        "Key": _values({"PK": marker["PK"], "SK": "SPEND#" + (event.reservation_month or event.timestamp[:7])}),
         "UpdateExpression": "ADD " + ", ".join(increments),
         "ExpressionAttributeValues": _values(values),
     }

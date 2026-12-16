@@ -45,6 +45,7 @@ class Hold:
     month: str
     output_limit: int
     price: Price
+    key_id: str
 
     @property
     def amount(self):
@@ -113,6 +114,7 @@ class Hold:
                 **self.key("OUTBOX#" + self.attempt),
                 "event_id": self.attempt + "#settled", "attempt_id": self.attempt,
                 "team_id": self.team, "month": self.month, "provider": self.provider,
+                "key_id": self.key_id, "held_nano": self.amount,
                 "model": self.model, "price_version": self.price.version,
                 "cost_nano": cost, "input_tokens": inputs, "output_tokens": outputs,
                 "created_at": datetime.now(timezone.utc).isoformat(), "state": "pending",

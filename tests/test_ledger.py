@@ -21,7 +21,7 @@ def ledger():
             AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("PK", "SK")],
         )
         price = Price(version="synthetic", input_nano=2, output_nano=7, max_input_tokens=100)
-        hold = Hold("tenant", "r", "mock", "text", "2025-12", 10, price)
+        hold = Hold("tenant", "r", "mock", "text", "2025-12", 10, price, "key")
         client.put_item(TableName="ledger", Item=encode({
             **hold.key("BUDGET#2025-12"), "available_nano": 270,
         }))
@@ -96,6 +96,7 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
 
     async def identify(request):
         request.state.team_id = "tenant"
+        request.state.key_id = "key"
         request.state.role = "Admin"
         return request
 
@@ -119,3 +120,44 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
         upstream.assert_awaited_once()
     outbox_key = encode(hold.key("OUTBOX#" + result.headers["x-request-id"]))
     assert client.get_item(TableName="ledger", Key=outbox_key)["Item"]["cost_nano"]["N"] == "41"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["before_ack", "after_ack"])
+async def test_relay_recovers_without_double_counting(ledger, failure):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+    from relay.main import drain
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    hold.settle(client, "ledger", 10, 3)
+    key = encode(hold.key("OUTBOX#r"))
+    producer = AsyncMock()
+    stop = asyncio.Event()
+
+    async def publish(topic, key, value):
+        assert key == "tenant"
+        if failure == "before_ack" and producer.send_and_wait.await_count == 1:
+            raise TimeoutError()
+        project(client, "ledger", UsageEvent.model_validate(value))
+        if failure == "after_ack" and producer.send_and_wait.await_count == 1:
+            client.update_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")),
+                               UpdateExpression="REMOVE lease_token")
+
+    producer.send_and_wait.side_effect = publish
+    await drain(client, "ledger", producer, stop)
+    assert client.get_item(TableName="ledger", Key=key)["Item"]["state"]["S"] == "pending"
+    await drain(client, "ledger", producer, stop)
+    assert producer.send_and_wait.await_count == 1
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="REMOVE lease_until")
+    await drain(client, "ledger", producer, stop)
+    assert client.get_item(TableName="ledger", Key=key)["Item"]["state"]["S"] == "sent"
+    await drain(client, "ledger", producer, stop)
+    assert producer.send_and_wait.await_count == 2
+    spend = client.get_item(TableName="ledger", Key=encode(hold.key("SPEND#2025-12")))["Item"]
+    assert spend["total_requests"]["N"] == "1"
+    from decimal import Decimal
+    assert Decimal(spend["total_spend_usd"]["N"]) == Decimal("0.000000041")
