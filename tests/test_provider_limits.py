@@ -118,7 +118,7 @@ async def test_gateway_stalled_client_closes_provider(monkeypatch):
         if message["type"] == "http.response.body":
             await asyncio.Event().wait()
 
-    with patch("gateway.main.auth_middleware", identify), patch(
+    with patch("gateway.main.admit_chat", new_callable=AsyncMock), patch("gateway.main.auth_middleware", identify), patch(
         "gateway.main.budget_check_middleware", admit
     ), patch("gateway.main.acquire", return_value=AsyncMock()), patch(
         "gateway.routing.streaming.publish_usage_event"

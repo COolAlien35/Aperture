@@ -63,6 +63,11 @@ services:
     environment:
       <<: *env
       ANTHROPIC_API_KEY: integration-only
+      APERTURE_CHAT_BODY_BYTES: ${APERTURE_CHAT_BODY_BYTES:-98304}
+      APERTURE_CHAT_TENANT_RATE: ${APERTURE_CHAT_TENANT_RATE:-120}
+      APERTURE_CHAT_KEY_RATE: ${APERTURE_CHAT_KEY_RATE:-60}
+      APERTURE_CHAT_TENANT_ACTIVE: ${APERTURE_CHAT_TENANT_ACTIVE:-12}
+      APERTURE_CHAT_KEY_ACTIVE: ${APERTURE_CHAT_KEY_ACTIVE:-4}
       APERTURE_PRICES: '{"anthropic":{"claude-sonnet-4-6":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100}}}'
     volumes: ["./gateway_app.py:/app/gateway_app.py:ro"]
     command: ["python", "-m", "uvicorn", "gateway_app:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -90,5 +95,6 @@ services:
       - ./probe.py:/app/probe.py:ro
       - ./contention.py:/app/contention.py:ro
       - ./rollover.py:/app/rollover.py:ro
+      - ./request_limits.py:/app/request_limits.py:ro
       - ./recovery.py:/app/recovery.py:ro
     command: ["python", "-m", "probe", "verify"]

@@ -61,7 +61,7 @@ def redis_outage():
             headers={"Authorization": "Bearer " + token},
         )
         assert response.status_code == 503
-        assert response.json()["detail"] == "Routing state unavailable"
+        assert response.json()["error"]["code"] == "admission_unavailable"
     assert httpx.get("http://mock:8080/calls").json() == {"json": 0, "stream": 0}
     assert not list(read_rows(table, team))
     print(

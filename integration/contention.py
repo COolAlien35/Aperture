@@ -19,11 +19,11 @@ HOLD = 270
 CHARGE = 41
 
 
-def seed(table, month, team, team_cap, key_cap):
+def seed(table, month, team, team_cap, key_cap, *, key_count=2):
     table.put_item(
         Item={"PK": "TEAM#" + team, "SK": "BUDGET#" + month, "available_nano": team_cap}
     )
-    tokens = [generate_virtual_key(), generate_virtual_key()]
+    tokens = [generate_virtual_key() for _ in range(key_count)]
     for token in tokens:
         item = {
             "PK": "KEY#" + lookup_id(token),

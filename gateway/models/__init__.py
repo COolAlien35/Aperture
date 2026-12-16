@@ -10,13 +10,15 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import Annotated, Any, Literal
 
+from gateway.config import MAX_OUTPUT_TOKENS
+
 # ──────────────────────────────────────────────
 # Request models (OpenAI-compatible public API)
 # ──────────────────────────────────────────────
 
 
 NonEmptyText = Annotated[str, Field(min_length=1)]
-OutputLimit = Annotated[int, Field(gt=0, le=4096)]
+OutputLimit = Annotated[int, Field(gt=0, le=MAX_OUTPUT_TOKENS)]
 
 
 class TextBlock(BaseModel):

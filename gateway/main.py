@@ -15,6 +15,7 @@ Request pipeline order:
 See: PRD section 5.1, architecture diagram
 """
 
+import asyncio
 import uuid
 import time
 import logging
@@ -32,6 +33,14 @@ from gateway.telemetry import operation, trace
 from gateway.observability import ChatMetrics, router as ops_router
 from gateway.auth.rbac import can_access_model
 from gateway.cache import lookup
+from gateway.middleware.admission import (
+    REQUEST_SECONDS,
+    AdmissionDenied,
+    AdmissionLimits,
+    ChatAdmission,
+    read_chat_body,
+    unavailable,
+)
 from gateway.middleware.auth import auth_middleware
 from gateway.middleware.budget import budget_check_middleware
 from gateway.models import ChatCompletionRequest
@@ -57,6 +66,8 @@ async def lifespan(app: FastAPI):
     # Initialize Redis connection pool
     redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
     app.state.redis = redis.from_url(redis_url, decode_responses=True)
+    app.state.chat_limits = AdmissionLimits.from_env()
+    app.state.chat_admission = ChatAdmission(app.state.redis, app.state.chat_limits)
 
     # Initialize DynamoDB client (Team C dependency)
     dynamodb_endpoint = os.getenv(
@@ -112,7 +123,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Request-ID", "X-Latency-Ms"],
+    expose_headers=["X-Request-ID", "X-Latency-Ms", "Retry-After"],
 )
 
 app.include_router(governance_router)
@@ -145,9 +156,12 @@ class RequestMetadata:
 
         chat = scope["method"] == "POST" and scope["path"] == "/v1/chat/completions"
         metrics = ChatMetrics(started) if chat else None
+        response_started = False
 
         async def send_with_metadata(message):
+            nonlocal response_started
             if message["type"] == "http.response.start":
+                response_started = True
                 headers = MutableHeaders(scope=message)
                 headers["X-Request-ID"] = state["request_id"]
                 headers["X-Latency-Ms"] = f"{(time.monotonic() - started) * 1000:.1f}"
@@ -166,13 +180,26 @@ class RequestMetadata:
             request_id=state["request_id"],
         ) as record:
             try:
-                await self.app(scope, receive, send_with_metadata)
+                async with asyncio.timeout(REQUEST_SECONDS):
+                    await self.app(scope, receive, send_with_metadata)
                 record["status"] = metrics.status
                 if metrics.status >= 400:
                     record["outcome"] = "error" if metrics.status >= 500 else "rejected"
                 elif metrics.opened is not None:
                     record["outcome"] = state.get("stream_status", "partial")
+            except TimeoutError:
+                record["outcome"] = "timeout"
+                if response_started:
+                    raise
+                response = AdmissionDenied(
+                    504, "chat_timeout", "Chat request timed out"
+                ).response()
+                await response(scope, receive, send_with_metadata)
             finally:
+                lease = state.pop("chat_lease", None)
+                if lease is not None:
+                    manager, keys, request_id = lease
+                    await manager.release(keys, request_id)
                 metrics.finish(state)
 
 
@@ -250,8 +277,11 @@ async def chat_completions(request: Request):
     request = await auth_middleware(request)
 
     try:
-        body = await request.json()
+        limits = getattr(request.app.state, "chat_limits", AdmissionLimits())
+        body = await read_chat_body(request, limits.body_bytes)
         chat_request = ChatCompletionRequest(**body)
+    except AdmissionDenied as exc:
+        return exc.response()
     except (ValueError, TypeError):
         return JSONResponse(
             content={
@@ -289,6 +319,11 @@ async def chat_completions(request: Request):
             status_code=403,
         )
 
+    try:
+        await admit_chat(request)
+    except AdmissionDenied as exc:
+        return exc.response()
+
     async with lookup(request, chat_request, anthropic_payload) as (hit, entry):
         if hit is not None:
             return hit
@@ -303,6 +338,13 @@ async def chat_completions(request: Request):
             ):
                 entry.save(response)
         return response
+
+
+async def admit_chat(request):
+    admission = getattr(request.app.state, "chat_admission", None)
+    if admission is None:
+        raise unavailable()
+    await admission.acquire(request)
 
 
 async def dispatch(request, body, anthropic_payload, original_model, is_streaming):
