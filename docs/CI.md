@@ -50,5 +50,7 @@ regenerate the affected universal locks with the uv commands in the lock headers
 and review the diff. Branch protection is a separate repository setting. Require
 all three job names on main after verifying them on a pull request.
 
-Remaining gates include dependency and secret scanning,
-container checks and real Kafka and DynamoDB Local integration on a separate host.
+The [security checks](SECURITY_SCANS.md) run separately for repository history,
+both Python locks and the dashboard lock. Review and require those jobs as well.
+
+Remaining gates include CodeQL, SBOM generation, container checks and real Kafka and DynamoDB Local integration on a separate host.

@@ -45,3 +45,17 @@ test-frontend:
 	npm --prefix dashboard run typecheck
 	npm --prefix dashboard test
 	npm --prefix dashboard run build
+
+GITLEAKS ?= gitleaks
+PIP_AUDIT ?= pip-audit
+.PHONY: scan-secrets audit-python audit-frontend
+scan-secrets:
+	python3 scripts/verify_secret_scan.py "$(GITLEAKS)"
+	"$(GITLEAKS)" git --config=.gitleaks.toml --redact=100 --ignore-gitleaks-allow --log-opts="--all" .
+
+audit-python:
+	"$(PIP_AUDIT)" --strict --no-deps --disable-pip --progress-spinner off -r requirements.lock
+	"$(PIP_AUDIT)" --strict --no-deps --disable-pip --progress-spinner off -r requirements-test.lock
+
+audit-frontend:
+	npm --prefix dashboard audit --include=dev --audit-level=high
