@@ -57,6 +57,7 @@ async def limit_response(response):
 def provider_client(timeout):
     return httpx.AsyncClient(
         timeout=timeout,
+        follow_redirects=False,
         headers={"Accept-Encoding": "identity"},
         event_hooks={"response": [limit_response]},
     )

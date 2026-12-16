@@ -69,6 +69,7 @@ Primary Key:
     TTL           int   Unix timestamp — expires in 30 days (DynamoDB TTL attribute)
 """
 
+import argparse
 import boto3
 import json
 import os
@@ -76,11 +77,12 @@ import sys
 import time
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 # ─── Config ────────────────────────────────────────────────────────────────
 DYNAMODB_ENDPOINT = os.getenv("DYNAMODB_ENDPOINT", "http://localhost:8001")
 AWS_REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
-TABLE_NAME = "aperture_data"
+TABLE_NAME = os.getenv("DYNAMODB_TABLE", "aperture_data")
 
 
 # ─── Client ────────────────────────────────────────────────────────────────
@@ -174,6 +176,19 @@ def create_table(dynamodb) -> None:
 
 
 # ─── Seed Data ─────────────────────────────────────────────────────────────
+def require_local_seed_endpoint():
+    endpoint = urlsplit(DYNAMODB_ENDPOINT)
+    if (
+        endpoint.scheme != "http"
+        or endpoint.hostname not in {"localhost", "127.0.0.1", "::1", "dynamo", "dynamodb-local"}
+        or endpoint.username is not None
+        or endpoint.path not in ("", "/")
+        or endpoint.query
+        or endpoint.fragment
+    ):
+        raise ValueError("Demo seeding requires a local DynamoDB endpoint")
+
+
 def seed_test_data(dynamodb, force: bool = False) -> None:
     """
     Insert realistic seed data for local development and demo.
@@ -185,6 +200,7 @@ def seed_test_data(dynamodb, force: bool = False) -> None:
       - 3 virtual keys: 1 admin, 1 team_lead, 1 developer
       - 2 spend aggregates (engineering & marketing, current month)
     """
+    require_local_seed_endpoint()
     table = dynamodb.Table(TABLE_NAME)
     now = datetime.now(timezone.utc).isoformat()
     current_month = datetime.now(timezone.utc).strftime("%Y-%m")
@@ -285,7 +301,7 @@ def seed_test_data(dynamodb, force: bool = False) -> None:
 
 
 # ─── Schema Verification ────────────────────────────────────────────────────
-def verify_schema(dynamodb) -> bool:
+def verify_schema(dynamodb, *, include_seed=False) -> bool:
     """
     Post-creation verification: reads back the table definition and a few
     seed items to confirm everything is correct.
@@ -323,6 +339,9 @@ def verify_schema(dynamodb) -> bool:
     else:
         print(f"   ❌  GSI 'team_id-index' missing. Found: {gsi_names}")
         all_passed = False
+
+    if not include_seed:
+        return all_passed
 
     # Check 4: Read back seed items
     table = dynamodb.Table(TABLE_NAME)
@@ -397,6 +416,15 @@ SHARED WITH PERSON A:
 
 # ─── Main ────────────────────────────────────────────────────────────────────
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed-local", action="store_true", help="add the local demo fixtures")
+    args = parser.parse_args()
+    if args.seed_local:
+        try:
+            require_local_seed_endpoint()
+        except ValueError as error:
+            parser.error(str(error))
+
     print("=" * 60)
     print("  Aperture DynamoDB Init — Person C")
     print(f"  Endpoint: {DYNAMODB_ENDPOINT}")
@@ -409,11 +437,11 @@ def main():
     # Step 1: Create table
     create_table(dynamodb)
 
-    # Step 2: Seed test data
-    seed_test_data(dynamodb)
+    if args.seed_local:
+        seed_test_data(dynamodb)
 
     # Step 3: Verify schema
-    passed = verify_schema(dynamodb)
+    passed = verify_schema(dynamodb, include_seed=args.seed_local)
 
     print("\n" + "=" * 60)
     if passed:

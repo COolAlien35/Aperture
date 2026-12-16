@@ -6,6 +6,7 @@ from socket import gethostname
 from datetime import datetime, timezone
 
 from botocore.exceptions import ClientError, ReadTimeoutError
+from fastapi import Request
 from starlette.datastructures import Headers, MutableHeaders
 
 from gateway.budget.ledger import Hold
@@ -67,6 +68,11 @@ class FixtureClock(datetime):
 async def advance_clock(instant: datetime | None = None):
     FixtureClock.instant = instant.astimezone(timezone.utc) if instant else None
     budget.datetime = FixtureClock
+
+
+@app.get("/integration-request")
+async def integration_request(request: Request):
+    return {"scheme": request.url.scheme, "client": request.client.host}
 
 
 class FixtureTransport:

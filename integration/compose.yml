@@ -70,9 +70,10 @@ services:
       APERTURE_CHAT_TENANT_ACTIVE: ${APERTURE_CHAT_TENANT_ACTIVE:-12}
       APERTURE_CHAT_KEY_ACTIVE: ${APERTURE_CHAT_KEY_ACTIVE:-4}
       APERTURE_OUTBOX_MAX_PENDING: ${APERTURE_OUTBOX_MAX_PENDING:-256}
-      APERTURE_PRICES: '{"anthropic":{"claude-sonnet-4-6":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100}}}'
+      DASHBOARD_ORIGINS: https://dashboard.example.test
+      APERTURE_PRICES: '{"anthropic":{"claude-sonnet-4-6":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100},"claude-haiku-4":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100}}}'
     volumes: ["./gateway_app.py:/app/gateway_app.py:ro"]
-    command: ["python", "-m", "uvicorn", "gateway_app:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["python", "-m", "uvicorn", "gateway_app:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 3s
@@ -112,4 +113,5 @@ services:
       - ./stream_lifecycle.py:/app/stream_lifecycle.py:ro
       - ./recovery.py:/app/recovery.py:ro
       - ./outages.py:/app/outages.py:ro
+      - ./permissions.py:/app/permissions.py:ro
     command: ["python", "-m", "probe", "verify"]

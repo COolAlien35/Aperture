@@ -25,12 +25,15 @@ from botocore.exceptions import (
 from consumer import handler, main as worker
 from contention import CHARGE, GATEWAYS, HOLD, MOCK, chat, seed, snapshot
 from gateway.budget.ledger import OUTBOX_AGE_PREFIX, OUTBOX_CAPACITY, encode
+from gateway.auth.key_management import lookup_id
+from gateway.auth.rbac import Role
 from gateway.models import UsageEvent
 from probe import KAFKA_BROKER, KAFKA_TOPIC, redis_probe_token, wait_commit
 from relay import main as relay
 from scripts.init_dynamodb import TABLE_NAME, get_dynamodb_client
 from scripts.init_kafka import create_usage_topic
 from scripts.verify_ledger import audit, read_rows
+from scripts.virtual_key import issue, revoke
 
 KAFKA_TEAM = "broker-outage"
 DYNAMO_TEAM = "reservation-throttled"
@@ -39,6 +42,7 @@ PROJECTION_TOPIC = "integration.dynamo-outage"
 PROJECTION_GROUP = "dynamo-outage-probe"
 PROJECTION_PARTITION = TopicPartition(PROJECTION_TOPIC, 0)
 FIXTURE_TOKEN = "fixture:dynamo-outage:token"
+REVOKED_FIXTURE_TOKEN = "fixture:dynamo-outage:revoked-token"
 RELAY_CRASH = 87
 DYNAMO_REJECTED = 88
 
@@ -197,14 +201,17 @@ async def kafka_recovered():
 async def dynamo_prepare():
     table, month = fixture_scope()
     (token,) = seed(table, month, DYNAMO_TEAM, HOLD, None, key_count=1)
+    revoked = issue(table, DYNAMO_TEAM, Role.DEVELOPER)
+    revoke(table, DYNAMO_TEAM, lookup_id(revoked))
     with redis.from_url(os.environ["REDIS_URL"]) as cache:
         cache.set(FIXTURE_TOKEN, token, ex=300)
+        cache.set(REVOKED_FIXTURE_TOKEN, revoked, ex=300)
     assert await create_usage_topic(topic_name=PROJECTION_TOPIC, num_partitions=1)
 
 
-def dynamo_token():
+def dynamo_token(key=FIXTURE_TOKEN):
     with redis.from_url(os.environ["REDIS_URL"], decode_responses=True) as cache:
-        token = cache.get(FIXTURE_TOKEN)
+        token = cache.get(key)
     assert token
     return token
 
@@ -242,6 +249,8 @@ async def dynamo_offline():
         assert (await http.get(GATEWAYS[0] + "/health/live")).status_code == 200
         assert (await http.get(GATEWAYS[0] + "/health/ready")).status_code == 503
         assert (await chat(http, GATEWAYS[0], token)).status_code == 503
+        revoked = await chat(http, GATEWAYS[1], dynamo_token(REVOKED_FIXTURE_TOKEN))
+        assert revoked.status_code == 503
         assert (await http.get(MOCK + "/calls")).json() == before
     event = UsageEvent(
         request_id="outage-projection",
@@ -288,6 +297,8 @@ async def dynamo_recovered():
             while (await http.get(GATEWAYS[0] + "/health/ready")).status_code != 200:
                 await asyncio.sleep(0.25)
         before = (await http.get(MOCK + "/calls")).json()
+        revoked = await chat(http, GATEWAYS[1], dynamo_token(REVOKED_FIXTURE_TOKEN))
+        assert revoked.status_code == 401
         denied = await chat(http, GATEWAYS[0], token)
         assert (
             denied.status_code == 503

@@ -27,7 +27,7 @@ def ledger():
             **hold.key("BUDGET#2025-12"), "available_nano": 270,
         }))
         client.put_item(TableName="ledger", Item=encode({
-            "PK": "KEY#key", "SK": "METADATA", "team_id": "tenant", "status": "active",
+            "PK": "KEY#key", "SK": "METADATA", "team_id": "tenant", "status": "active", "role": "Admin",
         }))
         yield client, hold
 
@@ -92,6 +92,20 @@ def test_outbox_conflict_rolls_back_settlement(ledger):
     with pytest.raises(ClientError):
         hold.settle(client, "ledger", 10, 3)
     assert balance(client, hold) == {"available_nano": 0, "reserved_nano": 270}
+
+
+def test_role_change_between_auth_and_reservation_blocks_the_hold(ledger):
+    client, hold = ledger
+    authorized = replace(hold, authorized_role="Admin")
+    client.update_item(
+        TableName="ledger", Key=encode({"PK": "KEY#key", "SK": "METADATA"}),
+        UpdateExpression="SET #role = :role", ExpressionAttributeNames={"#role": "role"},
+        ExpressionAttributeValues=encode({":role": "Developer"}),
+    )
+    with pytest.raises(HTTPException, match="authorization changed"):
+        authorized.reserve(client, "ledger")
+    assert balance(client, hold) == {"available_nano": 270}
+    assert "Item" not in client.get_item(TableName="ledger", Key=encode(hold.key("ATTEMPT#r")))
 
 
 def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
@@ -297,6 +311,11 @@ def test_admin_resolution_is_scoped_and_atomic(ledger, monkeypatch, decision, in
 
     client, hold = ledger
     hold.reserve(client, "ledger")
+    actor = hold.key_id if decision == "verified_usage" else "operator-id"
+    client.put_item(TableName="ledger", Item=encode({
+        "PK": "KEY#" + actor, "SK": "METADATA", "team_id": "tenant",
+        "status": "active", "role": "Admin", **({"committed_2025-12": 270} if actor == hold.key_id else {}),
+    }))
     monkeypatch.setattr(app.state, "dynamo", client, raising=False)
     monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
     api = TestClient(app)
@@ -306,7 +325,7 @@ def test_admin_resolution_is_scoped_and_atomic(ledger, monkeypatch, decision, in
     async def identify(request):
         request.state.team_id = team
         request.state.role = role
-        request.state.key_id = "operator-id"
+        request.state.key_id = actor
         return request
 
     monkeypatch.setattr("gateway.routes.governance.require_auth", identify)
@@ -329,7 +348,7 @@ def test_admin_resolution_is_scoped_and_atomic(ledger, monkeypatch, decision, in
     assert api.post(url, json=body).status_code == 409
     assert balance(client, hold) == {"reserved_nano": 0, "settled_nano": cost, "available_nano": 270-cost}
     audit = client.get_item(TableName="ledger", Key=encode(hold.key("RESOLUTION#r")))["Item"]
-    assert audit["actor_key_id"]["S"] == "operator-id"
+    assert audit["actor_key_id"]["S"] == actor
     assert audit["evidence_ref"]["S"] == "CASE-12"
     outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
     assert payload({k: TypeDeserializer().deserialize(v) for k, v in outbox.items()})["usage_source"] == "admin"

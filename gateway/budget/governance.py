@@ -6,7 +6,8 @@ from typing import Optional, List
 
 from botocore.exceptions import ClientError
 
-from gateway.budget.ledger import encode
+from gateway.auth.rbac import Role
+from gateway.budget.ledger import encode, key_role_check
 from gateway.budget.policy import BudgetPolicyConflict, resize_write, usd_to_nano
 from gateway.models.governance import BudgetRequestItem
 
@@ -108,6 +109,8 @@ async def approve_budget_request(
     timestamp_sk: str,
     approver_id: str,
     decision_reason: Optional[str] = None,
+    *,
+    enforce_actor: bool = False,
 ) -> BudgetRequestItem:
     now = datetime.now(timezone.utc)
     request_key = encode({"PK": f"TEAM#{team_id}", "SK": timestamp_sk})
@@ -164,9 +167,12 @@ async def approve_budget_request(
             "ExpressionAttributeValues": values,
         }
     }
+    writes = [change, approval]
+    if enforce_actor:
+        writes.append(key_role_check(table_name, team_id, approver_id, Role.ADMIN))
     try:
         await asyncio.to_thread(
-            dynamo_client.transact_write_items, TransactItems=[change, approval]
+            dynamo_client.transact_write_items, TransactItems=writes
         )
     except ClientError as exc:
         if exc.response["Error"]["Code"] == "TransactionCanceledException":
@@ -190,6 +196,8 @@ async def deny_budget_request(
     timestamp_sk: str,
     approver_id: str,
     decision_reason: Optional[str] = None,
+    *,
+    enforce_actor: bool = False,
 ) -> BudgetRequestItem:
     now = datetime.now(timezone.utc).isoformat()
 
@@ -208,16 +216,38 @@ async def deny_budget_request(
         update_expr += ", decision_reason = :dr"
         expr_attr_values[":dr"] = {"S": decision_reason}
 
-    updated = dynamo_client.update_item(
-        TableName=table_name,
-        Key={"PK": {"S": f"TEAM#{team_id}"}, "SK": {"S": timestamp_sk}},
-        UpdateExpression=update_expr,
-        ConditionExpression="#st = :pending",
-        ExpressionAttributeValues=expr_attr_values,
-        ExpressionAttributeNames=expr_attr_names,
-        ReturnValues="ALL_NEW",
-    )
+    write = {
+        "TableName": table_name,
+        "Key": encode({"PK": f"TEAM#{team_id}", "SK": timestamp_sk}),
+        "UpdateExpression": update_expr,
+        "ConditionExpression": "#st = :pending",
+        "ExpressionAttributeValues": expr_attr_values,
+        "ExpressionAttributeNames": expr_attr_names,
+    }
+    if enforce_actor:
+        try:
+            await asyncio.to_thread(
+                dynamo_client.transact_write_items,
+                TransactItems=[
+                    key_role_check(table_name, team_id, approver_id, Role.ADMIN),
+                    {"Update": write},
+                ],
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "TransactionCanceledException":
+                raise BudgetPolicyConflict(
+                    "Budget request unavailable or changed"
+                ) from None
+            raise
+        updated = await asyncio.to_thread(
+            dynamo_client.get_item,
+            TableName=table_name,
+            Key=write["Key"],
+            ConsistentRead=True,
+        )
+        return _parse_budget_item(updated["Item"])
 
+    updated = dynamo_client.update_item(**write, ReturnValues="ALL_NEW")
     return _parse_budget_item(updated.get("Attributes", {}))
 
 

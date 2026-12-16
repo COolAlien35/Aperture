@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import re
 import secrets
+import time
 
 KEY_PREFIX = "sk-gw-"
 KEY_FORMAT = re.compile(r"sk-gw-[0-9a-f]{64}")
@@ -36,6 +37,12 @@ async def get_key_metadata(redis_client, dynamodb_client, table_name, key_id):
         return None
     if status != "active" and active is not True:
         return None
+    if "expires_at_epoch" in item:
+        try:
+            if int(item["expires_at_epoch"]["N"]) <= int(time.time()):
+                return None
+        except (KeyError, TypeError, ValueError):
+            return None
     return {
         "key_id": identifier,
         "monthly_limit_nano": int(item["monthly_limit_nano"]["N"])

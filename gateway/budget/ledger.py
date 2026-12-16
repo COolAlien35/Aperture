@@ -4,6 +4,7 @@ import asyncio
 from typing import Any, Protocol
 import json
 import os
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -13,6 +14,7 @@ from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, PositiveInt, Field
+from gateway.auth.rbac import Role
 
 
 class LedgerClient(Protocol):
@@ -56,6 +58,31 @@ def encode(values):
     return {key: serializer.serialize(value) for key, value in values.items()}
 
 
+def key_role_check(table, team, identifier, role: Role):
+    return {
+        "ConditionCheck": {
+            "TableName": table,
+            "Key": encode({"PK": "KEY#" + identifier, "SK": "METADATA"}),
+            "ConditionExpression": (
+                "team_id = :team AND #role IN (:role, :legacy_role) AND #status = :active "
+                "AND (attribute_not_exists(is_active) OR is_active = :yes) "
+                "AND (attribute_not_exists(expires_at_epoch) OR expires_at_epoch > :key_now)"
+            ),
+            "ExpressionAttributeNames": {"#role": "role", "#status": "status"},
+            "ExpressionAttributeValues": encode(
+                {
+                    ":team": team,
+                    ":role": role.value,
+                    ":legacy_role": role.name.lower(),
+                    ":active": "active",
+                    ":yes": True,
+                    ":key_now": int(time.time()),
+                }
+            ),
+        }
+    }
+
+
 @dataclass(frozen=True)
 class Hold:
     team: str
@@ -69,6 +96,7 @@ class Hold:
     track_key: bool = True
     traceparent: str | None = None
     track_delivery: bool = True
+    authorized_role: str | None = None
 
     @property
     def amount(self) -> int:
@@ -91,6 +119,20 @@ class Hold:
             names["#status"] = "status"
             values.update({":active": "active", ":yes": True})
             condition += " AND #status = :active AND (attribute_not_exists(is_active) OR is_active = :yes)"
+            if self.authorized_role:
+                role = Role(self.authorized_role)
+                names["#role"] = "role"
+                values.update(
+                    {
+                        ":role": role.value,
+                        ":legacy_role": role.name.lower(),
+                        ":key_now": int(time.time()),
+                    }
+                )
+                condition += (
+                    " AND #role IN (:role, :legacy_role)"
+                    " AND (attribute_not_exists(expires_at_epoch) OR expires_at_epoch > :key_now)"
+                )
             if limit is None:
                 condition += " AND attribute_not_exists(monthly_limit_nano)"
             else:
@@ -310,6 +352,7 @@ class Hold:
         inputs: int,
         outputs: int,
         audit: dict[str, Any] | None = None,
+        actor_check: dict[str, Any] | None = None,
     ) -> Decimal:
         cost = self.price.charge(inputs, outputs)
         created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
@@ -383,7 +426,26 @@ class Hold:
                 }
             )
         if self.track_key:
-            writes.append(self.key_balance(table, cost - self.amount))
+            key_write = self.key_balance(table, cost - self.amount)
+            if (
+                actor_check
+                and actor_check["ConditionCheck"]["Key"] == key_write["Update"]["Key"]
+            ):
+                actor = actor_check["ConditionCheck"]
+                update_key = key_write["Update"]
+                update_key["ConditionExpression"] += (
+                    " AND " + actor["ConditionExpression"]
+                )
+                update_key["ExpressionAttributeNames"].update(
+                    actor["ExpressionAttributeNames"]
+                )
+                update_key["ExpressionAttributeValues"].update(
+                    actor["ExpressionAttributeValues"]
+                )
+                actor_check = None
+            writes.append(key_write)
+        if actor_check is not None:
+            writes.append(actor_check)
         if audit is not None:
             attempt["ConditionExpression"] = (
                 "#s = :held AND held_nano = :amount AND #m = :month AND "
@@ -444,6 +506,7 @@ def restore_hold(row: dict[str, Any]) -> Hold:
         row.get("track_key", False),
         row.get("traceparent"),
         row.get("track_delivery", False),
+        row.get("authorized_role"),
     )
     if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
         raise ValueError("Mismatched attempt identity")

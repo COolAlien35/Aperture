@@ -3,11 +3,13 @@ from typing import Optional
 
 
 class BudgetRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     requested_limit: float
     reason: str
 
 
 class BudgetApprovalDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     decision_reason: Optional[str] = None
 
 

@@ -5,8 +5,8 @@ from decimal import Decimal
 from gateway.budget.ledger import encode
 from gateway.budget.policy import BudgetPolicyConflict, monthly_amounts, usd_to_nano
 from gateway.budget.resolution import Resolution, resolve
-from fastapi import APIRouter, Request, HTTPException
-from typing import List, Optional
+from fastapi import APIRouter, Request, HTTPException, Path
+from typing import Annotated, List, Optional
 import logging
 
 from gateway.models.governance import (
@@ -21,10 +21,12 @@ from gateway.budget.governance import (
     deny_budget_request,
 )
 from gateway.middleware.auth import auth_middleware
+from gateway.auth.rbac import Role
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/governance", tags=["Governance"])
+BudgetRequestKey = Annotated[str, Path(pattern=r"^REQUEST#[^/]+$", max_length=128)]
 
 
 # Dependency to ensure auth
@@ -48,6 +50,11 @@ def require_admin_or_lead(request: Request):
         )
 
 
+def require_admin(request: Request):
+    if request.state.role != Role.ADMIN:
+        raise HTTPException(403, "Administrator access required")
+
+
 @router.post("/budget-requests", response_model=BudgetRequestItem, status_code=201)
 async def submit_budget_request(body: BudgetRequestCreate, request: Request):
     """Developer submits a request to raise their team's budget limit."""
@@ -62,7 +69,7 @@ async def submit_budget_request(body: BudgetRequestCreate, request: Request):
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
     if not dynamo_client:
-        raise HTTPException(status_code=500, detail="DynamoDB client not initialized")
+        raise HTTPException(status_code=503, detail="Budget requests unavailable")
 
     try:
         requested_nano = usd_to_nano(str(body.requested_limit))
@@ -103,9 +110,9 @@ async def submit_budget_request(body: BudgetRequestCreate, request: Request):
             body.reason,
         )
         return item
-    except Exception as e:
-        logger.error(f"Failed to create budget request: {e}")
-        raise HTTPException(status_code=500, detail="Failed to create budget request")
+    except Exception:
+        logger.error("Budget request creation unavailable")
+        raise HTTPException(503, "Budget request creation unavailable") from None
 
 
 @router.get("/budget-requests", response_model=List[BudgetRequestItem])
@@ -123,9 +130,9 @@ async def get_budget_requests(
             dynamo_client, os.getenv("DYNAMODB_TABLE", "aperture_data"), status, team_id
         )
         return items
-    except Exception as e:
-        logger.error(f"Failed to list budget requests: {e}")
-        raise HTTPException(status_code=500, detail="Failed to list budget requests")
+    except Exception:
+        logger.error("Budget request list unavailable")
+        raise HTTPException(503, "Budget request list unavailable") from None
 
 
 @router.post(
@@ -133,12 +140,15 @@ async def get_budget_requests(
     response_model=BudgetRequestItem,
 )
 async def approve_request(
-    team_id: str, timestamp_sk: str, body: BudgetApprovalDecision, request: Request
+    team_id: str,
+    timestamp_sk: BudgetRequestKey,
+    body: BudgetApprovalDecision,
+    request: Request,
 ):
     """Admin approves a budget request, atomically increasing the monthly ledger limit."""
     request = await require_auth(request)
     team_id = authenticated_team(request, team_id)
-    require_admin_or_lead(request)
+    require_admin(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
     redis_client = getattr(request.app.state, "redis", None)
@@ -153,6 +163,7 @@ async def approve_request(
             timestamp_sk,
             approver_id,
             body.decision_reason,
+            enforce_actor=True,
         )
         return item
     except BudgetPolicyConflict as exc:
@@ -161,21 +172,24 @@ async def approve_request(
         raise HTTPException(
             status_code=404, detail="Budget request unavailable"
         ) from None
-    except Exception as e:
-        logger.error(f"Failed to approve budget request: {e}")
-        raise HTTPException(status_code=500, detail="Failed to approve budget request")
+    except Exception:
+        logger.error("Budget approval unavailable")
+        raise HTTPException(503, "Budget approval unavailable") from None
 
 
 @router.post(
     "/budget-requests/{team_id}/{timestamp_sk}/deny", response_model=BudgetRequestItem
 )
 async def deny_request(
-    team_id: str, timestamp_sk: str, body: BudgetApprovalDecision, request: Request
+    team_id: str,
+    timestamp_sk: BudgetRequestKey,
+    body: BudgetApprovalDecision,
+    request: Request,
 ):
     """Admin denies a budget request."""
     request = await require_auth(request)
     team_id = authenticated_team(request, team_id)
-    require_admin_or_lead(request)
+    require_admin(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
     approver_id = request.state.key_id
@@ -188,15 +202,18 @@ async def deny_request(
             timestamp_sk,
             approver_id,
             body.decision_reason,
+            enforce_actor=True,
         )
         return item
+    except BudgetPolicyConflict as exc:
+        raise HTTPException(409, str(exc)) from None
     except ValueError:
         raise HTTPException(
             status_code=404, detail="Budget request unavailable"
         ) from None
-    except Exception as e:
-        logger.error(f"Failed to deny budget request: {e}")
-        raise HTTPException(status_code=500, detail="Failed to deny budget request")
+    except Exception:
+        logger.error("Budget denial unavailable")
+        raise HTTPException(503, "Budget denial unavailable") from None
 
 
 from gateway.models.forecasting import ForecastResponse
@@ -208,6 +225,7 @@ async def get_forecast(team_id: str, request: Request):
     """Predictive overage forecasting for a team's budget."""
     request = await require_auth(request)
     team_id = authenticated_team(request, team_id)
+    require_admin_or_lead(request)
 
     redis_client = getattr(request.app.state, "redis", None)
 
@@ -228,8 +246,8 @@ async def get_forecast(team_id: str, request: Request):
             spend = await redis_client.get(usage_key)
             if spend:
                 current_spend = float(spend)
-        except Exception as e:
-            logger.warning(f"Failed to fetch redis data for forecast: {e}")
+        except Exception:
+            logger.warning("Forecast cache unavailable")
 
     # For Phase 2 implementation, if we don't have a real 7d spend,
     # we simulate a realistic burn rate based on current spend for demo purposes.
@@ -253,6 +271,7 @@ async def get_spend_summary(team_id: str, request: Request):
     """Generates a plain-language spend summary for the dashboard."""
     request = await require_auth(request)
     team_id = authenticated_team(request, team_id)
+    require_admin_or_lead(request)
 
     redis_client = getattr(request.app.state, "redis", None)
 
@@ -294,8 +313,7 @@ async def get_spend_summary(team_id: str, request: Request):
 @router.post("/holds/{attempt_id}/resolve")
 async def resolve_hold(attempt_id: str, body: Resolution, request: Request):
     request = await require_auth(request)
-    if request.state.role != "Admin":
-        raise HTTPException(403, "Administrator access required")
+    require_admin(request)
     team = authenticated_team(request, None)
     try:
         return await asyncio.to_thread(
@@ -306,6 +324,7 @@ async def resolve_hold(attempt_id: str, body: Resolution, request: Request):
             attempt_id,
             request.state.key_id,
             body,
+            enforce_actor=True,
         )
     except HTTPException:
         raise

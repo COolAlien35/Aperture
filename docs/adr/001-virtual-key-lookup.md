@@ -12,3 +12,12 @@ Select the intended DynamoDB endpoint, table, AWS region and credentials before 
     python -m scripts.virtual_key revoke engineering <lookup-identifier>
 
 Issuance displays the identifier and bearer token once. Use a private terminal without output logging. The revoke command accepts the identifier and checks tenant ownership. Replace legacy credentials through issuance and distribute replacements before switching gateway versions. Historical raw-key items and Redis entries require operator cleanup after cutover. The new lookup never reads them.
+
+## Migration and rotation rehearsal
+
+1. Inventory the intended tenant, caller role, durable monthly limit and current key commitments using opaque identifiers in the change record. For raw-key deployments, isolate the old data and keep existing reporting references intact until the usage audit is complete.
+2. Issue a v1 key for the same role with an authenticated admin or the operator CLI. Deliver the token privately and verify a scoped request on a second gateway. For a capped key, account for the old key's commitments when setting the replacement cap. Quiesce the old caller during the cutover to keep combined spend within policy.
+3. Switch the caller to the replacement, confirm usage appears under the new identifier and revoke the old v1 key. For a raw-key deployment, stop the legacy gateways before accepting the cutover. Verify the retired credential is denied on both replicas even if legacy data is still present.
+4. Before revocation, a failed client cutover can return to the still-active key while the prior process is isolated. After revocation, recover access with another v1 key. Keep the v1-aware authentication boundary during a rollback. Clean up legacy credential records through an approved migration with a scoped inventory and retention decision.
+
+The lookup version uses a random, high-entropy credential and a digest. Rotate the credential itself. The synthetic rehearsal covers legacy lookup rejection, one-time issuance, replacement activation, revocation and compatibility with existing v1 records.

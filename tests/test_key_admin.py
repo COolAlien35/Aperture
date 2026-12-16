@@ -1,10 +1,12 @@
 import boto3
 import pytest
+from datetime import datetime, timezone
+from urllib.parse import quote
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
 from gateway.auth.rbac import Role
-from gateway.auth.key_management import lookup_id
+from gateway.auth.key_management import generate_virtual_key, lookup_id
 from gateway.main import app
 from scripts.virtual_key import issue
 
@@ -73,6 +75,89 @@ def test_admin_boundaries(keys):
     assert lookup_id(other) not in api.get(URL, headers=headers(admin)).text
     assert api.get(URL, headers=headers(other)).status_code == 200
     assert not any(r["SK"].startswith("KEY_AUDIT#") for r in table.scan()["Items"])
+
+
+def test_legacy_credential_replacement_and_forward_rotation(keys):
+    table, api = keys
+    legacy = generate_virtual_key()
+    table.put_item(Item={
+        "PK": "KEY#" + legacy, "SK": "METADATA",
+        "key_id": legacy, "team_id": "alpha", "role": "admin", "is_active": True,
+        "GSI1PK": "alpha", "GSI1SK": "METADATA",
+    })
+    assert api.get(URL, headers=headers(legacy)).status_code == 401
+    admin = issue(table, "alpha", Role.ADMIN)
+    created = api.post(URL, headers=headers(admin), json={"role": "Admin"})
+    assert created.status_code == 201 and created.headers["cache-control"] == "no-store"
+    replacement = created.json()["token"]
+    assert api.get(URL, headers=headers(replacement)).status_code == 200
+    assert api.delete(URL + "/" + lookup_id(admin), headers=headers(replacement)).status_code == 200
+    assert api.get(URL, headers=headers(admin)).status_code == 401
+    current = api.get(URL, headers=headers(replacement))
+    assert current.status_code == 200
+    assert all(token not in current.text for token in (legacy, admin, replacement))
+    rows = [row for row in table.scan()["Items"] if row.get("key_id") != legacy]
+    assert admin not in repr(rows) and replacement not in repr(rows)
+
+
+def test_nonlocal_seed_is_rejected_before_table_access(monkeypatch):
+    from unittest.mock import MagicMock
+    from scripts import init_dynamodb
+
+    client = MagicMock()
+    monkeypatch.setattr(init_dynamodb, "DYNAMODB_ENDPOINT", "https://dynamodb.us-east-1.amazonaws.com")
+    with pytest.raises(ValueError, match="local DynamoDB"):
+        init_dynamodb.seed_test_data(client)
+    assert not client.mock_calls
+
+
+@pytest.mark.parametrize("expiry,expected", [(1, 401), (4_102_444_800, 200), ("invalid", 401)])
+def test_key_expiry_is_enforced(keys, expiry, expected):
+    table, api = keys
+    token = issue(table, "alpha", Role.ADMIN)
+    table.update_item(
+        Key={"PK": "KEY#" + lookup_id(token), "SK": "METADATA"},
+        UpdateExpression="SET expires_at_epoch = :expiry",
+        ExpressionAttributeValues={":expiry": expiry},
+    )
+    assert api.get(URL, headers=headers(token)).status_code == expected
+
+
+@pytest.mark.parametrize("decision", ["approve", "deny"])
+@pytest.mark.parametrize("revoked_during_write", [False, True])
+def test_budget_decisions_recheck_admin(
+    keys, monkeypatch, decision, revoked_during_write
+):
+    from scripts.virtual_key import revoke
+
+    table, api = keys
+    admin = issue(table, "alpha", Role.ADMIN)
+    lead = issue(table, "alpha", Role.TEAM_LEAD)
+    budget = {"PK": "TEAM#alpha", "SK": datetime.now(timezone.utc).strftime("BUDGET#%Y-%m")}
+    table.put_item(Item={**budget, "available_nano": 10})
+    root = "/v1/governance/budget-requests"
+    request = api.post(root, headers=headers(lead), json={"requested_limit": 1, "reason": "fixture"})
+    assert request.status_code == 201
+    sk = "REQUEST#" + request.json()["created_at"]
+    path = root + "/alpha/" + quote(sk, safe="") + "/" + decision
+    assert api.post(path, headers=headers(lead), json={}).status_code == 403
+    if revoked_during_write:
+        transact = api.app.state.dynamo.transact_write_items
+
+        def revoke_first(**kwargs):
+            revoke(table, "alpha", lookup_id(admin))
+            return transact(**kwargs)
+
+        monkeypatch.setattr(api.app.state.dynamo, "transact_write_items", revoke_first)
+    response = api.post(path, headers=headers(admin), json={})
+    expected_status = "pending" if revoked_during_write else {
+        "approve": "approved", "deny": "denied",
+    }[decision]
+    assert response.status_code == (409 if revoked_during_write else 200), response.text
+    assert table.get_item(Key={"PK": "TEAM#alpha", "SK": sk})["Item"]["status"] == expected_status
+    assert table.get_item(Key=budget)["Item"]["available_nano"] == (
+        1_000_000_000 if expected_status == "approved" else 10
+    )
 
 
 def test_monthly_key_limit_survives_changes_and_retries(keys):

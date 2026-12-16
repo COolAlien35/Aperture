@@ -59,6 +59,7 @@ async def budget_check_middleware(request: Request) -> Request:
         get_price(provider, model),
         request.state.key_id,
         traceparent=traceparent(),
+        authorized_role=getattr(request.state, "role", None),
     )
     usage_key = f"usage:{team}:{month}"
     recovered_key = f"budget:recovered:{team}:{month}"
