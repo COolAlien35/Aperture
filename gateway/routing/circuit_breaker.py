@@ -22,6 +22,7 @@ import logging
 from typing import Any
 
 import httpx
+from gateway.routing import deadline
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -217,7 +218,8 @@ async def call_openai_fallback(
 
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.post(
+            response = await deadline.post(
+                client,
                 OPENAI_API_URL,
                 headers=headers,
                 json=openai_payload,
@@ -258,7 +260,7 @@ async def call_openai_fallback(
             },
             status_code=502,
         )
-    except httpx.TimeoutException:
+    except (httpx.TimeoutException, TimeoutError):
         logger.error("Timeout calling OpenAI (fallback)")
         return JSONResponse(
             content={

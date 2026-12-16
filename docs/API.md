@@ -21,3 +21,9 @@ An authenticated Admin can submit `POST /v1/governance/holds/{attempt_id}/resolv
 Use `confirmed_no_charge` with both counts set to zero only after confirming the provider charged nothing. Verified usage requires a positive combined count within the original bounds. The response contains the attempt ID, settled state and cost in nano-USD.
 
 A 403 indicates insufficient privileges. A 404 means the attempt is unavailable in the authenticated tenant. A 409 indicates a conflicting decision, provider evidence or ineligible state. A 422 indicates invalid fields or counts. After a 503, consistently read the tenant's RESOLUTION#<attempt_id> and ATTEMPT#<attempt_id> records before deciding whether to retry. Duplicate decisions cannot increment spend twice.
+
+## Provider deadlines and stream failures
+
+Both provider adapters share a 120-second provider I/O deadline per dispatch. A connection timeout before HTTP transmission can trigger two additional connection attempts with randomized backoff. Reads, writes, provider HTTP responses and partial streams never trigger an automatic replay.
+
+After SSE starts, a timeout produces an error chunk with code provider_timeout. Malformed JSON, an upstream error event or a missing terminal event produces stream_interrupted. The final [DONE] marker closes the stream even after an error. Check the error chunk and finish reason before treating the response as successful. Unconfirmed usage remains held for reconciliation.

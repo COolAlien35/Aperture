@@ -356,3 +356,63 @@ class TestSafeEventPublishing:
                 completion_tokens=5,
                 status="error",
             )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("end", ["eof", "malformed", "provider_error", "timeout", "read_error"])
+async def test_partial_stream_never_replays_or_settles(end):
+    import asyncio
+
+    req = _make_dummy_request()
+
+    async def events():
+        yield 'data: {"type":"message_start","message":{"usage":{"input_tokens":1}}}'
+        yield 'data: {"type":"content_block_delta","delta":{"text":"partial"}}'
+        if end == "malformed":
+            yield 'data: {bad'
+        elif end == "provider_error":
+            yield 'data: {"type":"error","error":{"message":"private"}}'
+        elif end == "timeout":
+            await asyncio.sleep(1)
+        elif end == "read_error":
+            raise httpx.ReadError("broken")
+
+    context = AsyncMock()
+    context.__aenter__.return_value = MagicMock(status_code=200, aiter_lines=events)
+    with patch("httpx.AsyncClient.stream", return_value=context) as open_stream, patch(
+        "gateway.routing.deadline.PROVIDER_SECONDS", 0.1
+    ), patch("gateway.routing.streaming.settle_usage") as settle, patch(
+        "gateway.routing.streaming.publish_usage_event"
+    ):
+        response = await call_anthropic_streaming(req, {}, "gpt-4o")
+        chunks = [chunk async for chunk in response.body_iterator]
+    assert "partial" in chunks[1]
+    assert "_error" in chunks[-2] and "private" not in chunks[-2]
+    assert chunks.count("data: [DONE]\n\n") == 1
+    assert open_stream.call_count == 1
+    settle.assert_not_awaited()
+    req.state.provider_permit.finish.assert_awaited_once_with(504 if end == "timeout" else 502)
+
+
+@pytest.mark.asyncio
+async def test_connect_timeout_retries_are_bounded():
+    from gateway.routing import deadline
+
+    client = AsyncMock()
+    client.post.side_effect = httpx.ConnectTimeout("connect")
+    with patch("gateway.routing.deadline.random.uniform", return_value=0):
+        with pytest.raises(httpx.ConnectTimeout):
+            await deadline.post(client, "https://mock.invalid")
+    assert client.post.await_count == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [httpx.WriteTimeout, httpx.ReadTimeout, httpx.ReadError])
+async def test_uncertain_dispatch_is_never_retried(failure):
+    from gateway.routing import deadline
+
+    client = AsyncMock()
+    client.post.side_effect = failure("uncertain")
+    with pytest.raises(failure):
+        await deadline.post(client, "https://mock.invalid")
+    client.post.assert_awaited_once()
