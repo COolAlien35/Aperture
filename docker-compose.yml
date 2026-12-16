@@ -20,11 +20,13 @@ services:
       dockerfile: Dockerfile
     container_name: aperture-gateway
     ports:
-      - "8080:8000"    # Host 8080 → Container 8000 (avoids DynamoDB port collision)
+      - "127.0.0.1:8080:8000"    # Host 8080 → Container 8000 (avoids DynamoDB port collision)
+    command: ["python", "-m", "uvicorn", "gateway.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/gateway"]
     volumes:
-      - .:/app         # Hot-reload: code changes reflected without rebuild
+      - ./gateway:/app/gateway:ro
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - REDIS_URL=redis://redis:6379
       - KAFKA_BROKER=kafka:9092
@@ -37,7 +39,7 @@ services:
       dynamodb-local:
         condition: service_started
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -48,7 +50,7 @@ services:
     image: redis:7-alpine
     container_name: aperture-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -63,8 +65,8 @@ services:
     image: apache/kafka:latest
     container_name: aperture-kafka
     ports:
-      - "9092:9092"    # Internal listener (container-to-container, e.g. gateway)
-      - "9093:9093"    # External listener (host access: scripts, local consumer)
+      - "127.0.0.1:9092:9092"    # Internal listener (container-to-container, e.g. gateway)
+      - "127.0.0.1:9093:9093"    # External listener (host access: scripts, local consumer)
     environment:
       # KRaft mode settings (no Zookeeper needed)
       KAFKA_NODE_ID: 1
@@ -97,7 +99,7 @@ services:
     image: amazon/dynamodb-local:latest
     container_name: aperture-dynamodb
     ports:
-      - "8001:8000"    # Host 8001 → Container 8000 (8000 is taken by SSH tunnel on this machine)
+      - "127.0.0.1:8001:8000"    # Host 8001 → Container 8000 (8000 is taken by SSH tunnel on this machine)
     volumes:
       - dynamodb_data:/home/dynamodblocal/data
     user: root

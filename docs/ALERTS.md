@@ -1,0 +1,100 @@
+# Aperture incident runbook
+
+These are initial operating thresholds for a single environment. Tune them against
+observed traffic, consumer throughput and the cost of scanning the ledger. They
+are independent of benchmark acceptance criteria.
+
+Load [alerts.yml](../monitoring/alerts.yml) in Prometheus via `rule_files`.
+Use one environment per evaluator because the rules aggregate across replicas.
+Configure two scrape jobs with a scrape interval of 30 seconds or less.
+
+- `aperture-gateway` scrapes each gateway worker at `/internal/metrics` over
+  private HTTPS. Use a bearer credentials file with the [operator token](adr/013-operational-metrics.md).
+- `aperture-pipeline` scrapes one node exporter serving the
+  [pipeline textfile](adr/014-pipeline-metrics.md). Run the snapshot once per
+  minute only after checking scan capacity. If the interval changes, adjust
+  the 120 second freshness window and rerun the fixtures.
+
+Run `make test-alerts` with promtool on PATH or set `PROMTOOL` to its path.
+The tests inject time series without reaching external services. Configure
+Alertmanager separately to page the on-call operator for critical alerts and
+send warnings to the operations queue. Resolve each runbook path relative to
+the deployed repository revision. Record UTC onset, revision, impact, trace IDs,
+actions and recovery time. Exclude request content and credentials.
+
+## Gateway
+
+**ApertureGatewayScrapesLost** fires after two minutes with no successful gateway
+scrapes, including missing targets. Check target discovery, TLS, token rotation
+and Prometheus reachability. Check `/health/live` and `/health/ready` separately.
+Scrape visibility alone cannot prove that dispatch works.
+
+**ApertureChatErrors** fires when the five-minute estimate reaches five 5xx
+responses and exceeds 1% of chat requests for three minutes. Compare recent
+deployments and provider outcomes. Check authenticated `/internal/dependencies`.
+For Redis failures verify reachability and script presence. Restore Redis before
+restarting affected workers to reload Lua. For DynamoDB inspect table availability,
+permissions and throttling. Preserve admission checks. Roll back a correlated
+regression using the last verified revision. Confirm healthy probes and successful
+mock traffic before closing.
+
+## Streaming
+
+**ApertureSlowFirstText** fires after five minutes with estimated p95 above
+five seconds and at least 20 first-text observations per five-minute window.
+**ApertureStreamFailures** fires after three minutes with at least five estimated
+stream errors per five minutes. HTTP 200 can precede a stream error. Check both
+signals because failed streams may produce no text. Compare provider headers,
+429s, connection retries, ASGI send stalls and proxy buffering. Verify a mock
+stream reaches first content and terminates once. Avoid replaying requests with
+uncertain provider charges.
+
+## Collector
+
+**AperturePipelineTelemetryLost** fires after two minutes without a complete
+successful snapshot aged 0 to 120 seconds. Check node exporter target health,
+job exit status, file permissions, scheduler overlap and clock skew. Inspect
+`aperture_ledger_snapshot_ok` and `aperture_kafka_snapshot_ok` independently.
+Restore the failing source and verify two advancing timestamps. Stale snapshots
+suppress backlog alerts. Check fresh counts before declaring recovery.
+
+## Relay
+
+**ApertureOutboxStalled** fires when the oldest pending record exceeds 120 seconds
+for three minutes. Check relay health, lease expiry, broker acknowledgements and
+DynamoDB update failures. Restore delivery and allow the [relay](adr/004-settlement-relay.md)
+to retry. Never delete pending rows or manually mark them sent. Confirm oldest age
+and pending count drain, then verify reporting.
+
+## Reservations
+
+**ApertureHoldsOverdue** fires after two minutes with at least one hold aged
+300 seconds or more. Compare the missing-evidence count with recovery worker
+results. Follow [hold recovery](adr/005-hold-recovery.md) for saved counts and
+[reviewed resolution](adr/006-admin-resolution.md) for uncertain charges.
+Never release funds on age alone. Verify overdue counts clear and run the
+[ledger audit](LEDGER_AUDIT.md) on a quiescent workload. Escalate discrepancies
+to billing operations with the independent allocation and evidence.
+
+## Consumer
+
+**ApertureConsumerBehind** fires after five minutes above 1,000 total offsets.
+Check max partition lag, projection exceptions, commit failures, rebalances and
+DynamoDB throttling. Restore the blocked dependency and verify lag drains.
+**ApertureOffsetsInvalid** fires after one minute with any commit outside
+retention bounds. Preserve offsets and source records, stop affected processing
+if replay risks data loss, and reconcile missing events against the durable ledger.
+Avoid arbitrary offset resets. Confirm committed positions and audit projected
+spend before closing.
+
+## Staging drill
+
+On an isolated mock stack with a test notification receiver, record the revision,
+verify normal snapshots, then pause the snapshot scheduler for five minutes.
+Expect the collector alert to fire after the freshness window and hold period.
+Resume the scheduler even if notification fails. Confirm delivery and resolution,
+record timestamps and retain redacted evidence. This drill is pending.
+
+Direct alerts for load balancer health, task restarts, Redis faults, DynamoDB
+throttling, audit discrepancies, DLQ depth and cloud spend require additional
+metric sources or deployment configuration. Configure them before release.

@@ -11,7 +11,7 @@ async def calculate_forecast(
     current_spend: float,
     trailing_7d_spend: float,
     budget_limit: float,
-    current_date: datetime = None,
+    current_date: datetime | None = None,
 ) -> ForecastResponse:
     """
     Computes a linear projection for the current month's budget.

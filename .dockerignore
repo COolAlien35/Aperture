@@ -1,0 +1,8 @@
+# Only service source, Lua scripts and the runtime lock enter the build context.
+**
+!requirements.lock
+!gateway/**/*.py
+!gateway/redis_scripts/*.lua
+!consumer/**/*.py
+!relay/**/*.py
+!reconciliation/**/*.py

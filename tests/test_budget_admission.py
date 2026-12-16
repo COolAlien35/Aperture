@@ -1,0 +1,49 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import HTTPException
+from redis.exceptions import TimeoutError
+
+from gateway.middleware.budget import budget_check_middleware
+
+
+@pytest.fixture(autouse=True)
+def prices(monkeypatch):
+    monkeypatch.setenv("APERTURE_PRICES", '{"openai":{"gpt-4":{"version":"synthetic","input_nano":2,"output_nano":7,"max_input_tokens":100}}}')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("result,status", [(0, 402), (-1, 503), (None, 503), (TimeoutError(), 503)])
+async def test_dispatch_requires_confirmed_reservation(result, status):
+    store = AsyncMock()
+    if isinstance(result, Exception):
+        store.evalsha.side_effect = result
+    else:
+        store.evalsha.return_value = result
+    request = SimpleNamespace(
+        state=SimpleNamespace(team_id="tenant", request_id="attempt", key_id="key", billing_route=("openai", "gpt-4", 12)),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=MagicMock())),
+        json=AsyncMock(return_value={"model": "gpt-4", "max_completion_tokens": 12}),
+    )
+    with pytest.raises(HTTPException) as error:
+        await budget_check_middleware(request)
+    assert error.value.status_code == status
+    assert not getattr(request.state, "reserved", False)
+    args = store.evalsha.await_args.args
+    assert args[1] == 2
+    assert args[3] == "budget:limit:tenant"
+
+
+@pytest.mark.asyncio
+async def test_admission_records_the_exact_redis_key_used_for_the_hold():
+    store = AsyncMock()
+    store.evalsha.return_value = 1
+    request = SimpleNamespace(
+        state=SimpleNamespace(team_id="tenant", request_id="attempt", key_id="key", billing_route=("openai", "gpt-4", 12)),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=MagicMock())),
+        json=AsyncMock(return_value={"model": "gpt-4", "max_tokens": 8}),
+    )
+    await budget_check_middleware(request)
+    assert request.state.reservation_usage_key == store.evalsha.await_args.args[2]
+    assert request.state.reservation_usage_key.startswith("usage:tenant:")

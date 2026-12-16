@@ -7,31 +7,53 @@ are a shared contract. Do NOT rename without team agreement.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, ConfigDict
-from typing import Any
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from typing import Annotated, Any, Literal
 
 # ──────────────────────────────────────────────
 # Request models (OpenAI-compatible public API)
 # ──────────────────────────────────────────────
 
 
+NonEmptyText = Annotated[str, Field(min_length=1)]
+OutputLimit = Annotated[int, Field(gt=0, le=4096)]
+
+
+class TextBlock(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    type: Literal["text"]
+    text: NonEmptyText
+
+
 class ChatMessage(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    role: str  # "system" | "user" | "assistant" | "developer" | "tool"
-    content: str | list[Any] | None = ""  # string, content blocks, or None
+    model_config = ConfigDict(extra="forbid", strict=True)
+    role: Literal["system", "developer", "user", "assistant"]
+    content: NonEmptyText | Annotated[list[TextBlock], Field(min_length=1)]
 
 
 class ChatCompletionRequest(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    model: str
-    messages: list[ChatMessage]
-    max_tokens: int | None = None
-    max_completion_tokens: int | None = None
-    temperature: float | None = None
-    top_p: float | None = None
+    model_config = ConfigDict(extra="forbid", strict=True)
+    model: NonEmptyText
+    messages: list[ChatMessage] = Field(min_length=1)
+    max_tokens: OutputLimit | None = None
+    max_completion_tokens: OutputLimit | None = None
+    temperature: float | None = Field(default=None, ge=0, le=1)
+    top_p: float | None = Field(default=None, ge=0, le=1)
     stream: bool = False
-    stop: str | list[str] | None = None
-    n: int = 1
+    stop: (
+        NonEmptyText
+        | Annotated[list[NonEmptyText], Field(min_length=1, max_length=4)]
+        | None
+    ) = None
+    n: int = Field(default=1, ge=1, le=1)
+
+    @model_validator(mode="after")
+    def check_options(self):
+        if self.max_tokens is not None and self.max_completion_tokens is not None:
+            raise ValueError("Specify one output-token limit")
+        if not any(message.role == "user" for message in self.messages):
+            raise ValueError("A user message is required")
+        return self
 
 
 # ──────────────────────────────────────────────
@@ -139,11 +161,17 @@ class UsageEvent(BaseModel):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
-    estimated_cost_usd: float = 0.0
-    actual_cost_usd: float = 0.0
+    estimated_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    actual_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    usage_source: Literal["provider", "estimated", "unknown", "admin"] = "unknown"
     status: str = "success"  # "success" | "error" | "partial"
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None
+    event_id: str | None = None
+    reservation_month: str | None = Field(
+        default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"
+    )
+    cost_nano: int | None = Field(default=None, strict=True, ge=0)
 
     def model_post_init(self, __context: Any) -> None:
         if self.total_tokens == 0 and (self.prompt_tokens or self.completion_tokens):
@@ -163,13 +191,22 @@ class UsageEvent(BaseModel):
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
-            "actual_cost_usd": Decimal(str(self.actual_cost_usd)),
-            "estimated_cost_usd": Decimal(str(self.estimated_cost_usd)),
             "status": self.status,
+            "usage_source": self.usage_source,
             "timestamp": self.timestamp,
             "GSI1PK": self.team_id,
             "GSI1SK": f"USAGE#{self.timestamp}",
         }
+        for field in ("estimated_cost_usd", "actual_cost_usd"):
+            value = getattr(self, field)
+            if value is not None:
+                item[field] = Decimal(str(value))
+        if self.cost_nano is not None:
+            item["actual_cost_usd"] = Decimal(self.cost_nano).scaleb(-9)
+        if self.reservation_month:
+            item["reservation_month"] = self.reservation_month
+        if self.event_id:
+            item["event_id"] = self.event_id
         if self.error_message:
             item["error_message"] = self.error_message
         return item

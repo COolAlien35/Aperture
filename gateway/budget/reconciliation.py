@@ -1,6 +1,5 @@
 import logging
 import json
-from datetime import datetime, timezone
 from typing import AsyncGenerator, Any
 from gateway.budget.cost_estimation import calculate_actual_cost
 
@@ -9,34 +8,34 @@ logger = logging.getLogger(__name__)
 
 async def _run_redis_reconciliation(
     redis_client: Any,
-    script_sha: str,
-    team_id: str,
+    script_sha: str | None,
+    usage_key: str | None,
     estimated_cost: float,
     actual_cost: float,
 ) -> None:
     """
     Executes the Redis Lua script to reconcile the budget difference.
     """
-    if not redis_client or not script_sha:
-        logger.warning("No Redis client or Lua SHA found, skipping reconciliation.")
+    if not redis_client or not script_sha or not usage_key:
+        logger.warning(
+            "Reservation key or Redis connection unavailable, retaining the hold."
+        )
         return
 
     # Calculate difference (actual - estimated)
     # If actual > estimated, this is positive (deduct more from budget).
     # If actual < estimated, this is negative (refund to budget).
     cost_difference = actual_cost - estimated_cost
-    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
-    usage_key = f"usage:{team_id}:{current_month}"
 
     try:
         await redis_client.evalsha(
             script_sha, 1, usage_key, "RECONCILE", str(cost_difference)
         )
         logger.info(
-            f"Reconciled team {team_id}: estimated={estimated_cost:.6f}, actual={actual_cost:.6f}, diff={cost_difference:.6f}"
+            f"Reconciled reservation {usage_key}: estimated={estimated_cost:.6f}, actual={actual_cost:.6f}, diff={cost_difference:.6f}"
         )
     except Exception as e:
-        logger.error(f"Failed to reconcile budget for team {team_id}: {e}")
+        logger.error(f"Failed to reconcile budget for reservation {usage_key}: {e}")
 
 
 def _estimate_tokens_from_text(text: str) -> int:
@@ -61,7 +60,7 @@ async def token_tracking_stream(
     budget reconciliation fires when the stream ends or is aborted.
     """
     completion_tokens = 0
-    team_id = getattr(request_state, "team_id", "default_team")
+    usage_key = getattr(request_state, "reservation_usage_key", None)
 
     try:
         async for chunk in underlying_stream:
@@ -96,7 +95,7 @@ async def token_tracking_stream(
         await _run_redis_reconciliation(
             redis_client=redis_client,
             script_sha=script_sha,
-            team_id=team_id,
+            usage_key=usage_key,
             estimated_cost=estimated_cost,
             actual_cost=actual_cost,
         )

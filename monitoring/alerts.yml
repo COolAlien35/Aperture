@@ -1,0 +1,84 @@
+# One environment per Prometheus rule evaluator. See docs/ALERTS.md.
+groups:
+  - name: aperture
+    interval: 1m
+    rules:
+      - alert: ApertureGatewayScrapesLost
+        expr: (max(up{job="aperture-gateway"}) or vector(0)) == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: No gateway metrics target is reachable
+          runbook: docs/ALERTS.md#gateway
+      - alert: ApertureChatErrors
+        expr: |
+          sum(increase(aperture_requests_total{job="aperture-gateway",status=~"5.."}[5m])) >= 5
+          and
+          sum(rate(aperture_requests_total{job="aperture-gateway",status=~"5.."}[5m]))
+            > 0.01 * sum(rate(aperture_requests_total{job="aperture-gateway"}[5m]))
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: Chat requests have sustained server errors
+          runbook: docs/ALERTS.md#gateway
+      - alert: ApertureSlowFirstText
+        expr: |
+          histogram_quantile(0.95, sum by (le) (
+            rate(aperture_first_text_seconds_bucket{job="aperture-gateway"}[5m])
+          )) > 5
+          and sum(increase(aperture_first_text_seconds_count{job="aperture-gateway"}[5m])) >= 20
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Streaming p95 time to first text exceeds five seconds
+          runbook: docs/ALERTS.md#streaming
+      - alert: ApertureStreamFailures
+        expr: sum(increase(aperture_streams_total{job="aperture-gateway",outcome="error"}[5m])) >= 5
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: Multiple streams ended in errors
+          runbook: docs/ALERTS.md#streaming
+      - record: aperture:pipeline_fresh
+        expr: |
+          (time() - aperture_pipeline_snapshot_timestamp_seconds{job="aperture-pipeline"} <= 120)
+          and (aperture_pipeline_snapshot_timestamp_seconds{job="aperture-pipeline"} <= time())
+      - alert: AperturePipelineTelemetryLost
+        expr: |
+          (count(aperture:pipeline_fresh
+            and (aperture_ledger_snapshot_ok{job="aperture-pipeline"} == 1)
+            and (aperture_kafka_snapshot_ok{job="aperture-pipeline"} == 1))
+          or vector(0)) == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Pipeline snapshot is missing, stale or incomplete
+          runbook: docs/ALERTS.md#collector
+      - alert: ApertureOutboxStalled
+        expr: max((aperture_outbox_oldest_seconds{job="aperture-pipeline"} > 120) and aperture:pipeline_fresh)
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: Pending settlements are waiting for publication
+          runbook: docs/ALERTS.md#relay
+      - alert: ApertureHoldsOverdue
+        expr: max((aperture_holds_overdue{job="aperture-pipeline"} > 0) and aperture:pipeline_fresh)
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Billing reservations remain unresolved
+          runbook: docs/ALERTS.md#reservations
+      - alert: ApertureConsumerBehind
+        expr: max((aperture_consumer_lag_offsets{job="aperture-pipeline"} > 1000) and aperture:pipeline_fresh)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Reporting consumer has sustained offset lag
+          runbook: docs/ALERTS.md#consumer
+      - alert: ApertureOffsetsInvalid
+        expr: max((aperture_consumer_invalid_offsets{job="aperture-pipeline"} > 0) and aperture:pipeline_fresh)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Consumer commits are outside retained offsets
+          runbook: docs/ALERTS.md#consumer

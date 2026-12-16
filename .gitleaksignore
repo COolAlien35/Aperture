@@ -1,0 +1,4 @@
+# Historical Team C mock dashboard token. See docs/SECURITY_SCANS.md.
+5a95231fc450e30084199950a42b12f2b324a7ab:dashboard/src/views/CoverageView.jsx:curl-auth-header:39
+cfaa96be46f8cc1d68fb5af06e7222f1c2f0fb55:README.md:curl-auth-header:431
+cfaa96be46f8cc1d68fb5af06e7222f1c2f0fb55:README.md:curl-auth-header:442

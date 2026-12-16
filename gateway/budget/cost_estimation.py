@@ -16,7 +16,7 @@ DEFAULT_PRICING = (0.01, 0.03)  # Safe default if model is missing
 
 
 def estimate_cost(
-    model: str, prompt_tokens: int, requested_max_tokens: int = None
+    model: str, prompt_tokens: int, requested_max_tokens: int | None = None
 ) -> float:
     """
     Estimates the maximum possible cost of a request based on prompt tokens and max_tokens.

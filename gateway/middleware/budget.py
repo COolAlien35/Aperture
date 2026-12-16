@@ -1,91 +1,60 @@
-from fastapi import Request, HTTPException
-import logging
-import time
+import asyncio
+import os
 from datetime import datetime, timezone
-from gateway.budget.cost_estimation import estimate_cost
 
-logger = logging.getLogger(__name__)
+from fastapi import HTTPException, Request
 
-# Hardcoded budget limit for now, Team C will put this in DynamoDB eventually
-TEAM_BUDGET_LIMIT = 50.0
+from gateway.telemetry import operation, traceparent
+from gateway.budget.ledger import Hold, get_price
 
 
 async def budget_check_middleware(request: Request) -> Request:
-    """
-    Check budget and reserve estimated cost in Redis.
-    """
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    """Redis screens requests. Only DynamoDB can authorize dispatch."""
+    redis = getattr(request.app.state, "redis", None)
+    sha = getattr(request.app.state, "budget_script_sha", None)
+    team = getattr(request.state, "team_id", None)
+    if redis is None or not sha or not team:
+        raise HTTPException(503, "Budget admission unavailable")
 
-    model = body.get("model", "unknown")
-    max_tokens = body.get("max_tokens")
-
-    # We estimate 50 tokens for the prompt since we don't have a tokenizer here yet.
-    estimated_cost = estimate_cost(
-        model, prompt_tokens=50, requested_max_tokens=max_tokens
+    provider, model, limit = request.state.billing_route
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    hold = Hold(
+        team,
+        request.state.request_id,
+        provider,
+        model,
+        month,
+        limit,
+        get_price(provider, model),
+        request.state.key_id,
+        traceparent=traceparent(),
     )
-
-    team_id = getattr(request.state, "team_id", "default_team")
-    redis_client = getattr(request.app.state, "redis", None)
-    script_sha = getattr(request.app.state, "budget_script_sha", None)
-
-    team_budget_limit = TEAM_BUDGET_LIMIT
-    if redis_client:
-        try:
-            dynamic_limit = await redis_client.get(f"budget:limit:{team_id}")
-            if dynamic_limit:
-                team_budget_limit = float(dynamic_limit)
-        except Exception as e:
-            logger.warning(f"Failed to fetch dynamic limit for team {team_id}: {e}")
-
-    if redis_client and script_sha:
-        current_month = datetime.now(timezone.utc).strftime("%Y-%m")
-        usage_key = f"usage:{team_id}:{current_month}"
-        try:
-            # KEYS[1], ARGV[1], ARGV[2], ARGV[3]
-            # action = 'RESERVE', estimated_cost, budget_limit
-            result = await redis_client.evalsha(
-                script_sha,
-                1,
-                usage_key,
-                "RESERVE",
-                str(estimated_cost),
-                str(team_budget_limit),
+    usage_key = f"usage:{team}:{month}"
+    table = os.getenv("DYNAMODB_TABLE", "aperture_data")
+    try:
+        with operation("gateway", "redis.preflight"):
+            result = await redis.evalsha(
+                sha, 2, usage_key, f"budget:limit:{team}", "CHECK", str(hold.dollars)
             )
+        if result == 0:
+            raise HTTPException(402, "Team budget exceeded")
+        if result != 1:
+            raise HTTPException(503, "Budget policy unavailable")
+        with operation("gateway", "dynamodb.reserve"):
+            await asyncio.to_thread(
+                hold.reserve,
+                request.app.state.dynamo,
+                table,
+                getattr(request.state, "key_limit", None),
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Budget reservation unconfirmed") from None
 
-            if result == 0:
-                raise HTTPException(status_code=402, detail="Team budget exceeded")
-
-            # If successful, reset the failure timer
-            if getattr(request.app.state, "redis_down_since", None) is not None:
-                request.app.state.redis_down_since = None
-
-        except HTTPException:
-            raise
-        except Exception as e:
-            # Redis failed. Check the grace window.
-            now = time.time()
-            down_since = getattr(request.app.state, "redis_down_since", None)
-
-            if down_since is None:
-                # First failure
-                request.app.state.redis_down_since = now
-                logger.warning(
-                    f"Redis budget check failed, starting 10s grace period: {e}"
-                )
-            elif (now - down_since) > 10:
-                logger.error("Redis has been down for > 10 seconds. Failing closed.")
-                raise HTTPException(
-                    status_code=503, detail="Service temporarily unavailable"
-                )
-            else:
-                logger.warning(f"Redis down, failing open (grace period active): {e}")
-    else:
-        logger.warning("Redis client or Lua script not loaded, skipping budget check")
-
+    request.state.budget_hold = hold
+    request.state.budget_table = table
+    request.state.reservation_usage_key = usage_key
     request.state.reserved = True
-    request.state.estimated_cost = estimated_cost
-
+    request.state.estimated_cost = hold.dollars
     return request

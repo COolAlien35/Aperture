@@ -7,6 +7,13 @@ class Role(str, Enum):
     TEAM_LEAD = "Team Lead"
     DEVELOPER = "Developer"
 
+    @classmethod
+    def from_storage(cls, value):
+        for role in cls:
+            if value in (role.value, role.name.lower()):
+                return role
+        return None
+
 
 # Define the models each role is permitted to call.
 # Admin has access to everything, Team Lead gets expensive reasoning models,
@@ -33,9 +40,8 @@ def can_access_model(role_str: str, requested_model: str) -> bool:
     """
     Checks if the given role is allowed to invoke the requested model.
     """
-    try:
-        role = Role(role_str)
-    except ValueError:
+    role = Role.from_storage(role_str)
+    if role is None:
         # If the role is unknown, default to safest restrictions (or deny completely)
         return False
 
