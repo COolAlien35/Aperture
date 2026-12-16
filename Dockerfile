@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/python:3.11-alpine3.25@sha256:59604d75b47cfb5aa59c56705a74c886877b09a68f9f2b3e16e7b95a0d504a5d AS base
+FROM public.ecr.aws/docker/library/python:3.15-alpine3.25@sha256:93eab76ffab2e66f6de1d23462282416ab6f0d99938f18d5f2d2ba4fc3845b23 AS base
 
 FROM base AS dependencies
 COPY requirements.lock /build/requirements.lock
