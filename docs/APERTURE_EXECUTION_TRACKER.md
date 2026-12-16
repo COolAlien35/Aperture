@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P03 and P05 complete. Hosted streaming fault and settlement evidence is recorded in P03.
-- **Last verified implementation** · `main@c67ca46` after [PR #25](https://github.com/COolAlien35/Aperture/pull/25).
-- **Next item** · P04.01, recover from a Redis restart with the gateway processes still running, including reloading the Lua script and rebuilding advisory state.
+- **Date and state** · 2026-12-17, P00–P03 and P05 complete. P04.01 Redis restart recovery is verified.
+- **Last verified implementation** · `main@6b4caf6` after [PR #27](https://github.com/COolAlien35/Aperture/pull/27).
+- **Next item** · P04.02.1, interrupt Kafka, bound the durable outbox backlog and verify admission backpressure.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -137,15 +137,17 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P01. **Spec** · §§5–6, 11 BUD-07–09/EVENT-02–05, 12. **Gates** · G3, G4, G8. **Priority** · P0.
 
-- [ ] P04.01 Restart Redis while gateways remain running.
-  - [ ] P04.01.1 Verify readiness and paid admission fail safely during loss, recover automatically, and rebuild advisory state from durable records. Cover reconnect/NOSCRIPT and stale state.
+- [x] P04.01 Restart Redis while gateways remain running.
+  - [x] P04.01.1 Verify readiness and paid admission fail safely during loss, recover automatically, and rebuild advisory state from durable records. Cover reconnect/NOSCRIPT and stale state.
 - [ ] P04.02 Interrupt Kafka and worker processes.
   - [ ] P04.02.1 Stop Kafka, verify the durable outbox grows within documented bounds, and assert backpressure when full or too old.
   - [ ] P04.02.2 Restart the broker and relay. Crash after publish ack/before mark and after consumer transaction/before offset commit. Verify replay, lag drain and deduplicated reporting.
 - [ ] P04.03 Exercise DynamoDB unavailability, throttling and ambiguous writes. Verify safe dispatch and offset behavior, recovery after return, and observable outstanding holds.
 - [ ] **Close P04** when the hosted fault suite records recovery timing, restores its environment and finishes with an independent audit of balances, outbox and projection.
 
-**Phase note** · Reuse prior controlled consumer-restart evidence. Record automatic Redis recovery and the Kafka/DynamoDB timelines here.
+**Phase note** · 2026-12-17, P04.01/P04.01.1 verified in [PR #27](https://github.com/COolAlien35/Aperture/pull/27). Both gateways stayed live, returned 503 for readiness and paid chat during Redis loss, and recovered with the same container and process start identities. The drill forced a Lua script flush, corrected a stale low snapshot from DynamoDB and blocked an excess request even with a stale permissive snapshot. The independent audit found three settlements totaling 123 nano-USD and zero remaining holds. This fixture took four seconds from Redis start to audited recovery. The local Python CI target passed 312 tests and 91.02% billing/access coverage. GitHub records no independent reviewer approval. [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49928613910/job/153885913923) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49929216460) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49929216621)
+
+Reuse the controlled consumer-restart evidence when exercising P04.02.2. Record the Kafka and DynamoDB outage timelines as those items pass.
 
 ## P05 — Enforce request size, rate and concurrency limits
 

@@ -18,9 +18,9 @@ rebuilds a 60-second, UTC-month-scoped availability snapshot with a strongly
 consistent read of the monthly ledger. A restrictive snapshot triggers a
 fresh read. A permissive snapshot still needs a conditional DynamoDB hold
 and dispatch intent. A missing monthly ledger with an absent Redis limit
-returns 503. Explicit Redis limits continue to apply when present. Recovery
-of the budget snapshot does not reconstruct lost rate counters, concurrency
-leases or historical Redis reporting keys.
+returns 503. Explicit Redis limits apply when present. After an empty Redis
+restart, rate counters and concurrency leases start empty. Historical Redis
+reporting keys require separate restoration.
 
 ## Failure and recovery
 
