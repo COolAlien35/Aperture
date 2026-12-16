@@ -10,4 +10,4 @@ Unsupported fields, tool calls, multimodal inputs and structured-output requests
 
 Kafka usage records carry the admission estimate when available. An unknown actual charge is JSON null, including when the provider supplied token counts. A numeric zero denotes a reported zero charge. The gateway's DynamoDB item formatter omits unknown monetary attributes. Historical numeric values retain their original representation and provenance limitations.
 
-Before connecting the consumer from team-c-integration, update its handler to persist unpriced records as pending and exclude them from settled spend. Its current conversion of every charge to Decimal requires numeric input.
+The consumer on this branch records unpriced usage as pending and excludes it from settled spend. A priced correction to a pending record still needs a separate settlement workflow. See the [phase tracker](PROGRESS.md).

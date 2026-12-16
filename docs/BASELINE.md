@@ -1,5 +1,7 @@
 # Aperture baseline, 15 December 2026
 
+See the [phase tracker](PROGRESS.md) for current implementation and test results.
+
 The initial main checkout was clean at e42f29c673e2df361a90a094d36f26d3384d4332. Counts below compare committed history to that snapshot.
 
 | Upstream branch | Tip | Ahead / behind main | Finding |
