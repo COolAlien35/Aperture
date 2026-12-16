@@ -1,3 +1,19 @@
+import type { ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
+
+type MetricProps = {
+  label: string
+  value: ReactNode
+  id?: string
+  sub?: ReactNode
+  sub2?: ReactNode
+  valueClass?: string
+  icon?: LucideIcon
+  labelIcon?: ReactNode
+  delta?: ReactNode
+  deltaType?: string
+}
+
 export default function MetricCard({
   id,
   label,
@@ -9,7 +25,7 @@ export default function MetricCard({
   labelIcon,
   delta,
   deltaType,
-}) {
+}: MetricProps) {
   return (
     <div className="metric-card" id={id || undefined}>
       <div className="metric-label">

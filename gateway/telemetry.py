@@ -50,7 +50,7 @@ def tracer(component):
 
 
 def traceparent():
-    carrier = {}
+    carrier: dict[str, str] = {}
     propagator.inject(carrier)
     return carrier.get("traceparent")
 

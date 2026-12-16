@@ -35,8 +35,8 @@ def payload(row):
         completion_tokens=int(row["output_tokens"]),
         cost_nano=int(row["cost_nano"]),
         usage_source=row.get("usage_source", "provider"),
-        actual_cost_usd=Decimal(row["cost_nano"]).scaleb(-9),
-        estimated_cost_usd=Decimal(row["held_nano"]).scaleb(-9),
+        actual_cost_usd=float(Decimal(row["cost_nano"]).scaleb(-9)),
+        estimated_cost_usd=float(Decimal(row["held_nano"]).scaleb(-9)),
     )
     return event.model_dump(mode="json")
 

@@ -23,13 +23,16 @@ test-dashboards:
 	.venv/bin/python scripts/test_dashboard_queries.py "$(PROMTOOL)"
 
 PYTHON_SERVICES := gateway consumer relay reconciliation
-.PHONY: lint-python test-python-ci test-frontend
+.PHONY: lint-python typecheck-python test-python-ci test-frontend
 lint-python:
 	.venv/bin/ruff check --no-cache --select E9,F $(PYTHON_SERVICES)
 	.venv/bin/ruff check --no-cache --select E9,F63,F7,F82 scripts tests test_gateway.py test_reconciliation.py
 	.venv/bin/ruff format --no-cache --check $(PYTHON_SERVICES)
 
-test-python-ci: lint-python
+typecheck-python:
+	.venv/bin/mypy $(PYTHON_SERVICES)
+
+test-python-ci: lint-python typecheck-python
 	redis-server --version
 	mkdir -p .reports
 	.venv/bin/python -m coverage run --branch --source=gateway,consumer,relay,reconciliation -m pytest $(PYTEST_ARGS) --junitxml=.reports/junit.xml
@@ -39,5 +42,6 @@ test-python-ci: lint-python
 
 test-frontend:
 	npm --prefix dashboard run lint
+	npm --prefix dashboard run typecheck
 	npm --prefix dashboard test
 	npm --prefix dashboard run build

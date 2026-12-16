@@ -8,8 +8,8 @@ logger = logging.getLogger(__name__)
 
 async def _run_redis_reconciliation(
     redis_client: Any,
-    script_sha: str,
-    usage_key: str,
+    script_sha: str | None,
+    usage_key: str | None,
     estimated_cost: float,
     actual_cost: float,
 ) -> None:

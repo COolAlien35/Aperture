@@ -7,8 +7,8 @@ pinned action revisions. No deployment credentials or Docker services are needed
 
 | Check | Local command | What blocks success |
 |---|---|---|
-| Python services | `make bootstrap && make test-python-ci` | Ruff lint and formatting, missing Redis executable, pytest errors including empty collection, or coverage below either floor |
-| React dashboard | `npm --prefix dashboard ci && make test-frontend` | Lockfile install, lint, Node tests or Vite build failure |
+| Python services | `make bootstrap && make test-python-ci` | Ruff lint and formatting, mypy errors, missing Redis executable, pytest errors including empty collection, or coverage below either floor |
+| React dashboard | `npm --prefix dashboard ci && make test-frontend` | Lockfile install, lint, strict TypeScript errors, Node tests or Vite build failure |
 | Prometheus and Grafana | `make test-alerts test-dashboards` | Invalid alert rules, mismatched alert fixtures or dashboard query failures |
 
 Use the Python version in `.python-version`, Node 22.17.1 and promtool 3.5.0.
@@ -25,6 +25,16 @@ reservation tests serialize only Moto's transaction handler because its in-memor
 table copy can race with writes. They check conditional admission and balances.
 Actual DynamoDB concurrency still needs separate infrastructure testing.
 
+Run `make typecheck-python` to check all four Python service trees with mypy.
+The checker examines unannotated bodies, although untyped parameters can still
+carry dynamic values. The [configuration](../mypy.ini) limits missing import
+exceptions to boto3, botocore and aiokafka because these packages lack inline
+type declarations. The ledger and breaker use local protocols for client methods.
+
+Run `npm --prefix dashboard run typecheck` for strict TypeScript checks on all
+React source files. The compiler emits no files. Vite produces the bundle.
+Response types describe the expected API contract and do not validate JSON at runtime.
+
 Coverage combines statements and branches. The initial floors are 80% across the
 four services and 90% across the combined gateway budget, auth and middleware
 packages plus consumer projection. The latter is a subset of the overall report.
@@ -40,5 +50,5 @@ regenerate the affected universal locks with the uv commands in the lock headers
 and review the diff. Branch protection is a separate repository setting. Require
 all three job names on main after verifying them on a pull request.
 
-Remaining gates include static type checks, dependency and secret scanning,
+Remaining gates include dependency and secret scanning,
 container checks and real Kafka and DynamoDB Local integration on a separate host.

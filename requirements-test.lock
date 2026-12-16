@@ -69,12 +69,20 @@ jmespath==1.1.0
     # via
     #   boto3
     #   botocore
+librt==0.17.0 ; platform_python_implementation != 'PyPy'
+    # via mypy
 markupsafe==3.0.4
     # via
     #   jinja2
     #   werkzeug
 moto==5.1.17
     # via -r requirements-test.in
+mypy==1.19.1
+    # via -r requirements-test.in
+mypy-extensions==1.2.0
+    # via
+    #   librt
+    #   mypy
 opentelemetry-api==1.46.1
     # via
     #   fastapi
@@ -103,6 +111,8 @@ opentelemetry-semantic-conventions==0.67b1
     # via opentelemetry-sdk
 packaging==26.4
     # via pytest
+pathspec==1.1.1
+    # via mypy
 pluggy==1.7.0
     # via pytest
 prometheus-client==0.23.1
@@ -172,6 +182,7 @@ typing-extensions==4.16.0
     #   aiokafka
     #   anyio
     #   fastapi
+    #   mypy
     #   opentelemetry-api
     #   opentelemetry-exporter-otlp-proto-http
     #   opentelemetry-sdk

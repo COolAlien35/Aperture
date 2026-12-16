@@ -322,7 +322,7 @@ async def dispatch(request, body, anthropic_payload, original_model, is_streamin
         )
 
     limit = anthropic_payload["max_tokens"]
-    if use_fallback:
+    if permit is None:
         from gateway.routing.translator import MODEL_MAP
         from gateway.routing.circuit_breaker import OPENAI_API_KEY
 

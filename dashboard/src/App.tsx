@@ -4,14 +4,34 @@ import { ArrowRight, LogOut, RefreshCw } from 'lucide-react'
 import ApertureLogo from './components/ApertureLogo'
 import MetricCard from './components/MetricCard'
 
-function dollars(nano) {
+type Balance = Record<'available' | 'settled' | 'reserved', string>
+type Filters = { month?: string; model?: string; cursor?: string }
+type UsageReport = {
+  team: string
+  role: 'Admin' | 'Team Lead'
+  month: string
+  read_at: string
+  budget: Balance | null
+  next: string | null
+  requests: Array<{
+    id: string
+    time: string
+    model: string
+    status: string
+    tokens: number
+    cost: string | null
+    reporting_lag_ms?: number | null
+  }>
+}
+
+function dollars(nano: string | bigint | null) {
   if (nano == null) return 'Pending'
   const digits = String(nano).padStart(10, '0')
   const fraction = digits.slice(-9).replace(/0+$/, '').padEnd(2, '0')
   return '$' + BigInt(digits.slice(0, -9)).toLocaleString('en-US') + '.' + fraction
 }
 
-export function Budget({ budget }) {
+export function Budget({ budget }: { budget: Balance | null }) {
   if (!budget) return <p>No budget configured for this month.</p>
   const total = Object.values(budget).reduce((sum, amount) => sum + BigInt(amount), 0n)
   return <>
@@ -22,7 +42,7 @@ export function Budget({ budget }) {
       <MetricCard label="Available" value={dollars(budget.available)} />
     </div>
     <div className="bar" aria-hidden="true">
-      {['settled', 'reserved'].map(name => <div key={name} className={name}
+      {(['settled', 'reserved'] as const).map(name => <div key={name} className={name}
         style={{width: total ? Number(BigInt(budget[name]) * 10000n / total) / 100 + '%' : '0%'}} />)}
     </div>
   </>
@@ -30,10 +50,10 @@ export function Budget({ budget }) {
 
 export default function App() {
   const key = useRef('')
-  const [data, setData] = useState(null)
+  const [data, setData] = useState<UsageReport | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [filter, setFilter] = useState({})
+  const [filter, setFilter] = useState<Filters>({})
 
   function logout() {
     key.current = ''
@@ -42,7 +62,7 @@ export default function App() {
     setError('')
   }
 
-  async function load(params) {
+  async function load(params: Filters) {
     setLoading(true)
     setError('')
     try {
@@ -59,7 +79,7 @@ export default function App() {
         setError(response.status === 400 ? 'Page expired. Refresh the report.' : 'Report unavailable. Try again.')
         return
       }
-      const result = await response.json()
+      const result: UsageReport = await response.json()
       setData(result)
       setFilter({month: result.month, model: params.model || ''})
     } catch {
@@ -75,7 +95,7 @@ export default function App() {
     <p>Sign in with your team lead or admin virtual key.</p>
     <form onSubmit={event => {
       event.preventDefault()
-      key.current = event.currentTarget.elements.token.value.trim()
+      key.current = String(new FormData(event.currentTarget).get('token') ?? '').trim()
       event.currentTarget.reset()
       load({})
     }}>
@@ -85,6 +105,7 @@ export default function App() {
     {error && <p role="alert">{error}</p>}
   </main>
 
+  const cursor = data.next
   return <main aria-busy={loading}>
     <header><ApertureLogo/><span>{data.team} · {data.role}</span>
       <button disabled={loading} onClick={logout}><LogOut size={15}/> Sign out</button></header>
@@ -94,7 +115,8 @@ export default function App() {
       </div>
       <form className="row" key={JSON.stringify(filter)} onSubmit={event => {
         event.preventDefault()
-        load(Object.fromEntries(new FormData(event.currentTarget)))
+        const fields = new FormData(event.currentTarget)
+        load({month: String(fields.get('month')), model: String(fields.get('model') ?? '')})
       }}>
         <label>UTC month<input required type="month" name="month" defaultValue={filter.month}/></label>
         <label>Usage model<input name="model" maxLength={128} placeholder="All models" defaultValue={filter.model}/></label>
@@ -114,7 +136,7 @@ export default function App() {
           <td>{row.reporting_lag_ms == null ? '—' : row.reporting_lag_ms + ' ms'}</td>
         </tr>)}</tbody>
       </table></div> : <p>No matching requests on this page.</p>}
-      {data.next && <button disabled={loading} onClick={() => load({...filter, cursor:data.next})}>Next page <ArrowRight size={15}/></button>}
+      {cursor && <button disabled={loading} onClick={() => load({...filter, cursor})}>Next page <ArrowRight size={15}/></button>}
     </section>
     {data.role === "Admin" && <Keys credential={key} logout={logout}/>}
   </main>

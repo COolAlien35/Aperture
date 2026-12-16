@@ -74,4 +74,6 @@ class BoundedStream(StreamingResponse):
         try:
             await super().stream_response(timed_send)
         finally:
-            await self.body_iterator.aclose()
+            close = getattr(self.body_iterator, "aclose", None)
+            if close is not None:
+                await close()

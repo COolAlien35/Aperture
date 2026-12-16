@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
+from typing import Protocol
 
 from fastapi import HTTPException
 from redis.exceptions import RedisError
@@ -13,14 +14,18 @@ TIMINGS_MS = (30_000, 30_000, 150_000)  # failure window, cooldown, probe lease
 logger = logging.getLogger(__name__)
 
 
+class ScriptStore(Protocol):
+    async def eval(self, script: str, keys: int, *args: str | int) -> object: ...
+
+
 @dataclass
 class Permit:
-    redis: object
+    redis: ScriptStore
     key: str
     token: str
     probe: bool
 
-    async def finish(self, status):
+    async def finish(self, status: int) -> None:
         if status == 200:
             action = "success"
         elif status >= 500 or status in (408, 429):
@@ -35,7 +40,9 @@ class Permit:
             logger.warning("Could not record circuit outcome")
 
 
-async def acquire(redis, provider, model):
+async def acquire(
+    redis: ScriptStore | None, provider: str, model: str
+) -> Permit | None:
     if redis is None:
         raise HTTPException(503, "Routing state unavailable")
     key = f"breaker:{provider}:{model}"

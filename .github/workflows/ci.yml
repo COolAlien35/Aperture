@@ -34,7 +34,7 @@ jobs:
           .venv/bin/python -m pip install -r requirements-test.lock
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends redis-server
-      - name: Lint, check formatting, test and enforce coverage
+      - name: Lint, check formatting and types, test and enforce coverage
         run: make test-python-ci
       - name: Save Python reports
         if: always()
@@ -59,7 +59,7 @@ jobs:
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
       - run: npm --prefix dashboard ci
-      - name: Lint, test and build
+      - name: Lint, typecheck, test and build
         shell: bash
         run: |
           mkdir -p .reports

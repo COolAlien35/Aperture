@@ -37,23 +37,21 @@ async def dashboard(
     month = month or datetime.now(timezone.utc).strftime("%Y-%m")
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     client = request.app.state.dynamo
+    values = {":team": {"S": team}, ":prefix": {"S": "USAGE#" + month + "-"}}
     options = dict(
         TableName=table,
         IndexName="team_id-index",
         Limit=25,
         ScanIndexForward=False,
         KeyConditionExpression="GSI1PK = :team AND begins_with(GSI1SK, :prefix)",
-        ExpressionAttributeValues={
-            ":team": {"S": team},
-            ":prefix": {"S": "USAGE#" + month + "-"},
-        },
+        ExpressionAttributeValues=values,
     )
     if model:
         options.update(
             FilterExpression="#model = :model",
             ExpressionAttributeNames={"#model": "model"},
         )
-        options["ExpressionAttributeValues"][":model"] = {"S": model}
+        values[":model"] = {"S": model}
     scope = [team, state.key_id, month, model or None]
     try:
         if cursor:

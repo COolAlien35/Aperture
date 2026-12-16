@@ -6,7 +6,7 @@ import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 after(() => server.close())
-const { default: App, Budget } = await server.ssrLoadModule('/src/App.jsx')
+const { default: App, Budget } = await server.ssrLoadModule('/src/App.tsx')
 
 test('starts signed out without a default identity', () => {
   const html = renderToStaticMarkup(createElement(App))
@@ -28,7 +28,7 @@ test('missing budget is distinct from a zero balance', () => {
   assert.doesNotMatch(html, /\$0/)
 })
 
-const { KeyList, nanoAmount } = await server.ssrLoadModule('/src/Keys.jsx')
+const { KeyList, nanoAmount } = await server.ssrLoadModule('/src/Keys.tsx')
 
 test('only active keys other than the current credential have edit controls', () => {
   const items = [

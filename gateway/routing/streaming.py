@@ -17,6 +17,7 @@ See: Task 4 in PERSON_A_TASKS.md
 """
 
 import asyncio
+from functools import lru_cache
 import json
 import time
 import uuid
@@ -48,19 +49,15 @@ CONNECT_TIMEOUT = 10.0  # seconds to establish connection
 READ_TIMEOUT = 120.0  # seconds to wait for streaming data
 WRITE_TIMEOUT = 10.0  # seconds for sending request
 
-_tokenizer = None
 
-
+@lru_cache(maxsize=1)
 def _get_tokenizer():
-    global _tokenizer
-    if _tokenizer is None:
-        try:
-            import tiktoken
+    try:
+        import tiktoken
 
-            _tokenizer = tiktoken.get_encoding("cl100k_base")
-        except Exception:
-            _tokenizer = False
-    return _tokenizer if _tokenizer is not False else None
+        return tiktoken.get_encoding("cl100k_base")
+    except Exception:
+        return None
 
 
 def _get_anthropic_headers() -> dict[str, str]:

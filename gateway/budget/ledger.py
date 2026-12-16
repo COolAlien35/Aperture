@@ -1,6 +1,7 @@
 """Durable attempt holds. All ledger amounts are integer nano-USD."""
 
 import asyncio
+from typing import Any, Protocol
 import json
 import os
 from dataclasses import asdict, dataclass
@@ -14,6 +15,11 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, PositiveInt, Field
 
 
+class LedgerClient(Protocol):
+    def transact_write_items(self, **kwargs: Any) -> object: ...
+    def update_item(self, **kwargs: Any) -> object: ...
+
+
 class Price(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
     version: str = Field(min_length=1)
@@ -21,11 +27,11 @@ class Price(BaseModel):
     output_nano: PositiveInt
     max_input_tokens: PositiveInt
 
-    def charge(self, inputs, outputs):
+    def charge(self, inputs: int, outputs: int) -> int:
         return inputs * self.input_nano + outputs * self.output_nano
 
 
-def get_price(provider, model):
+def get_price(provider: str, model: str) -> Price:
     try:
         catalog = json.loads(os.environ["APERTURE_PRICES"])
         return Price.model_validate(catalog[provider][model])
@@ -52,17 +58,19 @@ class Hold:
     traceparent: str | None = None
 
     @property
-    def amount(self):
+    def amount(self) -> int:
         return self.price.charge(self.price.max_input_tokens, self.output_limit)
 
     @property
-    def dollars(self):
+    def dollars(self) -> Decimal:
         return Decimal(self.amount).scaleb(-9)
 
-    def key(self, suffix):
+    def key(self, suffix: str) -> dict[str, str]:
         return {"PK": "TEAM#" + self.team, "SK": suffix}
 
-    def key_balance(self, table, delta, limit=None):
+    def key_balance(
+        self, table: str, delta: int, limit: int | None = None
+    ) -> dict[str, Any]:
         names = {"#used": "committed_" + self.month}
         values = {":delta": delta, ":team": self.team}
         condition = "team_id = :team"
@@ -94,7 +102,9 @@ class Hold:
             }
         }
 
-    def reserve(self, client, table, key_limit=None):
+    def reserve(
+        self, client: LedgerClient, table: str, key_limit: int | None = None
+    ) -> None:
         now = datetime.now(timezone.utc).isoformat()
         item = {
             **self.key("ATTEMPT#" + self.attempt),
@@ -140,8 +150,15 @@ class Hold:
                 ) from None
             raise
 
-    def settle(self, client, table, inputs, outputs):
-        if any(type(n) is not int or n < 0 for n in (inputs, outputs)):
+    def settle(
+        self, client: LedgerClient, table: str, inputs: int | None, outputs: int | None
+    ) -> Decimal | None:
+        if (
+            type(inputs) is not int
+            or type(outputs) is not int
+            or inputs < 0
+            or outputs < 0
+        ):
             return None
         if inputs > self.price.max_input_tokens or outputs > self.output_limit:
             return None
@@ -170,7 +187,14 @@ class Hold:
         )
         return self.commit_settlement(client, table, inputs, outputs)
 
-    def commit_settlement(self, client, table, inputs, outputs, audit=None):
+    def commit_settlement(
+        self,
+        client: LedgerClient,
+        table: str,
+        inputs: int,
+        outputs: int,
+        audit: dict[str, Any] | None = None,
+    ) -> Decimal:
         cost = self.price.charge(inputs, outputs)
         update = {
             "TableName": table,
@@ -271,7 +295,7 @@ def integer(value):
     return int(value)
 
 
-def restore_hold(row):
+def restore_hold(row: dict[str, Any]) -> Hold:
     rates = row["price"]
     price = Price(
         version=rates["version"],
