@@ -161,3 +161,60 @@ async def test_relay_recovers_without_double_counting(ledger, failure):
     assert spend["total_requests"]["N"] == "1"
     from decimal import Decimal
     assert Decimal(spend["total_spend_usd"]["N"]) == Decimal("0.000000041")
+
+
+def test_recovery_after_interrupted_settlement(ledger):
+    from unittest.mock import patch
+    from reconciliation.main import run_once
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    with patch.object(client, "transact_write_items", side_effect=TimeoutError):
+        with pytest.raises(TimeoutError):
+            hold.settle(client, "ledger", 10, 3)
+    with pytest.raises(ClientError):
+        hold.settle(client, "ledger", 0, 0)
+    assert run_once(client, "ledger")["settled"] == 1
+    assert run_once(client, "ledger")["settled"] == 0
+    assert balance(client, hold) == {"available_nano": 229, "reserved_nano": 0, "settled_nano": 41}
+    outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
+    assert outbox["cost_nano"]["N"] == "41"
+
+
+def test_unconfirmed_hold_is_flagged_and_can_receive_late_usage(ledger):
+    from reconciliation.main import run_once
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    key = encode(hold.key("ATTEMPT#r"))
+    assert run_once(client, "ledger")["waiting"] == 1
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="SET created_at = :old",
+                       ExpressionAttributeValues=encode({":old": "2020-01-01T00:00:00+00:00"}))
+    assert run_once(client, "ledger")["review"] == 1
+    assert run_once(client, "ledger")["review"] == 1
+    item = client.get_item(TableName="ledger", Key=key)["Item"]
+    assert item["reason"]["S"] == "provider_evidence_missing"
+    assert balance(client, hold)["reserved_nano"] == 270
+    hold.settle(client, "ledger", 10, 0)
+    assert balance(client, hold)["settled_nano"] == 20
+
+
+def test_lost_ack_after_commit_is_not_charged_again(ledger):
+    from datetime import datetime, timezone
+    from unittest.mock import patch
+    from reconciliation.main import recover
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    commit = client.transact_write_items
+
+    def lose_ack(**kwargs):
+        commit(**kwargs)
+        raise TimeoutError()
+
+    with patch.object(client, "transact_write_items", side_effect=lose_ack):
+        with pytest.raises(TimeoutError):
+            hold.settle(client, "ledger", 10, 3)
+    key = encode(hold.key("ATTEMPT#r"))
+    assert recover(client, "ledger", key, datetime.now(timezone.utc)) == "closed"
+    assert balance(client, hold) == {"available_nano": 229, "reserved_nano": 0, "settled_nano": 41}

@@ -64,7 +64,7 @@ class Hold:
             **self.key("ATTEMPT#" + self.attempt),
             **asdict(self), "price": self.price.model_dump(),
             "held_nano": self.amount, "created_at": now, "state": "held",
-            "reason": "awaiting_provider_confirmation",
+            "reason": "awaiting_provider_confirmation", "recovery_owner": "billing-operations",
         }
         update = {
             "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
@@ -87,6 +87,22 @@ class Hold:
             return None
         if inputs > self.price.max_input_tokens or outputs > self.output_limit:
             return None
+        # Persist the provider evidence independently so a failed transaction
+        # can be retried after a gateway restart without repeating inference.
+        client.update_item(
+            TableName=table, Key=encode(self.key("ATTEMPT#" + self.attempt)),
+            UpdateExpression="SET reported_input = :i, reported_output = :o, reason = :reason",
+            ConditionExpression=(
+                "#s = :held AND held_nano = :amount AND #m = :month AND "
+                "((attribute_not_exists(reported_input) AND attribute_not_exists(reported_output)) "
+                "OR (reported_input = :i AND reported_output = :o))"
+            ),
+            ExpressionAttributeNames={"#s": "state", "#m": "month"},
+            ExpressionAttributeValues=encode({
+                ":held": "held", ":amount": self.amount, ":month": self.month,
+                ":i": inputs, ":o": outputs, ":reason": "settlement_pending",
+            }),
+        )
         cost = self.price.charge(inputs, outputs)
         update = {
             "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
@@ -100,7 +116,7 @@ class Hold:
         attempt = {
             "TableName": table, "Key": encode(self.key("ATTEMPT#" + self.attempt)),
             "UpdateExpression": "SET #s = :done, cost_nano = :cost, input_tokens = :i, output_tokens = :o REMOVE reason",
-            "ConditionExpression": "#s = :held AND held_nano = :amount AND #m = :month",
+            "ConditionExpression": "#s = :held AND held_nano = :amount AND #m = :month AND reported_input = :i AND reported_output = :o",
             "ExpressionAttributeNames": {"#s": "state", "#m": "month"},
             "ExpressionAttributeValues": encode({
                 ":held": "held", ":done": "settled", ":cost": cost, ":amount": self.amount,

@@ -1,10 +1,10 @@
 # Aperture engineering progress
 
-Updated 16 December 2026 for the codex/settlement-relay branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
+Updated 16 December 2026 for the codex/hold-recovery branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
 
-**190 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
+**193 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
 
-**Next priority** is recovery of ambiguous holds and live verification of settlement delivery. [Ledger configuration and failure behavior](adr/003-durable-holds.md) describe the current assumptions.
+**Next priority** is audited resolution of missing usage and live verification of settlement delivery. [Ledger configuration and failure behavior](adr/003-durable-holds.md) describe the current assumptions.
 
 ## Coverage by phase
 
@@ -12,7 +12,7 @@ Updated 16 December 2026 for the codex/settlement-relay branch. This branch incl
 |---|---|---|
 | 1 · Baseline and local setup · G0–G1 | Inventoried four branches, incorporated Team B tests, locked Python dependencies, added Make targets and validated Compose configuration without an env file. | Confirm ownership, measure coverage, align endpoint settings, replace legacy seed credentials, add mock mode and readiness checks, and run the clean-clone stack on the second machine. |
 | 2 · Security and API · G2 | Validates supported text options and role permissions before reservation. Scopes governance requests to the authenticated team. Uses one-way key identifiers, consistent reads and operator issuance and revocation. | Migrate old keys, complete the admin and team-lead permission matrix, restrict CORS, enforce request size, rate and concurrency limits, and verify both providers through the SDK. |
-| 3 · Financial correctness · G3 | Redis preflight, integer nano-USD pricing, conditional monthly DynamoDB holds and provider-count settlement with an atomic outbox write. Moto tests cover duplicate settlement, rollback and competing requests. | Validate provider price bounds, migrate budgets, reconcile uncertain outcomes, refresh Redis and exercise crashes and contention on real infrastructure. |
+| 3 · Financial correctness · G3 | Redis preflight, integer nano-USD pricing, conditional monthly DynamoDB holds and provider-count settlement with an atomic outbox write. The [recovery worker](adr/005-hold-recovery.md) retries saved counts and flags missing evidence. | Validate provider price bounds, migrate budgets, resolve flagged attempts, refresh Redis and exercise crashes and contention on real infrastructure. |
 | 4 · Delivery and reporting · G4 | Adapted Team C's consumer. The transaction groups the replay marker, usage row and monthly update. Unpriced requests increment a pending counter. Kafka offsets advance after successful handling. A leased relay retries pending settlements. | Verify the [settlement relay](adr/004-settlement-relay.md) with live Kafka, support multiple attempts, pending-to-priced updates, legacy marker migration, poison-message handling and an independent audit. Exercise live replay and outages. |
 | 5 · Routing and streaming · G1, G8 | Existing process-local breaker, fallback and SSE translation. Streaming receives 503 when only a nonstreaming fallback is available. Tests cover partial output and provider-reported zero tokens. | Share breaker state and probe leases, enforce retry deadlines, authorize and reserve each route, and exercise disconnects, malformed streams and backpressure across replicas. |
 | 6 · Cache, dashboard and telemetry · G5, G8 | Governance, forecast and summary APIs exist. Team C's React dashboard and lockfile were located on team-c-integration. | Integrate the dashboard with authenticated data. Build tenant-isolated caching, measure precision and savings, and add traces, reporting lag, stream timing and alarms. |
@@ -32,6 +32,7 @@ Updated 16 December 2026 for the codex/settlement-relay branch. This branch incl
 | 9f0b2e0 | 184 | Consumer transaction construction, simulated replay and offset failure |
 | Durable reservations branch | 188 | Moto ledger transactions and gateway dispatch ordering |
 | Settlement relay branch | 190 | Simulated publication failure and replay after lease loss |
+| Hold recovery branch | 193 | Interrupted settlement, late evidence and lost acknowledgement |
 
 ## Separate-machine checks
 
