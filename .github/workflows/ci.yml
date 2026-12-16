@@ -147,6 +147,17 @@ jobs:
         shell: bash
         run: |
           timeout 90 docker compose run --rm --no-deps probe python -m rollover | tee .reports/integration/rollover.log
+      - name: Verify request admission across gateway replicas
+        shell: bash
+        env:
+          APERTURE_CHAT_BODY_BYTES: 512
+          APERTURE_CHAT_TENANT_RATE: 5
+          APERTURE_CHAT_KEY_RATE: 2
+          APERTURE_CHAT_TENANT_ACTIVE: 2
+          APERTURE_CHAT_KEY_ACTIVE: 1
+        run: |
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
+          timeout 90 docker compose run --rm --no-deps probe python -m request_limits | tee .reports/integration/request-limits.log
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash

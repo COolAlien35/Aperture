@@ -19,5 +19,8 @@ KAFKA_BROKER: str = os.getenv("KAFKA_BROKER", "kafka:9092")
 DYNAMODB_ENDPOINT: str = os.getenv("DYNAMODB_ENDPOINT", "http://dynamodb-local:8000")
 
 # --- Gateway Defaults ---
-DEFAULT_MAX_TOKENS: int = int(os.getenv("DEFAULT_MAX_TOKENS", "4096"))
+MAX_OUTPUT_TOKENS = 4096
+DEFAULT_MAX_TOKENS = int(os.getenv("DEFAULT_MAX_TOKENS", str(MAX_OUTPUT_TOKENS)))
+if not 1 <= DEFAULT_MAX_TOKENS <= MAX_OUTPUT_TOKENS:
+    raise ValueError("DEFAULT_MAX_TOKENS must be between 1 and 4096")
 GATEWAY_PORT: int = int(os.getenv("GATEWAY_PORT", "8000"))

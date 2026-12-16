@@ -128,7 +128,7 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
                                          "usage": {"input_tokens": 10, "output_tokens": 3}})
 
     anthropic_breaker.reset()
-    with patch("gateway.main.auth_middleware", identify), patch(
+    with patch("gateway.main.admit_chat", new_callable=AsyncMock), patch("gateway.main.auth_middleware", identify), patch(
         "httpx.AsyncClient.post", side_effect=provider
     ) as upstream, patch("gateway.routing.streaming.publish_usage_event"):
         payload = {"model": "gpt-4o", "max_completion_tokens": 10,

@@ -45,3 +45,33 @@ An eligible request returns X-Aperture-Cache with hit or miss. A hit gets a fres
 Set X-Aperture-Cache to semantic for a single public English glossary question at temperature zero. The exact cache secret, scope, TTL, rate and opt-out rules apply. The gateway bypasses reuse for unsupported subjects, extra context, stop sequences, content blocks and streams. Example requests include “What is DNS?” and “Define the domain name system.”
 
 APERTURE_SEMANTIC_THRESHOLD defaults to 0.94. Values outside (0, 1] disable semantic lookup. A hit includes the match kind and similarity score in _aperture and the audit record. See the [evaluation](CACHE_EVALUATION.md).
+
+## Shared chat admission
+
+The gateway accepts up to 96 KiB of chat JSON by default and stops reading
+chunked bodies when they exceed that bound. Body upload has a ten-second
+deadline. Explicit and default output limits are capped at 4,096 tokens.
+The ledger still reserves the configured provider input ceiling and the
+requested output limit before dispatch.
+
+Authenticated, authorized and valid chat requests share two rolling
+60-second rate limits across replicas. Defaults are 120 requests per tenant
+and 60 per key. Concurrent defaults are 12 active chats per tenant and four
+per key. Cache hits count against the same admission controls. Admission
+makes one Redis decision across both scopes, with no waiting queue. Rate
+and concurrency failures return an OpenAI-style 429 with `Retry-After`.
+Oversized bodies return 413 and a body timeout returns 408. Unavailable
+Redis admission state returns 503 before cache access, budget reservation
+or provider dispatch.
+
+A request holds its capacity through its final ASGI send. The gateway releases
+capacity on completion, error or disconnect. The overall chat deadline is
+150 seconds, and the Redis lease expires after 180 seconds if the process
+or release call fails. A cold or freshly restored Redis instance cannot
+recover active leases it lost. DynamoDB budget reservations still govern
+every paid dispatch. Keep Redis admission storage protected from eviction
+and plan for safe traffic recovery after a state loss.
+
+Set `APERTURE_CHAT_BODY_BYTES`, `APERTURE_CHAT_TENANT_RATE`,
+`APERTURE_CHAT_KEY_RATE`, `APERTURE_CHAT_TENANT_ACTIVE`, and
+`APERTURE_CHAT_KEY_ACTIVE` consistently on all gateway replicas.

@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from gateway.main import app
+from gateway.middleware.admission import AdmissionLimits, ChatAdmission
 
 
 @pytest.mark.asyncio
@@ -38,6 +39,7 @@ async def test_exact_cache_is_authorized_audited_and_scoped(socket_path, monkeyp
         headers={"X-Aperture-Cache": "exact"},
     ) as api:
         monkeypatch.setattr(app.state, "redis", store, raising=False)
+        monkeypatch.setattr(app.state, "chat_admission", ChatAdmission(store, AdmissionLimits(key_rate=5)), raising=False)
         first = await api.post(path, json=body)
         assert first.headers["x-aperture-cache"] == "miss"
         second = await api.post(path, json=dict(reversed(list(body.items()))))
@@ -48,6 +50,14 @@ async def test_exact_cache_is_authorized_audited_and_scoped(socket_path, monkeyp
         assert reserve.await_count == upstream.await_count == 1
         assert db.put_item.call_count == 1
         assert "secret prompt" not in repr(db.put_item.call_args)
+        for _ in range(3):
+            assert (await api.post(path, json=body)).headers["x-aperture-cache"] == "hit"
+        limited = await api.post(path, json=body)
+        assert limited.status_code == 429
+        assert limited.json()["error"]["code"] == "rate_limit_exceeded"
+        assert upstream.await_count == 1
+        assert db.put_item.call_count == 4
+
         role = "Developer"
         assert (await api.post(path, json=body)).status_code == 403
         role = "Admin"

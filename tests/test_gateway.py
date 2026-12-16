@@ -28,7 +28,7 @@ def mock_middlewares():
         req.state.reserved = True
         return req
 
-    with patch("gateway.main.acquire", return_value=AsyncMock()), patch("gateway.main.auth_middleware", new=mock_pass_through), patch(
+    with patch("gateway.main.admit_chat", new_callable=AsyncMock), patch("gateway.main.acquire", return_value=AsyncMock()), patch("gateway.main.auth_middleware", new=mock_pass_through), patch(
         "gateway.main.budget_check_middleware", new=mock_pass_through
     ):
         yield
