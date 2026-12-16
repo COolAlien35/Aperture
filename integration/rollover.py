@@ -4,11 +4,16 @@ import asyncio
 import json
 import os
 
+import boto3
 import httpx
+from botocore.exceptions import ClientError
 
 from contention import CHARGE, HOLD, MOCK, chat, seed, snapshot, wait_for_dispatch
 from gateway.auth.key_management import lookup_id
+from gateway.budget.ledger import encode
+from gateway.budget.policy import resize_write
 from probe import KAFKA_BROKER, chat_body
+from scripts.budget_policy import change_budget
 from scripts.init_dynamodb import TABLE_NAME, get_dynamodb_client
 from scripts.verify_ledger import audit, read_rows
 
@@ -96,6 +101,37 @@ async def main():
     table = get_dynamodb_client().Table(TABLE_NAME)
     async with httpx.AsyncClient(timeout=35) as http:
         await verify(http, table)
+    verify_policy(table)
+
+
+def verify_policy(table):
+    client = boto3.client("dynamodb", endpoint_url=os.environ["DYNAMODB_ENDPOINT"])
+    team = "legacy-migration"
+    key = encode({"PK": f"TEAM#{team}", "SK": f"BUDGET#{NEW_MONTH}"})
+    args = client, TABLE_NAME, team, NEW_MONTH
+    migration = {
+        "opening_spend": CHARGE,
+        "evidence_ref": "synthetic-cutover",
+        "apply": True,
+    }
+    assert change_budget(*args, 600, **migration) == "initialized"
+    current = client.get_item(TableName=TABLE_NAME, Key=key, ConsistentRead=True)[
+        "Item"
+    ]
+    stale = resize_write(TABLE_NAME, key, current, 500)["Update"]
+    assert change_budget(*args, 700, expected_limit=600, apply=True) == "resized"
+    try:
+        client.update_item(**stale)
+    except ClientError as error:
+        assert error.response["Error"]["Code"] == "ConditionalCheckFailedException"
+    else:
+        raise AssertionError("A stale budget change overwrote the current balance")
+    assert change_budget(*args, 600, **migration) == "already initialized"
+    assert change_budget(*args, 600, expected_limit=700, apply=True) == "resized"
+    assert snapshot(table, team, NEW_MONTH) == (559, 0, CHARGE)
+    print(
+        "Legacy migration, stale update rejection, replay and rollback preserve opening spend"
+    )
 
 
 if __name__ == "__main__":

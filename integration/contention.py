@@ -185,7 +185,11 @@ async def verify_rejected_cases(http, table, month):
     assert snapshot(table, team, month) == (HOLD, 0, 0)
     assert not any(row["SK"].startswith("ATTEMPT#") for row in read_rows(table, team))
 
-    for team in ("reservation-conflict", "reservation-lost-ack"):
+    for team in (
+        "reservation-conflict",
+        "reservation-lost-ack",
+        "dispatch-intent-lost-ack",
+    ):
         token, _ = seed(table, month, team, HOLD, None)
         response = await chat(http, GATEWAYS[1], token)
         assert response.status_code == 503, (team, response.status_code)
@@ -200,6 +204,9 @@ async def verify_rejected_cases(http, table, month):
             assert len(attempts) == 1
             assert attempts[0]["state"] == "held"
             assert attempts[0]["recovery_owner"]
+            assert ("dispatch_intent_at" in attempts[0]) == (
+                team == "dispatch-intent-lost-ack"
+            )
             assert snapshot(table, team, month) == (0, HOLD, 0)
     assert (await http.get(MOCK + "/calls")).json() == before
     print(

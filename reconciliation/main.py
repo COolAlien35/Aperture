@@ -8,9 +8,11 @@ from datetime import datetime, timezone
 from threading import Event
 
 import boto3
+import redis
 from boto3.dynamodb.types import TypeDeserializer
 
 from gateway.budget.ledger import encode, integer, restore_hold
+from gateway.budget.policy import monthly_amounts, usd_to_nano
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +23,8 @@ def recover(client, table, key, now):
     row = {k: decoder.deserialize(v) for k, v in result.get("Item", {}).items()}
     if row.get("state") != "held":
         return "closed"
+    if row.get("reason") == "provider_usage_over_bound":
+        return "review"
     age = now - datetime.fromisoformat(row["created_at"])
     if "reported_input" not in row or "reported_output" not in row:
         if age.total_seconds() < 300:
@@ -73,13 +77,66 @@ def run_once(client, table):
     return counts
 
 
+def inspect_month(client, cache, table, team, month):
+    """Check one tenant on demand to keep the repair worker's read cost bounded."""
+    pk = "TEAM#" + team
+    key = encode({"PK": pk, "SK": "BUDGET#" + month})
+    balance = client.get_item(TableName=table, Key=key, ConsistentRead=True).get(
+        "Item", {}
+    )
+    limit = sum(monthly_amounts(balance).values())
+    current = cache.get("budget:limit:" + team)
+    try:
+        text = current.decode() if isinstance(current, bytes) else current
+        mirrored_limit = usd_to_nano(text) if isinstance(text, str) else None
+    except (ValueError, TypeError):
+        mirrored_limit = None
+
+    attempts, outbox = set(), set()
+    pages = client.get_paginator("query").paginate(
+        TableName=table,
+        KeyConditionExpression="PK = :pk",
+        ExpressionAttributeValues=encode({":pk": pk}),
+        ProjectionExpression="SK, #month, #state",
+        ExpressionAttributeNames={"#month": "month", "#state": "state"},
+        ConsistentRead=True,
+    )
+    for page in pages:
+        for row in page["Items"]:
+            if row.get("month") != {"S": month}:
+                continue
+            sk = row["SK"]["S"]
+            if sk.startswith("ATTEMPT#") and row.get("state") == {"S": "settled"}:
+                attempts.add(sk.removeprefix("ATTEMPT#"))
+            elif sk.startswith("OUTBOX#"):
+                outbox.add(sk.removeprefix("OUTBOX#"))
+    return {
+        "missing_outbox": len(attempts - outbox),
+        "redis_limit_drift": mirrored_limit != limit,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument(
+        "--inspect-team", help="Read-only inspection of the current UTC month"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     client = boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
+    if args.inspect_team:
+        with redis.from_url(os.environ["REDIS_URL"]) as cache:
+            result = inspect_month(
+                client,
+                cache,
+                table,
+                args.inspect_team,
+                datetime.now(timezone.utc).strftime("%Y-%m"),
+            )
+        logger.info("Budget inspection %s", result)
+        return int(any(result.values()))
     stop = Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())

@@ -68,18 +68,10 @@ async def test_list_budget_requests(dynamo_client_mock):
 
 @pytest.mark.asyncio
 async def test_approve_budget_request(dynamo_client_mock, redis_client_mock):
-    dynamo_client_mock.get_item.return_value = {
-        "Item": {"requested_limit": {"N": "150.0"}}
-    }
-
-    dynamo_client_mock.update_item.return_value = {
-        "Attributes": {
-            "request_id": {"S": "req2"},
-            "team_id": {"S": "team1"},
-            "status": {"S": "approved"},
-            "requested_limit": {"N": "150.0"},
-        }
-    }
+    dynamo_client_mock.get_item.side_effect = [
+        {"Item": {"requested_limit": {"N": "150.0"}, "status": {"S": "pending"}}},
+        {"Item": {"available_nano": {"N": "100000000000"}}},
+    ]
 
     item = await approve_budget_request(
         dynamo_client_mock,
@@ -93,7 +85,7 @@ async def test_approve_budget_request(dynamo_client_mock, redis_client_mock):
 
     assert item.status == "approved"
 
-    dynamo_client_mock.update_item.assert_called_once()
+    dynamo_client_mock.transact_write_items.assert_called_once()
     redis_client_mock.set.assert_called_once_with("budget:limit:team1", "150.0")
 
 

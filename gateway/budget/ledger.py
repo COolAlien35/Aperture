@@ -113,6 +113,7 @@ class Hold:
             "held_nano": self.amount,
             "created_at": now,
             "state": "held",
+            "reservation_version": 2,
             "reason": "awaiting_provider_confirmation",
             "recovery_owner": "billing-operations",
         }
@@ -120,7 +121,7 @@ class Hold:
             "TableName": table,
             "Key": encode(self.key("BUDGET#" + self.month)),
             "UpdateExpression": "ADD available_nano :debit, reserved_nano :amount",
-            "ConditionExpression": "available_nano >= :amount",
+            "ConditionExpression": "available_nano >= :amount AND attribute_not_exists(admission_frozen_at)",
             "ExpressionAttributeValues": encode(
                 {":amount": self.amount, ":debit": -self.amount}
             ),
@@ -150,6 +151,24 @@ class Hold:
                 ) from None
             raise
 
+    def mark_dispatch(self, client: LedgerClient, table: str) -> None:
+        client.update_item(
+            TableName=table,
+            Key=encode(self.key("ATTEMPT#" + self.attempt)),
+            UpdateExpression="SET dispatch_intent_at = :now",
+            ConditionExpression=(
+                "#state = :held AND held_nano = :amount AND attribute_not_exists(dispatch_intent_at)"
+            ),
+            ExpressionAttributeNames={"#state": "state"},
+            ExpressionAttributeValues=encode(
+                {
+                    ":now": datetime.now(timezone.utc).isoformat(),
+                    ":held": "held",
+                    ":amount": self.amount,
+                }
+            ),
+        )
+
     def settle(
         self, client: LedgerClient, table: str, inputs: int | None, outputs: int | None
     ) -> Decimal | None:
@@ -161,6 +180,7 @@ class Hold:
         ):
             return None
         if inputs > self.price.max_input_tokens or outputs > self.output_limit:
+            self.freeze_over_bound(client, table, inputs, outputs)
             return None
         # Persist the provider evidence independently so a failed transaction
         # can be retried after a gateway restart without repeating inference.
@@ -169,7 +189,7 @@ class Hold:
             Key=encode(self.key("ATTEMPT#" + self.attempt)),
             UpdateExpression="SET reported_input = :i, reported_output = :o, reason = :reason",
             ConditionExpression=(
-                "#s = :held AND held_nano = :amount AND #m = :month AND "
+                "#s = :held AND held_nano = :amount AND #m = :month AND attribute_not_exists(over_bound_input) AND "
                 "((attribute_not_exists(reported_input) AND attribute_not_exists(reported_output)) "
                 "OR (reported_input = :i AND reported_output = :o))"
             ),
@@ -186,6 +206,50 @@ class Hold:
             ),
         )
         return self.commit_settlement(client, table, inputs, outputs)
+
+    def freeze_over_bound(
+        self, client: LedgerClient, table: str, inputs: int, outputs: int
+    ) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        client.transact_write_items(
+            TransactItems=[
+                {
+                    "Update": {
+                        "TableName": table,
+                        "Key": encode(self.key("ATTEMPT#" + self.attempt)),
+                        "UpdateExpression": (
+                            "SET reason = :reason, flagged_at = :now, "
+                            "over_bound_input = :inputs, over_bound_output = :outputs, "
+                            "over_bound_cost_nano = :cost"
+                        ),
+                        "ConditionExpression": (
+                            "#state = :held AND attribute_not_exists(reported_input) "
+                            "AND attribute_not_exists(reported_output) AND attribute_not_exists(over_bound_input)"
+                        ),
+                        "ExpressionAttributeNames": {"#state": "state"},
+                        "ExpressionAttributeValues": encode(
+                            {
+                                ":held": "held",
+                                ":reason": "provider_usage_over_bound",
+                                ":now": now,
+                                ":inputs": inputs,
+                                ":outputs": outputs,
+                                ":cost": self.price.charge(inputs, outputs),
+                            }
+                        ),
+                    }
+                },
+                {
+                    "Update": {
+                        "TableName": table,
+                        "Key": encode(self.key("BUDGET#" + self.month)),
+                        "UpdateExpression": "SET admission_frozen_at = if_not_exists(admission_frozen_at, :now)",
+                        "ConditionExpression": "attribute_exists(available_nano)",
+                        "ExpressionAttributeValues": encode({":now": now}),
+                    }
+                },
+            ]
+        )
 
     def commit_settlement(
         self,

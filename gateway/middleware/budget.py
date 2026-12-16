@@ -47,6 +47,8 @@ async def budget_check_middleware(request: Request) -> Request:
                 table,
                 getattr(request.state, "key_limit", None),
             )
+        with operation("gateway", "dynamodb.dispatch_intent"):
+            await asyncio.to_thread(hold.mark_dispatch, request.app.state.dynamo, table)
     except HTTPException:
         raise
     except Exception:

@@ -1,5 +1,9 @@
 import asyncio
 import os
+from datetime import datetime, timezone
+from decimal import Decimal
+from gateway.budget.ledger import encode
+from gateway.budget.policy import BudgetPolicyConflict, monthly_amounts, usd_to_nano
 from gateway.budget.resolution import Resolution, resolve
 from fastapi import APIRouter, Request, HTTPException
 from typing import List, Optional
@@ -60,19 +64,29 @@ async def submit_budget_request(body: BudgetRequestCreate, request: Request):
     if not dynamo_client:
         raise HTTPException(status_code=500, detail="DynamoDB client not initialized")
 
-    redis_client = getattr(request.app.state, "redis", None)
+    try:
+        requested_nano = usd_to_nano(str(body.requested_limit))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    # Get current limit
-    current_limit = 50.0  # Default
-    if redis_client:
-        try:
-            dynamic = await redis_client.get(f"budget:limit:{team_id}")
-            if dynamic:
-                current_limit = float(dynamic)
-        except Exception:
-            pass
-
-    if body.requested_limit <= current_limit:
+    table = os.getenv("DYNAMODB_TABLE", "aperture_data")
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    try:
+        row = await asyncio.to_thread(
+            dynamo_client.get_item,
+            TableName=table,
+            Key=encode({"PK": f"TEAM#{team_id}", "SK": f"BUDGET#{month}"}),
+            ConsistentRead=True,
+        )
+        limit_nano = sum(monthly_amounts(row.get("Item", {})).values())
+    except BudgetPolicyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception:
+        raise HTTPException(
+            status_code=503, detail="Monthly budget unavailable"
+        ) from None
+    current_limit = float(Decimal(limit_nano).scaleb(-9))
+    if requested_nano <= limit_nano:
         raise HTTPException(
             status_code=400,
             detail=f"Requested limit must be greater than current limit ({current_limit})",
@@ -81,7 +95,7 @@ async def submit_budget_request(body: BudgetRequestCreate, request: Request):
     try:
         item = await create_budget_request(
             dynamo_client,
-            "aperture_data",
+            table,
             team_id,
             requester_id,
             current_limit,
@@ -106,7 +120,7 @@ async def get_budget_requests(
     dynamo_client = getattr(request.app.state, "dynamo", None)
     try:
         items = await list_budget_requests(
-            dynamo_client, "aperture_data", status, team_id
+            dynamo_client, os.getenv("DYNAMODB_TABLE", "aperture_data"), status, team_id
         )
         return items
     except Exception as e:
@@ -121,7 +135,7 @@ async def get_budget_requests(
 async def approve_request(
     team_id: str, timestamp_sk: str, body: BudgetApprovalDecision, request: Request
 ):
-    """Admin approves a budget request, automatically increasing the live Redis limit."""
+    """Admin approves a budget request, atomically increasing the monthly ledger limit."""
     request = await require_auth(request)
     team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
@@ -134,13 +148,15 @@ async def approve_request(
         item = await approve_budget_request(
             dynamo_client,
             redis_client,
-            "aperture_data",
+            os.getenv("DYNAMODB_TABLE", "aperture_data"),
             team_id,
             timestamp_sk,
             approver_id,
             body.decision_reason,
         )
         return item
+    except BudgetPolicyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError:
         raise HTTPException(
             status_code=404, detail="Budget request unavailable"
@@ -167,7 +183,7 @@ async def deny_request(
     try:
         item = await deny_budget_request(
             dynamo_client,
-            "aperture_data",
+            os.getenv("DYNAMODB_TABLE", "aperture_data"),
             team_id,
             timestamp_sk,
             approver_id,

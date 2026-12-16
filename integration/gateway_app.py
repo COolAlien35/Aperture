@@ -12,6 +12,7 @@ from gateway.routing import streaming
 
 streaming.ANTHROPIC_API_URL = "http://mock:8080/v1/messages"
 reserve = Hold.reserve
+mark_dispatch = Hold.mark_dispatch
 
 
 def reserve_with_fixture_fault(hold, client, table, key_limit=None):
@@ -31,6 +32,15 @@ def reserve_with_fixture_fault(hold, client, table, key_limit=None):
 
 
 Hold.reserve = reserve_with_fixture_fault
+
+
+def mark_dispatch_with_fixture_fault(hold, client, table):
+    mark_dispatch(hold, client, table)
+    if hold.team == "dispatch-intent-lost-ack":
+        raise ReadTimeoutError(endpoint_url="http://dynamo:8000")
+
+
+Hold.mark_dispatch = mark_dispatch_with_fixture_fault
 
 
 class FixtureClock(datetime):
