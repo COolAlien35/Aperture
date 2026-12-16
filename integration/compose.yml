@@ -85,4 +85,5 @@ services:
     volumes:
       - ../scripts:/app/scripts:ro
       - ./probe.py:/app/probe.py:ro
+      - ./recovery.py:/app/recovery.py:ro
     command: ["python", "-m", "probe", "verify"]

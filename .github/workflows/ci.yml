@@ -121,11 +121,23 @@ jobs:
         run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
       - name: Start gateway and workers
         run: docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+      - name: Verify Redis failure blocks admission and restore readiness
+        shell: bash
+        run: |
+          mkdir -p .reports/integration
+          docker compose stop redis
+          timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
+          docker compose up -d --wait --wait-timeout 60 redis
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway
       - name: Check dispatch, budget, Kafka replay and independent ledger audit
         shell: bash
         run: |
           mkdir -p .reports/integration
           timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+      - name: Verify transaction failure, post-write crash and unpriced replay
+        shell: bash
+        run: |
+          timeout 240 docker compose run --rm --no-deps probe python -m recovery | tee .reports/integration/recovery.log
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash

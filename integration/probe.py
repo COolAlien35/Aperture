@@ -38,12 +38,39 @@ def initialize():
         raise RuntimeError("Kafka topic initialization failed")
 
 
-def exercise_gateway(http):
-    body = {
+def chat_body():
+    return {
         "model": "gpt-4o",
         "max_completion_tokens": 10,
         "messages": [{"role": "user", "content": "integration fixture"}],
     }
+
+
+def redis_outage():
+    table = get_dynamodb_client().Table(TABLE_NAME)
+    token = generate_virtual_key()
+    team = "redis-outage"
+    key = {"PK": "KEY#" + lookup_id(token), "SK": "METADATA"}
+    table.put_item(Item={**key, "team_id": team, "role": "Admin", "status": "active"})
+    with httpx.Client(base_url="http://gateway:8000", timeout=20) as http:
+        assert http.get("/health/live").status_code == 200
+        assert http.get("/health/ready").status_code == 503
+        response = http.post(
+            "/v1/chat/completions",
+            json=chat_body(),
+            headers={"Authorization": "Bearer " + token},
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Routing state unavailable"
+    assert httpx.get("http://mock:8080/calls").json() == {"json": 0, "stream": 0}
+    assert not list(read_rows(table, team))
+    print(
+        "Redis unavailable: live 200, ready 503, chat 503, no holds or provider calls"
+    )
+
+
+def exercise_gateway(http):
+    body = chat_body()
     path = "/v1/chat/completions"
     regular = http.post(path, json=body)
     regular.raise_for_status()
@@ -165,7 +192,9 @@ if __name__ == "__main__":
         )
     if sys.argv[1:] == ["init"]:
         initialize()
+    elif sys.argv[1:] == ["redis-outage"]:
+        redis_outage()
     elif sys.argv[1:] == ["verify"]:
         asyncio.run(verify())
     else:
-        raise SystemExit("Expected init or verify")
+        raise SystemExit("Expected init, redis-outage or verify")
