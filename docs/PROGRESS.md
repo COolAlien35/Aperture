@@ -2,7 +2,7 @@
 
 Updated 17 December 2026 for the codex/image-hardening branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
 
-**267 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
+**268 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
 
 **Next local priority** is the Phase 7 mock-provider integration stack for hosted verification. The separate-machine priority is live verification of settlement delivery and the [independent ledger audit](LEDGER_AUDIT.md). [Ledger configuration and failure behavior](adr/003-durable-holds.md) describe the current assumptions.
 
@@ -51,7 +51,7 @@ Updated 17 December 2026 for the codex/image-hardening branch. This branch inclu
 | CI enforcement branch | 252 | No skips, JUnit and branch coverage reports, coverage floors, Ruff, frontend lint, five Node tests, build and actionlint. |
 | Static types branch | 252 | Mypy checked 44 service files. Strict TypeScript, lint, five frontend tests and the production build passed. |
 | CodeQL and SBOM branch | 261 | Sanitized gateway errors, SARIF thresholds, missing reports and lockfile parity. Validated 54 runtime, 72 test and 114 dashboard package versions. |
-| Image hardening branch | 267 | Six image policy tests. Runtime lock reduced from 54 to 47 entries. Docker checks run only on hosted infrastructure. |
+| Image hardening branch | 268 | Seven image policy tests. Runtime lock reduced from 54 to 47 entries. Docker checks run only on hosted infrastructure. |
 
 ## Separate-machine checks
 

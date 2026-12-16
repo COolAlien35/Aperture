@@ -85,8 +85,9 @@ without credentials, published ports or external networking. The production
 command starts one Uvicorn process. Hot reload and the read-only gateway source
 mount are specific to development Compose.
 
-The build uses a digest-pinned Python base from the public ECR mirror, a separate dependency stage and
-binary wheels from the runtime lock. Only service Python files and Lua scripts
+The build uses a digest-pinned Python Alpine base from the public ECR mirror, a separate dependency stage and
+binary wheels from the runtime lock except aiokafka, which compiles in the builder.
+The runtime updates Alpine packages and removes pip, setuptools and wheel. Only service Python files and Lua scripts
 are copied into the application directory. UID and GID 10001 run the application.
 The smoke test checks worker imports, liveness and SIGTERM shutdown with a
 read-only root filesystem, a small temporary filesystem and no Linux capabilities.
