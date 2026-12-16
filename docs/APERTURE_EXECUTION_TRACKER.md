@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00 and P01 complete. P02 UTC rollover verified and merged via [PR #19](https://github.com/COolAlien35/Aperture/pull/19).
-- **Last known base** · `main@dfeb51a`. P02 follow-up branch `codex/p02-price-validation`.
-- **Next item** · P02.01.2, move budget changes onto the authoritative monthly ledger and verify migration, rollback and concurrent reductions.
+- **Date and state** · 2026-12-17, P00–P02 complete. P02 rollover, durable team budgets and hold recovery are on main.
+- **Last known base** · `main@b520752` after the P02 implementation merge.
+- **Next item** · P05.01 is the remaining prerequisite for P03.01. Start shared request protection before the full streaming lifecycle checks.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -103,18 +103,18 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P01. **Spec** · §§2, 5, 11 BUD-04–10. **Gate** · G3. **Priority** · P0.
 
-- [ ] P02.01 Exercise UTC rollover and budget changes.
+- [x] P02.01 Exercise UTC rollover and budget changes.
   - [x] P02.01.1 Use a controllable clock to span midnight UTC with an in-flight stream. Verify new admission uses the new month and the original hold settles in its reservation month.
-  - [ ] P02.01.2 Test concurrent reductions, missing policy, legacy budget migration and repeat-safe migration/rollback. Verify durable team/key limits and the Redis view agree after recovery.
-- [ ] P02.02 Validate the supported pricing and attempt transitions.
-  - [ ] P02.02.1 Document price versions, token ceilings, units and rounding. Verify conservative bounds for supported models and reject strict-cap dispatch when a reliable bound is unavailable.
-  - [ ] P02.02.2 Test duplicate transitions, partial/definitive/unknown charge cases, excessive actual cost, and gateway interruption at reservation and dispatch boundaries. Assert visibility, safe admission and an audited recovery outcome.
-  - [ ] P02.02.3 Compare randomized transitions and money conversions against an independent reference model. Verify the reconciliation worker detects missing outbox entries and Redis drift.
-  - [ ] P02.02.4 Persist dispatch intent and version conditional transitions. Inject lost acknowledgements before and after commit. Distinguish authoritative zero from estimated or unavailable counts. Exercise duplicate and conflicting admin resolutions with tenant, owner, age, reason and immutable audit evidence.
-  - [ ] P02.02.5 Test interrupted migration, restart and rollback on legacy fixtures. Compare balances and key commitments before and after, including a limit reduction below committed spend.
-- [ ] **Close P02** when hosted rollover and crash evidence, pricing checks and a migration rehearsal preserve the ledger invariants. Link bounded live pricing validation from P15 for final G3 sign-off.
+  - [x] P02.01.2 Test concurrent reductions, missing policy, legacy budget migration and repeat-safe migration/rollback. Verify durable team/key limits and the Redis view agree after recovery.
+- [x] P02.02 Validate the supported pricing and attempt transitions.
+  - [x] P02.02.1 Document price versions, token ceilings, units and rounding. Verify conservative bounds for supported models and reject strict-cap dispatch when a reliable bound is unavailable.
+  - [x] P02.02.2 Test duplicate transitions, partial/definitive/unknown charge cases, excessive actual cost, and gateway interruption at reservation and dispatch boundaries. Assert visibility, safe admission and an audited recovery outcome.
+  - [x] P02.02.3 Compare randomized transitions and money conversions against an independent reference model. Verify the reconciliation worker detects missing outbox entries and Redis drift.
+  - [x] P02.02.4 Persist dispatch intent and version conditional transitions. Inject lost acknowledgements before and after commit. Distinguish authoritative zero from estimated or unavailable counts. Exercise duplicate and conflicting admin resolutions with tenant, owner, age, reason and immutable audit evidence.
+  - [x] P02.02.5 Test interrupted migration, restart and rollback on legacy fixtures. Compare balances and key commitments before and after, including a limit reduction below committed spend.
+- [x] **Close P02** when hosted rollover and crash evidence, pricing checks and a migration rehearsal preserve the ledger invariants. Link bounded live pricing validation from P15 for final G3 sign-off.
 
-**Phase note** · The hosted UTC test settled one 41 nano-USD charge in each reservation month, with no remaining holds or reconciliation discrepancies. [PR #19](https://github.com/COolAlien35/Aperture/pull/19) · [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49915227419). Budget approval still writes the Redis advisory limit separately. P02.01.2 owns the authoritative ledger and migration changes.
+**Phase note** · The hosted UTC test settled one 41 nano-USD charge in each reservation month, with no remaining holds or reconciliation discrepancies. [PR #19](https://github.com/COolAlien35/Aperture/pull/19) · [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49915227419). [PR #21](https://github.com/COolAlien35/Aperture/pull/21) made approval atomic with the monthly balance update, added replay-safe legacy initialization and rollback, and verified lost acknowledgements, stale resize conditions and over-bound recovery. The 299 Python tests passed and the hosted DynamoDB Local run exercised migration, fault and rollover cases. [PR CI](https://github.com/COolAlien35/Aperture/actions/runs/49918368112) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49918978824) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49918978831). The [budget runbook](adr/003-durable-holds.md#budget-administration-and-migration) records the limit on legacy imports and the Redis repair procedure. Live provider price and input ceiling validation remains part of P15.
 
 ## P03 — Close the streaming lifecycle
 
@@ -275,7 +275,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - [ ] P14.01 Design and implement one-region staging topology.
   - [ ] P14.01.1 Define VPC/subnets, security groups, HTTPS ALB/TLS, private service connectivity, egress, dashboard hosting, secrets and task IAM.
-  - [ ] P14.01.2 Define DynamoDB schema/PITR/encryption, Redis or Valkey persistence/eviction settings, MSK durability/TLS/IAM, retention and CloudWatch tooling.
+  - [ ] P14.01.2 Define DynamoDB Standard with provisioned capacity within the account’s available free-tier allocation, including indexes, alongside the DynamoDB schema and encryption, Redis or Valkey persistence/eviction settings, MSK durability/TLS/IAM, retention and CloudWatch tooling. Check the cost of any added backup features before enabling them.
   - [ ] P14.01.3 Define independent ECS gateway, relay, consumer and reconciliation services/tasks. Configure at least two gateway tasks, bounded scaling, health/drain settings, and environment-specific defaults.
   - [ ] P14.01.4 Pin Terraform and providers, commit the lockfile and bootstrap private encrypted, versioned and locked remote state separately. Test environment validation, two-AZ routing, DNS/certificate inputs and service-specific permissions. Keep state and saved plans private.
   - [ ] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.

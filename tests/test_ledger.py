@@ -500,7 +500,7 @@ async def test_approval_preserves_replayed_commitments(ledger):
     assert row["reserved_nano"] == {"N": "270"}
 
 
-def test_budget_import_retry_and_stale_reduction(ledger):
+def test_budget_import_retry_and_stale_reduction(ledger, monkeypatch):
     from unittest.mock import MagicMock
 
     from gateway.budget.policy import BudgetPolicyConflict, resize_write
@@ -513,7 +513,15 @@ def test_budget_import_retry_and_stale_reduction(ledger):
     import_args = {"opening_spend": 41, "evidence_ref": "verified-legacy-42"}
     assert change_budget(*args, **import_args) == "would initialize"
     assert not client.get_item(TableName="ledger", Key=key).get("Item")
-    assert change_budget(*args, **import_args, apply=True) == "initialized"
+    put = client.put_item
+    with monkeypatch.context() as scoped:
+        def lose_acknowledgement(**kwargs):
+            put(**kwargs)
+            raise TimeoutError("Migration committed before the caller disconnected")
+
+        scoped.setattr(client, "put_item", lose_acknowledgement)
+        with pytest.raises(TimeoutError):
+            change_budget(*args, **import_args, apply=True)
     original_row = client.get_item(TableName="ledger", Key=key)["Item"]
     stale_write = resize_write("ledger", key, original_row, 270)["Update"]
     hold.reserve(client, "ledger")
