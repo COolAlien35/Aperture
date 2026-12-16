@@ -127,3 +127,45 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14
+
+  image:
+    name: Runtime image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build the shared service image
+        run: |
+          docker compose config --quiet
+          mkdir -p .reports/image
+          docker build --pull --platform linux/amd64 --iidfile .reports/image/image.id \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          echo "$GITHUB_SHA" > .reports/image/revision
+      - name: Check restricted startup, worker imports and shutdown
+        run: bash scripts/smoke_image.sh "$(cat .reports/image/image.id)"
+      - name: Verify and extract Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz' | sha256sum --check
+          tar -xzf trivy.tar.gz trivy
+      - name: Inventory and scan the tested image
+        working-directory: .reports/image
+        run: |
+          image=$(cat image.id)
+          "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output image.cdx.json "$image"
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --format json --output vulnerabilities.json "$image"
+          sha256sum revision image.id image.cdx.json vulnerabilities.json > SHA256SUMS
+      - name: Verify inventory and enforce the severity threshold
+        run: python3 scripts/check_image.py .reports/image
+      - name: Save image evidence even on policy failure
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-image-${{ github.sha }}
+          path: .reports/image/
+          include-hidden-files: true
+          retention-days: 14

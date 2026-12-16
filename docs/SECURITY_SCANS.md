@@ -74,5 +74,32 @@ Python 3.11 environment. Pass its interpreter to
 `cd .reports/sbom && shasum -a 256 -c SHA256SUMS`. The validator checks the
 CycloneDX schema and exact package name/version sets, including platform-specific
 pins. Python inventories include all lock entries regardless of host platform.
-These are pre-build inventories. Container image scanning and image-specific
-SBOMs tied to immutable digests remain separate release checks.
+These are pre-build inventories. The runtime job below inspects the built image separately.
+
+## Runtime image
+
+The Runtime image job in [Security](../.github/workflows/security.yml) runs on
+GitHub's Linux amd64 runner. It validates Compose syntax, builds a shared image
+for the gateway and Python workers, and runs the [smoke test](../scripts/smoke_image.sh)
+without credentials, published ports or external networking. The production
+command starts one Uvicorn process. Hot reload and the read-only gateway source
+mount are specific to development Compose.
+
+The build uses a digest-pinned Python base, a separate dependency stage and
+binary wheels from the runtime lock. Only service Python files and Lua scripts
+are copied into the application directory. UID and GID 10001 run the application.
+The smoke test checks worker imports, liveness and SIGTERM shutdown with a
+read-only root filesystem, a small temporary filesystem and no Linux capabilities.
+It does not exercise dispatch, streaming drain or worker connections.
+
+Trivy inventories and scans the tested image. The job requires operating system
+and Python packages and blocks HIGH and CRITICAL findings, including those
+without a published fix. Review base digest updates and rebuild on a fresh
+runner. Never lower the threshold to make an image pass.
+
+Download the 14-day artifact named `aperture-image-<commit>` and verify
+`sha256sum -c SHA256SUMS` from its directory. It contains the revision, Docker
+image ID, CycloneDX inventory and JSON scan report. A failed build may only
+produce partial evidence. The local image ID identifies the image configuration.
+Registry manifest digests and publication provenance require a separate release
+workflow. This job neither publishes images nor deploys infrastructure.

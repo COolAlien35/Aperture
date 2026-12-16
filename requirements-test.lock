@@ -135,10 +135,10 @@ pygments==2.21.0
     # via pytest
 pytest==9.2.0
     # via
-    #   -r requirements.txt
+    #   -r requirements-test.in
     #   pytest-asyncio
 pytest-asyncio==1.5.0
-    # via -r requirements.txt
+    # via -r requirements-test.in
 python-dateutil==2.9.0.post0
     # via
     #   botocore

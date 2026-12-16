@@ -29,8 +29,6 @@ charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via uvicorn
-colorama==0.4.6 ; sys_platform == 'win32'
-    # via pytest
 fastapi==0.168.1
     # via -r requirements.txt
 googleapis-common-protos==1.76.0
@@ -50,8 +48,6 @@ idna==3.22
     #   anyio
     #   httpx
     #   requests
-iniconfig==2.3.1
-    # via pytest
 jmespath==1.1.0
     # via
     #   boto3
@@ -82,10 +78,6 @@ opentelemetry-sdk==1.46.1
     #   opentelemetry-exporter-otlp-proto-http
 opentelemetry-semantic-conventions==0.67b1
     # via opentelemetry-sdk
-packaging==26.4
-    # via pytest
-pluggy==1.7.0
-    # via pytest
 prometheus-client==0.23.1
     # via -r requirements.txt
 protobuf==7.37.0
@@ -98,14 +90,6 @@ pydantic==2.14.4
     #   fastapi
 pydantic-core==2.50.5
     # via pydantic
-pygments==2.21.0
-    # via pytest
-pytest==9.2.0
-    # via
-    #   -r requirements.txt
-    #   pytest-asyncio
-pytest-asyncio==1.5.0
-    # via -r requirements.txt
 python-dateutil==4.0.0
     # via botocore
 python-dotenv==1.2.4
@@ -140,7 +124,6 @@ typing-extensions==4.16.0
     #   opentelemetry-semantic-conventions
     #   pydantic
     #   pydantic-core
-    #   pytest-asyncio
     #   starlette
     #   typing-inspection
 typing-inspection==0.4.5

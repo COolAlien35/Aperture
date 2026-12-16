@@ -21,8 +21,9 @@ services:
     container_name: aperture-gateway
     ports:
       - "127.0.0.1:8080:8000"    # Host 8080 → Container 8000 (avoids DynamoDB port collision)
+    command: ["python", "-m", "uvicorn", "gateway.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/gateway"]
     volumes:
-      - .:/app         # Hot-reload: code changes reflected without rebuild
+      - ./gateway:/app/gateway:ro
     env_file:
       - path: .env
         required: false
@@ -38,7 +39,7 @@ services:
       dynamodb-local:
         condition: service_started
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
       interval: 10s
       timeout: 5s
       retries: 3
