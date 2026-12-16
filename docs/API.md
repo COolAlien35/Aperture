@@ -39,3 +39,9 @@ Each downstream streaming send has 15 seconds to complete. A stalled send closes
 Configure APERTURE_CACHE_SECRET with at least 32 random bytes encoded as text. Send X-Aperture-Cache with value exact and set temperature to zero on a nonstreaming request. Omit the header or send Cache-Control with no-store or no-cache to bypass reuse and storage. Use only for content suitable for temporary storage in Redis.
 
 An eligible request returns X-Aperture-Cache with hit or miss. A hit gets a fresh request ID, zero provider token counts and an audit entry. A failed audit returns 503. The cache allows 60 eligible lookups per minute per tenant, key and role. A busy slot or an exceeded limit returns 429. A Redis cache error proceeds through normal provider admission, which still requires Redis and DynamoDB.
+
+## Semantic glossary cache
+
+Set X-Aperture-Cache to semantic for a single public English glossary question at temperature zero. The exact cache secret, scope, TTL, rate and opt-out rules apply. The gateway bypasses reuse for unsupported subjects, extra context, stop sequences, content blocks and streams. Example requests include “What is DNS?” and “Define the domain name system.”
+
+APERTURE_SEMANTIC_THRESHOLD defaults to 0.94. Values outside (0, 1] disable semantic lookup. A hit includes the match kind and similarity score in _aperture and the audit record. See the [evaluation](CACHE_EVALUATION.md).
