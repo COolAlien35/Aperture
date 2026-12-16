@@ -100,3 +100,47 @@ jobs:
           tar -xzf prometheus.tar.gz --strip-components=1 prometheus-3.5.0.linux-amd64/promtool
       - name: Evaluate alert fixtures and dashboard queries
         run: make test-alerts test-dashboards PROMTOOL="$RUNNER_TEMP/promtool"
+
+  integration:
+    name: Isolated settlement integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: integration/compose.yml
+      COMPOSE_PROJECT_NAME: aperture-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build service image and start isolated dependencies
+        run: |
+          docker compose config --quiet
+          docker compose build gateway
+          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock
+      - name: Initialize disposable schema and topic
+        run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
+      - name: Start gateway and workers
+        run: docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+      - name: Check dispatch, budget, Kafka replay and independent ledger audit
+        shell: bash
+        run: |
+          mkdir -p .reports/integration
+          timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+      - name: Collect service status and selected diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p .reports/integration
+          docker compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' | tee .reports/integration/services.log
+          docker compose logs --no-color --tail 100 | python3 integration/diagnostics.py | tee .reports/integration/diagnostics.log
+      - name: Remove disposable stack and volumes
+        if: always()
+        run: docker compose down --volumes --remove-orphans --timeout 15
+      - name: Save sanitized integration evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-integration-${{ github.sha }}
+          path: .reports/integration/
+          include-hidden-files: true
+          retention-days: 7

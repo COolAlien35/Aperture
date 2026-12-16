@@ -26,7 +26,7 @@ PYTHON_SERVICES := gateway consumer relay reconciliation
 .PHONY: lint-python typecheck-python test-python-ci test-frontend
 lint-python:
 	.venv/bin/ruff check --no-cache --select E9,F $(PYTHON_SERVICES)
-	.venv/bin/ruff check --no-cache --select E9,F63,F7,F82 scripts tests test_gateway.py test_reconciliation.py
+	.venv/bin/ruff check --no-cache --select E9,F63,F7,F82 integration scripts tests test_gateway.py test_reconciliation.py
 	.venv/bin/ruff format --no-cache --check $(PYTHON_SERVICES)
 
 typecheck-python:
