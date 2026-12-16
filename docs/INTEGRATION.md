@@ -64,6 +64,20 @@ includes this fault injection.
 The worker checks are in `recovery.log` and the Redis check is in `redis.log`.
 The recovery fixture uses synthetic usage events independently of the gateway
 ledger. Its 41 nano-USD charge is separate from the two gateway charges above.
-The test demonstrates recovery after an explicit restart. Automated restart
-policies, concurrent worker contention, broker outages, managed AWS behavior and
-real provider billing still need separate evidence.
+The Kafka outage drill stops the disposable broker and workers, verifies a
+two-entry outbox cap across two gateway replicas, and restarts the broker.
+A fixture relay exits immediately after the broker acknowledges publication.
+The normal relay then redelivers the same payload. The probe checks Kafka
+offsets, one reporting effect per attempt, released slots and successful new
+admission. The end-to-end ledger audit and recovery timing are in
+`kafka-outage.log`.
+
+The DynamoDB drill pauses DynamoDB Local without losing data. It checks
+gateway readiness, rejection before provider dispatch, and an uncommitted
+consumer offset. A timed-out projection write can finish after DynamoDB
+resumes. The probe audits both the durable projection and the Kafka offset
+before restarting consumption to verify replay in either case. It also injects one reservation throttle,
+verifies the retry of the request succeeds and checks that projection
+recovers exactly once. Check `dynamo-outage.log` and `contention.log` for
+the audit and owned holds after ambiguous writes. Managed AWS throttling and
+real provider billing are covered by the staging plan.

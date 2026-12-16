@@ -5,7 +5,7 @@ from typing import Any, Protocol
 import json
 import os
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from gateway.telemetry import operation
@@ -18,6 +18,18 @@ from pydantic import BaseModel, ConfigDict, PositiveInt, Field
 class LedgerClient(Protocol):
     def transact_write_items(self, **kwargs: Any) -> object: ...
     def update_item(self, **kwargs: Any) -> object: ...
+    def query(self, **kwargs: Any) -> dict[str, Any]: ...
+
+
+OUTBOX_CAPACITY = "OUTBOX_CAPACITY"
+OUTBOX_AGE_PREFIX = "OUTBOX_AGE#"
+
+
+def outbox_limit(name, default):
+    value = int(os.getenv(name, str(default)))
+    if value < 1:
+        raise ValueError(f"{name} must be positive")
+    return value
 
 
 class Price(BaseModel):
@@ -56,6 +68,7 @@ class Hold:
     key_id: str
     track_key: bool = True
     traceparent: str | None = None
+    track_delivery: bool = True
 
     @property
     def amount(self) -> int:
@@ -105,13 +118,15 @@ class Hold:
     def reserve(
         self, client: LedgerClient, table: str, key_limit: int | None = None
     ) -> None:
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
+        if self.track_delivery:
+            self.check_outbox_age(client, table, now)
         item = {
             **self.key("ATTEMPT#" + self.attempt),
             **asdict(self),
             "price": self.price.model_dump(),
             "held_nano": self.amount,
-            "created_at": now,
+            "created_at": now.isoformat(),
             "state": "held",
             "reservation_version": 2,
             "reason": "awaiting_provider_confirmation",
@@ -131,14 +146,30 @@ class Hold:
             "Item": encode(item),
             "ConditionExpression": "attribute_not_exists(PK)",
         }
-        try:
-            client.transact_write_items(
-                TransactItems=[
-                    {"Update": update},
-                    {"Put": put},
-                    self.key_balance(table, self.amount, key_limit),
-                ]
+        writes = [
+            {"Update": update},
+            {"Put": put},
+            self.key_balance(table, self.amount, key_limit),
+        ]
+        if self.track_delivery:
+            limit = outbox_limit("APERTURE_OUTBOX_MAX_PENDING", 256)
+            writes.append(
+                {
+                    "Update": {
+                        "TableName": table,
+                        "Key": encode(self.key(OUTBOX_CAPACITY)),
+                        "UpdateExpression": "ADD outstanding :one",
+                        "ConditionExpression": (
+                            "attribute_not_exists(outstanding) OR (outstanding >= :zero AND outstanding < :limit)"
+                        ),
+                        "ExpressionAttributeValues": encode(
+                            {":one": 1, ":zero": 0, ":limit": limit}
+                        ),
+                    }
+                }
             )
+        try:
+            client.transact_write_items(TransactItems=writes)
         except ClientError as exc:
             reasons = exc.response.get("CancellationReasons") or []
             if len(reasons) > 2 and reasons[2].get("Code") == "ConditionalCheckFailed":
@@ -149,7 +180,28 @@ class Hold:
                 raise HTTPException(
                     402, "Monthly budget unavailable or exhausted"
                 ) from None
+            if len(reasons) > 3 and reasons[3].get("Code") == "ConditionalCheckFailed":
+                raise HTTPException(503, "Usage reporting backlog is full") from None
             raise
+
+    def check_outbox_age(self, client: LedgerClient, table: str, now: datetime):
+        cutoff = now - timedelta(
+            seconds=outbox_limit("APERTURE_OUTBOX_MAX_AGE_SECONDS", 900)
+        )
+        # The sort key indexes settled, unpublished entries across UTC months.
+        oldest = client.query(
+            TableName=table,
+            KeyConditionExpression="PK = :team AND begins_with(SK, :prefix)",
+            ExpressionAttributeValues=encode(
+                {":team": self.key(OUTBOX_CAPACITY)["PK"], ":prefix": OUTBOX_AGE_PREFIX}
+            ),
+            ConsistentRead=True,
+            ProjectionExpression="created_at",
+            Limit=1,
+        )
+        for item in oldest["Items"]:
+            if datetime.fromisoformat(item["created_at"]["S"]) <= cutoff:
+                raise HTTPException(503, "Usage reporting backlog is too old")
 
     def mark_dispatch(self, client: LedgerClient, table: str) -> None:
         client.update_item(
@@ -260,6 +312,7 @@ class Hold:
         audit: dict[str, Any] | None = None,
     ) -> Decimal:
         cost = self.price.charge(inputs, outputs)
+        created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         update = {
             "TableName": table,
             "Key": encode(self.key("BUDGET#" + self.month)),
@@ -311,12 +364,24 @@ class Hold:
                     "cost_nano": cost,
                     "input_tokens": inputs,
                     "output_tokens": outputs,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "created_at": created_at,
                     "state": "pending",
                 }
             ),
         }
         writes = [{"Update": update}, {"Update": attempt}, {"Put": outbox}]
+        if self.track_delivery:
+            age_key = OUTBOX_AGE_PREFIX + created_at + "#" + self.attempt
+            outbox["Item"]["delivery_age_key"] = {"S": age_key}
+            writes.append(
+                {
+                    "Put": {
+                        "TableName": table,
+                        "Item": encode({**self.key(age_key), "created_at": created_at}),
+                        "ConditionExpression": "attribute_not_exists(PK)",
+                    }
+                }
+            )
         if self.track_key:
             writes.append(self.key_balance(table, cost - self.amount))
         if audit is not None:
@@ -378,6 +443,7 @@ def restore_hold(row: dict[str, Any]) -> Hold:
         row["key_id"],
         row.get("track_key", False),
         row.get("traceparent"),
+        row.get("track_delivery", False),
     )
     if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
         raise ValueError("Mismatched attempt identity")

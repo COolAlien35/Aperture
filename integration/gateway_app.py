@@ -16,6 +16,7 @@ from gateway.routing import circuit_breaker, deadline, limits, streaming
 streaming.ANTHROPIC_API_URL = "http://mock:8080/v1/messages"
 reserve = Hold.reserve
 mark_dispatch = Hold.mark_dispatch
+throttled_teams = set()
 
 
 def reserve_with_fixture_fault(hold, client, table, key_limit=None):
@@ -27,6 +28,12 @@ def reserve_with_fixture_fault(hold, client, table, key_limit=None):
                 "Error": {"Code": "TransactionCanceledException"},
                 "CancellationReasons": [{"Code": "TransactionConflict"}],
             },
+            "TransactWriteItems",
+        )
+    if hold.team == "reservation-throttled" and hold.team not in throttled_teams:
+        throttled_teams.add(hold.team)
+        raise ClientError(
+            {"Error": {"Code": "ProvisionedThroughputExceededException"}},
             "TransactWriteItems",
         )
     reserve(hold, client, table, key_limit)
