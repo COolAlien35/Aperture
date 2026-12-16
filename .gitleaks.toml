@@ -1,0 +1,10 @@
+title = "Aperture credential detection"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aperture-virtual-key"
+description = "Aperture virtual key"
+regex = '''\bsk-gw-[0-9a-f]{64}\b'''
+keywords = ["sk-gw-"]

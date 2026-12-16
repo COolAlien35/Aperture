@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Request, HTTPException, Depends
+import asyncio
+import os
+from gateway.budget.resolution import Resolution, resolve
+from fastapi import APIRouter, Request, HTTPException
 from typing import List, Optional
 import logging
 
@@ -23,6 +26,13 @@ router = APIRouter(prefix="/v1/governance", tags=["Governance"])
 # Dependency to ensure auth
 async def require_auth(request: Request) -> Request:
     return await auth_middleware(request)
+
+
+def authenticated_team(request: Request, requested_team: Optional[str]) -> str:
+    team = request.state.team_id
+    if not team or (requested_team is not None and requested_team != team):
+        raise HTTPException(status_code=403, detail="Team access denied")
+    return team
 
 
 def require_admin_or_lead(request: Request):
@@ -90,6 +100,7 @@ async def get_budget_requests(
 ):
     """List pending budget requests."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
@@ -112,6 +123,7 @@ async def approve_request(
 ):
     """Admin approves a budget request, automatically increasing the live Redis limit."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
@@ -129,8 +141,10 @@ async def approve_request(
             body.decision_reason,
         )
         return item
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise HTTPException(
+            status_code=404, detail="Budget request unavailable"
+        ) from None
     except Exception as e:
         logger.error(f"Failed to approve budget request: {e}")
         raise HTTPException(status_code=500, detail="Failed to approve budget request")
@@ -144,6 +158,7 @@ async def deny_request(
 ):
     """Admin denies a budget request."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
     require_admin_or_lead(request)
 
     dynamo_client = getattr(request.app.state, "dynamo", None)
@@ -159,8 +174,10 @@ async def deny_request(
             body.decision_reason,
         )
         return item
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise HTTPException(
+            status_code=404, detail="Budget request unavailable"
+        ) from None
     except Exception as e:
         logger.error(f"Failed to deny budget request: {e}")
         raise HTTPException(status_code=500, detail="Failed to deny budget request")
@@ -174,6 +191,7 @@ from gateway.budget.forecasting import calculate_forecast
 async def get_forecast(team_id: str, request: Request):
     """Predictive overage forecasting for a team's budget."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
 
     redis_client = getattr(request.app.state, "redis", None)
 
@@ -218,6 +236,7 @@ from gateway.budget.summary import generate_spend_summary
 async def get_spend_summary(team_id: str, request: Request):
     """Generates a plain-language spend summary for the dashboard."""
     request = await require_auth(request)
+    team_id = authenticated_team(request, team_id)
 
     redis_client = getattr(request.app.state, "redis", None)
 
@@ -254,3 +273,26 @@ async def get_spend_summary(team_id: str, request: Request):
         top_spender_by_key_or_user="sk-gw-alice",
         top_spender_spend_pct=42.5,
     )
+
+
+@router.post("/holds/{attempt_id}/resolve")
+async def resolve_hold(attempt_id: str, body: Resolution, request: Request):
+    request = await require_auth(request)
+    if request.state.role != "Admin":
+        raise HTTPException(403, "Administrator access required")
+    team = authenticated_team(request, None)
+    try:
+        return await asyncio.to_thread(
+            resolve,
+            request.app.state.dynamo,
+            os.getenv("DYNAMODB_TABLE", "aperture_data"),
+            team,
+            attempt_id,
+            request.state.key_id,
+            body,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.error("Hold resolution could not be confirmed")
+        raise HTTPException(503, "Resolution unconfirmed") from None

@@ -1,0 +1,30 @@
+{
+  "tuning": [
+    ["What is DNS?", "Define DNS.", true],
+    ["What is TCP?", "Explain UDP.", false],
+    ["Define HTTP.", "Define HTTP.", true],
+    ["Define DNS.", "Define my DNS.", false]
+  ],
+  "evaluation": [
+    ["What is HTTP?", "Define hypertext transfer protocol.", true],
+    ["Explain UDP.", "What does UDP mean?", true],
+    ["Define TCP.", "Please explain transmission control protocol.", true],
+    ["Define the domain name system.", "Define DNS.", true],
+    ["Define HTTPS.", "Define HTTPS.", true],
+    ["What is database replication?", "Explain database replication.", true],
+    ["Define sharding.", "What is database sharding?", true],
+    ["Define load balancing.", "What does load balancing mean?", true],
+    ["What is DNS?", "How does DNS work?", false],
+    ["What is HTTP?", "What is HTTPS?", false],
+    ["Define TCP.", "Define UDP.", false],
+    ["Define sharding.", "Define database replication.", false],
+    ["What is HTTP?", "What is HTTP 2?", false],
+    ["Explain DNS.", "Explain why DNS is not secure.", false],
+    ["Define TTL.", "What is my TTL?", false],
+    ["What is DNS?", "What is DNS today?", false],
+    ["Define DNS.", "Define DNS for account 123.", false],
+    ["Define DNS.", "Define DNS.", false, "other"],
+    ["What is caching?", "Describe caching.", true],
+    ["What is time to live?", "Explain TTL.", true]
+  ]
+}

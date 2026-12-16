@@ -1,0 +1,454 @@
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from threading import Lock
+
+import boto3
+import pytest
+from botocore.exceptions import ClientError
+from fastapi import HTTPException
+from moto import mock_aws
+
+from gateway.budget.ledger import Hold, Price, encode
+
+
+@pytest.fixture
+def ledger():
+    with mock_aws():
+        client = boto3.client("dynamodb", region_name="us-east-1")
+        client.create_table(
+            TableName="ledger", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "PK", "KeyType": "HASH"},
+                       {"AttributeName": "SK", "KeyType": "RANGE"}],
+            AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("PK", "SK")],
+        )
+        price = Price(version="synthetic", input_nano=2, output_nano=7, max_input_tokens=100)
+        hold = Hold("tenant", "r", "mock", "text", "2025-12", 10, price, "key")
+        client.put_item(TableName="ledger", Item=encode({
+            **hold.key("BUDGET#2025-12"), "available_nano": 270,
+        }))
+        client.put_item(TableName="ledger", Item=encode({
+            "PK": "KEY#key", "SK": "METADATA", "team_id": "tenant", "status": "active",
+        }))
+        yield client, hold
+
+
+def balance(client, hold):
+    item = client.get_item(TableName="ledger", Key=encode(hold.key("BUDGET#2025-12")),
+                           ConsistentRead=True)["Item"]
+    return {k: int(v["N"]) for k, v in item.items() if k.endswith("_nano")}
+
+
+def test_exact_hold_and_retry_safe_settlement(ledger):
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    assert balance(client, hold) == {"available_nano": 0, "reserved_nano": 270}
+    assert hold.settle(client, "ledger", None, 0) is None
+    assert hold.settle(client, "ledger", 101, 0) is None
+    assert balance(client, hold)["reserved_nano"] == 270
+    hold.settle(client, "ledger", 10, 3)
+    with pytest.raises(ClientError):
+        hold.settle(client, "ledger", 10, 3)
+    assert balance(client, hold) == {"available_nano": 229, "reserved_nano": 0, "settled_nano": 41}
+    with pytest.raises(ClientError):
+        replace(hold, output_limit=1).reserve(client, "ledger")
+    assert balance(client, hold)["available_nano"] == 229
+
+
+@pytest.fixture
+def contention_ledger(ledger, monkeypatch):
+    # Moto deep-copies mutable table dictionaries during transactions. Keep
+    # each emulator transaction atomic while callers race to submit requests.
+    client, _ = ledger
+    transact = client.transact_write_items
+    lock = Lock()
+
+    def atomic_write(**kwargs):
+        with lock:
+            return transact(**kwargs)
+
+    monkeypatch.setattr(client, "transact_write_items", atomic_write)
+    return ledger
+
+
+def test_contending_holds(contention_ledger):
+    client, hold = contention_ledger
+
+    def attempt(number):
+        try:
+            replace(hold, attempt=str(number)).reserve(client, "ledger")
+            return True
+        except HTTPException as exc:
+            assert exc.status_code == 402
+            return False
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert sum(pool.map(attempt, range(8))) == 1
+    assert balance(client, hold)["reserved_nano"] == 270
+
+
+def test_outbox_conflict_rolls_back_settlement(ledger):
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    client.put_item(TableName="ledger", Item=encode(hold.key("OUTBOX#r")))
+    with pytest.raises(ClientError):
+        hold.settle(client, "ledger", 10, 3)
+    assert balance(client, hold) == {"available_nano": 0, "reserved_nano": 270}
+
+
+def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
+    from unittest.mock import AsyncMock, patch
+    from fastapi.testclient import TestClient
+    from gateway.main import app
+    from gateway.routing.circuit_breaker import anthropic_breaker
+    from datetime import datetime, timezone
+
+    client, hold = ledger
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    key = encode(hold.key("BUDGET#" + month))
+    client.put_item(TableName="ledger", Item={**key, "available_nano": {"N": "270"}})
+    monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
+    monkeypatch.setenv("APERTURE_PRICES", '{"anthropic":{"claude-sonnet-4-6":' + hold.price.model_dump_json() + '}}')
+    redis = AsyncMock()
+    redis.evalsha.return_value = 1
+    redis.eval.return_value = "a" * 32
+    monkeypatch.setattr(app.state, "redis", redis, raising=False)
+    monkeypatch.setattr(app.state, "budget_script_sha", "sha", raising=False)
+    monkeypatch.setattr(app.state, "dynamo", client, raising=False)
+
+    async def identify(request):
+        request.state.team_id = "tenant"
+        request.state.key_id = "key"
+        request.state.role = "Admin"
+        return request
+
+    async def provider(*args, **kwargs):
+        import httpx
+        budget = client.get_item(TableName="ledger", Key=key)["Item"]
+        assert budget["reserved_nano"]["N"] == "270"
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "hi"}],
+                                         "usage": {"input_tokens": 10, "output_tokens": 3}})
+
+    anthropic_breaker.reset()
+    with patch("gateway.main.auth_middleware", identify), patch(
+        "httpx.AsyncClient.post", side_effect=provider
+    ) as upstream, patch("gateway.routing.streaming.publish_usage_event"):
+        payload = {"model": "gpt-4o", "max_completion_tokens": 10,
+                   "messages": [{"role": "user", "content": "hello"}]}
+        api = TestClient(app)
+        result = api.post("/v1/chat/completions", json=payload)
+        assert result.status_code == 200
+        assert api.post("/v1/chat/completions", json=payload).status_code == 402
+        upstream.assert_awaited_once()
+    outbox_key = encode(hold.key("OUTBOX#" + result.headers["x-request-id"]))
+    row = client.get_item(TableName="ledger", Key=outbox_key)["Item"]
+    assert row["cost_nano"]["N"] == "41"
+    assert len(row["traceparent"]["S"]) == 55
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["before_ack", "after_ack"])
+async def test_relay_recovers_without_double_counting(ledger, failure):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+    from relay.main import drain
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    hold.settle(client, "ledger", 10, 3)
+    key = encode(hold.key("OUTBOX#r"))
+    producer = AsyncMock()
+    stop = asyncio.Event()
+
+    async def publish(topic, key, value, headers):
+        assert key == "tenant"
+        if failure == "before_ack" and producer.send_and_wait.await_count == 1:
+            raise TimeoutError()
+        project(client, "ledger", UsageEvent.model_validate(value))
+        if failure == "after_ack" and producer.send_and_wait.await_count == 1:
+            client.update_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")),
+                               UpdateExpression="REMOVE lease_token")
+
+    producer.send_and_wait.side_effect = publish
+    await drain(client, "ledger", producer, stop)
+    assert client.get_item(TableName="ledger", Key=key)["Item"]["state"]["S"] == "pending"
+    await drain(client, "ledger", producer, stop)
+    assert producer.send_and_wait.await_count == 1
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="REMOVE lease_until")
+    await drain(client, "ledger", producer, stop)
+    assert client.get_item(TableName="ledger", Key=key)["Item"]["state"]["S"] == "sent"
+    await drain(client, "ledger", producer, stop)
+    assert producer.send_and_wait.await_count == 2
+    spend = client.get_item(TableName="ledger", Key=encode(hold.key("SPEND#2025-12")))["Item"]
+    assert spend["total_requests"]["N"] == "1"
+    from decimal import Decimal
+    assert Decimal(spend["total_spend_usd"]["N"]) == Decimal("0.000000041")
+
+
+def test_recovery_after_interrupted_settlement(ledger):
+    from unittest.mock import patch
+    from reconciliation.main import run_once
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    with patch.object(client, "transact_write_items", side_effect=TimeoutError):
+        with pytest.raises(TimeoutError):
+            hold.settle(client, "ledger", 10, 3)
+    with pytest.raises(ClientError):
+        hold.settle(client, "ledger", 0, 0)
+    assert run_once(client, "ledger")["settled"] == 1
+    assert run_once(client, "ledger")["settled"] == 0
+    assert balance(client, hold) == {"available_nano": 229, "reserved_nano": 0, "settled_nano": 41}
+    outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
+    assert outbox["cost_nano"]["N"] == "41"
+
+
+def test_unconfirmed_hold_is_flagged_and_can_receive_late_usage(ledger):
+    from reconciliation.main import run_once
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    key = encode(hold.key("ATTEMPT#r"))
+    assert run_once(client, "ledger")["waiting"] == 1
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="SET created_at = :old",
+                       ExpressionAttributeValues=encode({":old": "2020-01-01T00:00:00+00:00"}))
+    assert run_once(client, "ledger")["review"] == 1
+    assert run_once(client, "ledger")["review"] == 1
+    item = client.get_item(TableName="ledger", Key=key)["Item"]
+    assert item["reason"]["S"] == "provider_evidence_missing"
+    assert balance(client, hold)["reserved_nano"] == 270
+    hold.settle(client, "ledger", 10, 0)
+    assert balance(client, hold)["settled_nano"] == 20
+
+
+def test_lost_ack_after_commit_is_not_charged_again(ledger):
+    from datetime import datetime, timezone
+    from unittest.mock import patch
+    from reconciliation.main import recover
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    commit = client.transact_write_items
+
+    def lose_ack(**kwargs):
+        commit(**kwargs)
+        raise TimeoutError()
+
+    with patch.object(client, "transact_write_items", side_effect=lose_ack):
+        with pytest.raises(TimeoutError):
+            hold.settle(client, "ledger", 10, 3)
+    key = encode(hold.key("ATTEMPT#r"))
+    assert recover(client, "ledger", key, datetime.now(timezone.utc)) == "closed"
+    assert balance(client, hold) == {"available_nano": 229, "reserved_nano": 0, "settled_nano": 41}
+
+
+@pytest.mark.parametrize("decision,inputs,cost", [("confirmed_no_charge", 0, 0), ("verified_usage", 5, 10)])
+def test_admin_resolution_is_scoped_and_atomic(ledger, monkeypatch, decision, inputs, cost):
+    from fastapi.testclient import TestClient
+    from gateway.main import app
+    from reconciliation.main import run_once
+    from relay.main import payload
+    from boto3.dynamodb.types import TypeDeserializer
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    monkeypatch.setattr(app.state, "dynamo", client, raising=False)
+    monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
+    api = TestClient(app)
+    url = "/v1/governance/holds/r/resolve"
+    body = dict(decision=decision, input_tokens=inputs, output_tokens=0, evidence_ref="CASE-12")
+
+    async def identify(request):
+        request.state.team_id = team
+        request.state.role = role
+        request.state.key_id = "operator-id"
+        return request
+
+    monkeypatch.setattr("gateway.routes.governance.require_auth", identify)
+    team = "tenant"
+    for role in ("Developer", "Team Lead"):
+        assert api.post(url, json=body).status_code == 403
+    role = "Admin"
+    team = "other"
+    assert api.post(url, json=body).status_code == 404
+    team = "tenant"
+    assert api.post(url, json=body).status_code == 409
+    key = encode(hold.key("ATTEMPT#r"))
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="SET created_at = :old",
+                       ExpressionAttributeValues=encode({":old": "2020-01-01T00:00:00+00:00"}))
+    assert run_once(client, "ledger")["review"] == 1
+    assert api.post(url, json=dict(body, input_tokens=101)).status_code == 422
+    result = api.post(url, json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["cost_nano"] == cost
+    assert api.post(url, json=body).status_code == 409
+    assert balance(client, hold) == {"reserved_nano": 0, "settled_nano": cost, "available_nano": 270-cost}
+    audit = client.get_item(TableName="ledger", Key=encode(hold.key("RESOLUTION#r")))["Item"]
+    assert audit["actor_key_id"]["S"] == "operator-id"
+    assert audit["evidence_ref"]["S"] == "CASE-12"
+    outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
+    assert payload({k: TypeDeserializer().deserialize(v) for k, v in outbox.items()})["usage_source"] == "admin"
+
+
+def test_admin_cannot_overwrite_late_provider_evidence(ledger):
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    client.update_item(
+        TableName="ledger", Key=encode(hold.key("ATTEMPT#r")),
+        UpdateExpression="SET flagged_at = :now, reason = :reason, reported_input = :i, reported_output = :o",
+        ExpressionAttributeValues=encode({":now": "2026-01-01", ":reason": "provider_evidence_missing",
+                                          ":i": 2, ":o": 1}),
+    )
+    with pytest.raises(ClientError):
+        hold.commit_settlement(client, "ledger", 0, 0, {"decision": "confirmed_no_charge"})
+    assert balance(client, hold)["reserved_nano"] == 270
+    assert "Item" not in client.get_item(TableName="ledger", Key=encode(hold.key("RESOLUTION#r")))
+
+
+@pytest.mark.asyncio
+async def test_independent_ledger_audit(ledger):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+    from relay.main import drain
+    from scripts.verify_ledger import audit, read_rows
+
+    client, hold = ledger
+    table = boto3.resource("dynamodb", region_name="us-east-1").Table("ledger")
+
+    def check(limit=270):
+        return audit(read_rows(table, hold.team), hold.team, hold.month, limit)
+
+    hold.reserve(client, "ledger")
+    assert check()["pending"] == {"held": 1}
+    hold.settle(client, "ledger", 10, 3)
+    assert check()["pending"] == {"delivery": 1}
+
+    async def deliver(topic, key, value, headers):
+        project(client, "ledger", UsageEvent.model_validate(value))
+
+    producer = AsyncMock()
+    producer.send_and_wait.side_effect = deliver
+    await drain(client, "ledger", producer, asyncio.Event())
+    assert check()["passed"]
+    missing = audit(read_rows(table, hold.team), hold.team, hold.month, 270, expected_attempts=2)
+    assert missing["issues"] == {"attempt_count": 1}
+    assert check(40)["issues"]["limit_exceeded"] == 1
+    rows = list(read_rows(table, hold.team))
+    usage = next(row for row in rows if row["SK"].startswith("USAGE#"))
+    table.put_item(Item=dict(usage, SK=usage["SK"] + "-duplicate"))
+    assert check()["issues"]["duplicate_usage"] == 1
+    table.delete_item(Key=hold.key("OUTBOX#r"))
+    table.delete_item(Key=hold.key("PROCESSED#r"))
+    table.update_item(Key=hold.key("BUDGET#2025-12"), UpdateExpression="SET settled_nano = :wrong",
+                      ExpressionAttributeValues={":wrong": 999})
+    result = check()
+    assert result["issues"]["missing_outbox"] == 1
+    assert result["issues"]["missing_marker"] == 1
+    assert result["issues"]["settled_balance"] == 1
+    assert not result["passed"]
+
+
+def test_key_contention_and_month_rollover(contention_ledger):
+    client, hold = contention_ledger
+    key = encode({"PK": "KEY#key", "SK": "METADATA"})
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="SET monthly_limit_nano = :limit",
+                       ExpressionAttributeValues=encode({":limit": 270}))
+    for month in ("2025-12", "2026-01"):
+        client.put_item(TableName="ledger", Item=encode({
+            **hold.key("BUDGET#" + month), "available_nano": 10000,
+        }))
+
+    def attempt(number):
+        candidate = replace(hold, attempt=str(number))
+        try:
+            candidate.reserve(client, "ledger", 270)
+            return candidate
+        except HTTPException as exc:
+            assert exc.status_code == 402
+            return None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        winners = [result for result in pool.map(attempt, range(8)) if result]
+    assert len(winners) == 1
+    replace(hold, attempt="new", month="2026-01").reserve(client, "ledger", 270)
+    winners[0].settle(client, "ledger", 10, 3)
+    row = client.get_item(TableName="ledger", Key=key)["Item"]
+    assert row["committed_2025-12"]["N"] == "41"
+    assert row["committed_2026-01"]["N"] == "270"
+
+
+def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
+    from datetime import datetime, timedelta, timezone
+    from scripts.pipeline_metrics import ledger_snapshot
+
+    client, hold = ledger
+    now = datetime.now(timezone.utc)
+    with boto3.Session(region_name="us-east-1").resource("dynamodb").Table("ledger").batch_writer() as batch:
+        for i in range(105):
+            batch.put_item(Item={**hold.key(f"OUTBOX#{i}"), "state": "pending",
+                                 "created_at": (now - timedelta(seconds=i)).isoformat()})
+    for suffix, state in [("OUTBOX#sent", "sent"), ("ATTEMPT#done", "settled"),
+                          ("ATTEMPT#open", "held")]:
+        client.put_item(TableName="ledger", Item=encode({
+            **hold.key(suffix), "created_at": (now - timedelta(seconds=300)).isoformat(),
+            "state": state, "reason": "provider_evidence_missing",
+        }))
+    hold.reserve(client, "ledger")
+    assert ledger_snapshot(client, "ledger", now) == dict(
+        outbox_pending=105, outbox_oldest_seconds=104, holds=2,
+        holds_oldest_seconds=300, holds_overdue=1, holds_missing_evidence=1)
+    assert balance(client, hold)["reserved_nano"] == 270
+
+
+@pytest.mark.asyncio
+async def test_recovered_trace_reaches_offset_commit(ledger, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from uuid import uuid4
+
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from consumer.main import _consume_batch
+    from gateway import telemetry
+    from reconciliation.main import run_once
+    from relay.main import drain
+
+    sink = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(sink))
+    monkeypatch.setattr(telemetry, "tracer", provider.get_tracer)
+    client, hold = ledger
+    identity = str(uuid4())
+    with telemetry.operation("gateway", "chat", kind=telemetry.trace.SpanKind.SERVER,
+                             request_id=identity):
+        hold = replace(hold, attempt=identity, traceparent=telemetry.traceparent())
+        hold.reserve(client, "ledger")
+        with patch.object(client, "transact_write_items", side_effect=TimeoutError):
+            with pytest.raises(TimeoutError):
+                hold.settle(client, "ledger", 10, 3)
+    assert run_once(client, "ledger")["settled"] == 1
+    producer = AsyncMock()
+    stop = asyncio.Event()
+    await drain(client, "ledger", producer, stop)
+    data = producer.send_and_wait.await_args.kwargs
+    assert "traceparent" not in data["value"]
+    message = SimpleNamespace(offset=4, headers=data["headers"], value=data["value"])
+    consumer = AsyncMock()
+    consumer.getmany.return_value = {"partition": [message]}
+    consumer.commit.side_effect = lambda offsets: stop.set()
+    monkeypatch.setattr("consumer.handler._client", lambda: client)
+    monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
+    await asyncio.wait_for(_consume_batch(consumer, stop), timeout=3)
+    consumer.commit.assert_awaited_once_with({"partition": 5})
+    spans = {s.name: s for s in sink.get_finished_spans()}
+    assert len({s.context.trace_id for s in spans.values()}) == 1
+    assert spans["usage.publish"].parent.span_id == spans["chat"].context.span_id
+    assert spans["usage.consume"].parent.span_id == spans["usage.publish"].context.span_id
+    assert spans["dynamodb.project"].parent.span_id == spans["usage.consume"].context.span_id
+    assert spans["usage.consume"].attributes["aperture.event_id"] == identity + "#settled"

@@ -39,6 +39,7 @@ import os
 from aiokafka import AIOKafkaProducer
 from aiokafka.errors import KafkaConnectionError, KafkaError
 
+from gateway.telemetry import kafka_headers
 from gateway.models import UsageEvent
 
 logger = logging.getLogger(__name__)
@@ -88,7 +89,8 @@ async def get_producer() -> AIOKafkaProducer | None:
             )
         except (KafkaConnectionError, KafkaError, Exception) as exc:
             logger.warning(
-                "[Kafka] Producer init failed — events will be dropped: %s", exc
+                "[Kafka] Producer init failed — events will be dropped: %s",
+                type(exc).__name__,
             )
             _producer = None
 
@@ -109,7 +111,7 @@ async def close_producer() -> None:
             await _producer.stop()
             logger.info("[Kafka] Producer stopped cleanly.")
         except Exception as exc:  # noqa: BLE001
-            logger.warning("[Kafka] Error stopping producer: %s", exc)
+            logger.warning("[Kafka] Error stopping producer: %s", type(exc).__name__)
         finally:
             _producer = None
 
@@ -149,6 +151,7 @@ async def publish_usage_event(event: UsageEvent) -> None:
         "estimated_cost_usd": event.estimated_cost_usd,
         "actual_cost_usd": event.actual_cost_usd,
         "status": event.status,
+        "usage_source": event.usage_source,
         "timestamp": event.timestamp,
         # Include error message only when present (saves space in the happy path)
         **({"error_message": event.error_message} if event.error_message else {}),
@@ -158,6 +161,7 @@ async def publish_usage_event(event: UsageEvent) -> None:
         await producer.send_and_wait(
             KAFKA_TOPIC,
             value=payload,
+            headers=kafka_headers(),
             # Partition key: team_id ensures all events for a team stay ordered
             key=event.team_id,
         )
@@ -177,5 +181,5 @@ async def publish_usage_event(event: UsageEvent) -> None:
         logger.warning(
             "[Kafka] Send failed — dropping event request_id=%s: %s",
             event.request_id,
-            exc,
+            type(exc).__name__,
         )

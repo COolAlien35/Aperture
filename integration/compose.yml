@@ -1,0 +1,89 @@
+# Disposable test network. No host ports, external provider routes or persistent data.
+networks:
+  default:
+    internal: true
+
+x-app: &app
+  image: aperture-integration:local
+  pull_policy: never
+  environment: &env
+    REDIS_URL: redis://redis:6379
+    KAFKA_BROKER: kafka:9092
+    DYNAMODB_ENDPOINT: http://dynamo:8000
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+    AWS_EC2_METADATA_DISABLED: "true"
+
+services:
+  redis:
+    image: mirror.gcr.io/library/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  dynamo:
+    image: mirror.gcr.io/amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb", "-disableTelemetry"]
+
+  kafka:
+    image: mirror.gcr.io/apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM1Tk
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka:9092"]
+      interval: 5s
+      timeout: 10s
+      retries: 18
+
+  mock:
+    <<: *app
+    volumes: ["./mock_provider.py:/app/mock_provider.py:ro"]
+    command: ["python", "-m", "uvicorn", "mock_provider:app", "--host", "0.0.0.0", "--port", "8080"]
+
+  gateway:
+    <<: *app
+    build:
+      context: ..
+    environment:
+      <<: *env
+      ANTHROPIC_API_KEY: integration-only
+      APERTURE_PRICES: '{"anthropic":{"claude-sonnet-4-6":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100}}}'
+    volumes: ["./gateway_app.py:/app/gateway_app.py:ro"]
+    command: ["python", "-m", "uvicorn", "gateway_app:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  relay:
+    <<: *app
+    command: ["python", "-m", "relay.main"]
+
+  consumer:
+    <<: *app
+    command: ["python", "-m", "consumer.main"]
+
+  probe:
+    <<: *app
+    volumes:
+      - ../scripts:/app/scripts:ro
+      - ./probe.py:/app/probe.py:ro
+      - ./recovery.py:/app/recovery.py:ro
+    command: ["python", "-m", "probe", "verify"]

@@ -28,7 +28,7 @@ def mock_middlewares():
         req.state.reserved = True
         return req
 
-    with patch("gateway.main.auth_middleware", new=mock_pass_through), patch(
+    with patch("gateway.main.acquire", return_value=AsyncMock()), patch("gateway.main.auth_middleware", new=mock_pass_through), patch(
         "gateway.main.budget_check_middleware", new=mock_pass_through
     ):
         yield
@@ -51,8 +51,7 @@ def test_health_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
-    assert data["circuit_breaker"]["state"] == "closed"
-    assert data["circuit_breaker"]["failure_count"] == 0
+    assert data["circuit_breaker"]["storage"] == "redis"
 
 
 def test_request_id_and_latency_headers():
@@ -100,6 +99,7 @@ def test_chat_completions_unknown_model():
     assert response.status_code == 400
     data = response.json()
     assert data["error"]["code"] == "invalid_model"
+    assert data["error"]["message"] == "Unsupported model. See /v1/models for available models."
 
 
 @pytest.mark.asyncio
@@ -143,14 +143,9 @@ async def test_chat_completions_non_streaming_success():
 
 def test_circuit_breaker_routes_to_fallback():
     """When circuit breaker is open, requests route to OpenAI fallback."""
-    # Force breaker to open
-    anthropic_breaker.state = CircuitState.OPEN
-    anthropic_breaker.failure_count = 3
-    import time
-
-    anthropic_breaker.last_failure_time = time.time()
-
-    with patch(
+    with patch("gateway.main.acquire", side_effect=[None, AsyncMock()]), patch(
+        "gateway.routing.circuit_breaker.OPENAI_API_KEY", "mock"
+    ), patch(
         "gateway.main.call_openai_fallback", new_callable=AsyncMock
     ) as mock_fallback:
         from fastapi.responses import JSONResponse
@@ -252,3 +247,58 @@ def test_cors_headers():
         "http://localhost:3000",
     )
     assert "POST" in response.headers.get("access-control-allow-methods", "")
+
+
+@pytest.mark.parametrize(
+    "body,role,expected",
+    [
+        ({"model": "gpt-4o"}, "Admin", 400),
+        ({"model": "unknown", "messages": [{"role": "user", "content": "hi"}]}, "Admin", 400),
+        ({"model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}]}, "developer", 403),
+    ],
+)
+def test_denied_request_never_reserves_or_dispatches(body, role, expected):
+    async def identify(req):
+        req.state.role = role
+        return req
+
+    with patch("gateway.main.auth_middleware", new=identify), patch(
+        "gateway.main.budget_check_middleware", new_callable=AsyncMock
+    ) as reserve, patch("gateway.main.call_openai_fallback") as fallback, patch(
+        "gateway.main.call_anthropic_non_streaming"
+    ) as primary:
+        response = client.post("/v1/chat/completions", json=body)
+    assert response.status_code == expected
+    reserve.assert_not_awaited()
+    fallback.assert_not_called()
+    primary.assert_not_called()
+
+
+@pytest.mark.parametrize("options", [
+    {"tools": []}, {"response_format": {"type": "json_object"}}, {"n": 2},
+    {"max_completion_tokens": 0}, {"max_tokens": 4097},
+    {"max_tokens": 10, "max_completion_tokens": 20}, {"stream": "false"},
+    {"messages": [{"role": "tool", "content": "result"}]},
+    {"messages": [{"role": "user", "content": [{"type": "image_url"}]}]},
+    {"messages": [{"role": "assistant", "content": None, "tool_calls": []}]},
+])
+def test_unsupported_options_return_400_before_reservation(options):
+    body = {"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}], **options}
+    with patch("gateway.main.budget_check_middleware", new_callable=AsyncMock) as reserve:
+        response = client.post("/v1/chat/completions", json=body)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_request"
+    reserve.assert_not_awaited()
+
+
+def test_unavailable_stream_returns_503_without_reserving_or_dispatching():
+    with patch("gateway.main.acquire", return_value=None), patch(
+        "gateway.main.budget_check_middleware", new_callable=AsyncMock
+    ) as reserve, patch("gateway.main.call_openai_fallback") as fallback:
+        response = client.post("/v1/chat/completions", json={
+            "model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}], "stream": True,
+        })
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "streaming_unavailable"
+    reserve.assert_not_awaited()
+    fallback.assert_not_called()

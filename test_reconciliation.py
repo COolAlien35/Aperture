@@ -1,7 +1,6 @@
 import unittest
 from unittest.mock import AsyncMock, MagicMock
 import json
-from datetime import datetime, timezone
 
 from gateway.budget.reconciliation import (
     token_tracking_stream,
@@ -14,6 +13,7 @@ from gateway.budget.cost_estimation import calculate_actual_cost
 class DummyRequestState:
     def __init__(self, team_id="team_1"):
         self.team_id = team_id
+        self.reservation_usage_key = f"usage:{team_id}:2025-12"
 
 
 class DummyAppState:
@@ -37,6 +37,11 @@ async def _simulate_broken_provider_stream(chunks, break_after):
 
 
 class TestReconciliation(unittest.IsolatedAsyncioTestCase):
+
+    async def test_missing_reservation_cannot_modify_any_month(self):
+        redis = AsyncMock()
+        await _run_redis_reconciliation(redis, "sha", None, 1.0, 0.01)
+        redis.evalsha.assert_not_awaited()
 
     def test_token_estimator(self):
         """Test the crude fallback token estimator"""
@@ -77,11 +82,10 @@ class TestReconciliation(unittest.IsolatedAsyncioTestCase):
         expected_actual = calculate_actual_cost("gpt-3.5-turbo", 100, 8)
         expected_diff = expected_actual - 0.50
 
-        current_month = datetime.now(timezone.utc).strftime("%Y-%m")
         mock_redis.evalsha.assert_called_once_with(
             "dummy_sha_123",
             1,
-            f"usage:test_team_99:{current_month}",
+            "usage:test_team_99:2025-12",
             "RECONCILE",
             str(expected_diff),
         )
@@ -117,11 +121,10 @@ class TestReconciliation(unittest.IsolatedAsyncioTestCase):
         expected_actual = calculate_actual_cost("gpt-3.5-turbo", 100, 4)
         expected_diff = expected_actual - 1.00
 
-        current_month = datetime.now(timezone.utc).strftime("%Y-%m")
         mock_redis.evalsha.assert_called_once_with(
             "dummy_sha_123",
             1,
-            f"usage:team_1:{current_month}",
+            "usage:team_1:2025-12",
             "RECONCILE",
             str(expected_diff),
         )
@@ -148,11 +151,10 @@ class TestReconciliation(unittest.IsolatedAsyncioTestCase):
         expected_actual = calculate_actual_cost("gpt-4", 50, 0)
         expected_diff = expected_actual - 0.50
 
-        current_month = datetime.now(timezone.utc).strftime("%Y-%m")
         mock_redis.evalsha.assert_called_once_with(
             "dummy_sha_123",
             1,
-            f"usage:team_1:{current_month}",
+            "usage:team_1:2025-12",
             "RECONCILE",
             str(expected_diff),
         )

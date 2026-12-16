@@ -1,0 +1,47 @@
+# Chat completion input contract
+
+POST /v1/chat/completions accepts a bearer-authenticated JSON object with a model and a nonempty messages array. Include at least one user message. Supported roles are system, developer, user and assistant. Content can be a nonempty string or an array of text blocks with type and text fields.
+
+The gateway accepts a single completion per request. Specify at most one of max_tokens and max_completion_tokens. Explicit limits range from 1 through 4096. Temperature and top_p range from 0 through 1. Stop accepts a nonempty string or one to four nonempty strings. Stream takes a JSON boolean.
+
+Unsupported fields, tool calls, multimodal inputs and structured-output requests return HTTP 400 before budget reservation. When the primary circuit routes to the nonstreaming fallback, streaming requests receive HTTP 503 with code streaming_unavailable before reservation. Provider contract verification currently uses mocked HTTP responses.
+
+## Usage reporting
+
+Kafka usage records carry the admission estimate when available. An unknown actual charge is JSON null, including when the provider supplied token counts. A numeric zero denotes a reported zero charge. The gateway's DynamoDB item formatter omits unknown monetary attributes. Historical numeric values retain their original representation and provenance limitations.
+
+The consumer on this branch records unpriced usage as pending and excludes it from settled spend. A priced correction to a pending record still needs a separate settlement workflow. See the [phase tracker](PROGRESS.md).
+
+## Resolve a flagged hold
+
+An authenticated Admin can submit `POST /v1/governance/holds/{attempt_id}/resolve` for the tenant associated with their key. The recovery worker must first flag the attempt for missing provider evidence. Verify the billing record externally and supply an opaque case identifier. The gateway checks its format and relies on the administrator to verify the evidence.
+
+    {"decision":"verified_usage","evidence_ref":"CASE-12","input_tokens":5,"output_tokens":3}
+
+Use `confirmed_no_charge` with both counts set to zero only after confirming the provider charged nothing. Verified usage requires a positive combined count within the original bounds. The response contains the attempt ID, settled state and cost in nano-USD.
+
+A 403 indicates insufficient privileges. A 404 means the attempt is unavailable in the authenticated tenant. A 409 indicates a conflicting decision, provider evidence or ineligible state. A 422 indicates invalid fields or counts. After a 503, consistently read the tenant's RESOLUTION#<attempt_id> and ATTEMPT#<attempt_id> records before deciding whether to retry. Duplicate decisions cannot increment spend twice.
+
+## Provider deadlines and stream failures
+
+Both provider adapters share a 120-second provider I/O deadline per dispatch. A connection timeout before HTTP transmission can trigger two additional connection attempts with randomized backoff. Reads, writes, provider HTTP responses and partial streams never trigger an automatic replay.
+
+After SSE starts, a timeout produces an error chunk with code provider_timeout. Malformed JSON, an upstream error event or a missing terminal event produces stream_interrupted. The final [DONE] marker closes the stream even after an error. Check the error chunk and finish reason before treating the response as successful. Unconfirmed usage remains held for reconciliation.
+
+## Response limits and slow clients
+
+Both adapters request identity encoding and accept up to 8 MiB per upstream response. SSE lines have a 256 KiB limit. Oversized or compressed responses produce HTTP 502 with code provider_response_limit before a JSON response starts. After SSE starts the gateway reports that code in an error chunk followed by one completion marker.
+
+Each downstream streaming send has 15 seconds to complete. A stalled send closes the provider iterator. The client may see a truncated stream. Incomplete usage stays reserved for review. X-Latency-Ms measures time to response headers.
+
+## Exact response cache
+
+Configure APERTURE_CACHE_SECRET with at least 32 random bytes encoded as text. Send X-Aperture-Cache with value exact and set temperature to zero on a nonstreaming request. Omit the header or send Cache-Control with no-store or no-cache to bypass reuse and storage. Use only for content suitable for temporary storage in Redis.
+
+An eligible request returns X-Aperture-Cache with hit or miss. A hit gets a fresh request ID, zero provider token counts and an audit entry. A failed audit returns 503. The cache allows 60 eligible lookups per minute per tenant, key and role. A busy slot or an exceeded limit returns 429. A Redis cache error proceeds through normal provider admission, which still requires Redis and DynamoDB.
+
+## Semantic glossary cache
+
+Set X-Aperture-Cache to semantic for a single public English glossary question at temperature zero. The exact cache secret, scope, TTL, rate and opt-out rules apply. The gateway bypasses reuse for unsupported subjects, extra context, stop sequences, content blocks and streams. Example requests include “What is DNS?” and “Define the domain name system.”
+
+APERTURE_SEMANTIC_THRESHOLD defaults to 0.94. Values outside (0, 1] disable semantic lookup. A hit includes the match kind and similarity score in _aperture and the audit record. See the [evaluation](CACHE_EVALUATION.md).

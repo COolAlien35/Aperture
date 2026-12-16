@@ -1,0 +1,695 @@
+{
+  "uid": "aperture-pipeline",
+  "title": "Aperture · Billing and reporting",
+  "tags": [
+    "aperture",
+    "pipeline"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "utc",
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Aperture",
+      "tags": [
+        "aperture"
+      ],
+      "keepTime": true,
+      "includeVars": true,
+      "asDropdown": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Prometheus",
+        "refresh": 1,
+        "options": [],
+        "current": {},
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Snapshot age",
+      "description": "Age of the latest collection attempt. Future or stale samples hide the charts.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 121
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"})",
+          "legendFormat": "Snapshot age",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Ledger collection",
+      "description": "1 = successful, 0 = failed. No data means missing or stale.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Ledger collection",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Kafka collection",
+      "description": "1 = successful, 0 = failed. No data means missing or stale.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Kafka collection",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Overdue reservations",
+      "description": "Holds open for at least five minutes. Check provider evidence before resolving.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_holds_overdue{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Overdue reservations",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Reservations",
+      "description": "Open holds include in-flight requests. Overdue and missing-evidence series can overlap.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_holds{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Open",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "max(aperture_holds_overdue{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Overdue",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "expr": "max(aperture_holds_missing_evidence{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Missing evidence",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Oldest pending work",
+      "description": "Age since reservation or settlement creation.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_holds_oldest_seconds{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Reservation",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "max(aperture_outbox_oldest_seconds{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Outbox",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Settlement outbox",
+      "description": "Pending events include leased deliveries.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_outbox_pending{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Pending",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Consumer lag",
+      "description": "Offset gaps can include deleted records. Invalid commits fall back to earliest retained offsets.",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_consumer_lag_offsets{job=\"aperture-pipeline\"} and (aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Total",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "max(aperture_consumer_max_partition_lag_offsets{job=\"aperture-pipeline\"} and (aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Worst partition",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Invalid commits",
+      "description": "Partitions with a commit outside retention bounds. Investigate any nonzero count.",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_consumer_invalid_offsets{job=\"aperture-pipeline\"} and (aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Partitions",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Snapshot health",
+      "description": "1 = success, 0 = failure. Gaps mean no fresh snapshot.",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Ledger",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "expr": "max(aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Kafka",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    }
+  ]
+}

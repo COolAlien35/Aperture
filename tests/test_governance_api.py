@@ -129,3 +129,36 @@ def test_list_requests(test_client, mock_dynamodb, mock_auth):
     assert response.status_code == 200
     assert len(response.json()) == 1
     mock_dynamodb.query.assert_called_once()
+
+
+@pytest.mark.parametrize("method,path", [
+    ("get", "forecast/other"),
+    ("get", "summary/other"),
+    ("get", "budget-requests?team_id=other"),
+    ("post", "budget-requests/other/REQUEST%231/approve"),
+    ("post", "budget-requests/other/REQUEST%231/deny"),
+])
+def test_governance_enforces_tenant_on_every_route(
+    method, path, test_client, mock_auth, mock_dynamodb, mock_redis
+):
+    options = {"json": {"decision_reason": "test"}} if method == "post" else {}
+    response = test_client.request(method, "/v1/governance/" + path,
+                                   headers={"Authorization": "Bearer sk-admin"}, **options)
+    assert response.status_code == 403
+    assert not mock_dynamodb.mock_calls
+    assert not mock_redis.mock_calls
+
+
+@pytest.mark.parametrize("decision", ["approve", "deny"])
+def test_decision_error_hides_backend_details(test_client, mock_auth, monkeypatch, decision):
+    monkeypatch.setattr(
+        f"gateway.routes.governance.{decision}_budget_request",
+        AsyncMock(side_effect=ValueError("private backend details")),
+    )
+    response = test_client.post(
+        f"/v1/governance/budget-requests/team1/REQUEST%23123/{decision}",
+        headers={"Authorization": "Bearer sk-admin"},
+        json={"decision_reason": "Review decision"},
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Budget request unavailable"}

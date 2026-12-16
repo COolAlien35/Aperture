@@ -1,6 +1,8 @@
 # Aperture
 
-An OpenAI-compatible AI gateway and proxy featuring real-time spend management, hard budget kill-switches, semantic response caching, and automatic multi-provider failover.
+Aperture is a work-in-progress gateway for OpenAI-style text chat requests, tenant budgets and usage reporting.
+
+See the [phase tracker](docs/PROGRESS.md) for implemented features, test results and remaining release gates. The original setup notes below predate the virtual-key migration and consumer changes.
 
 ## Quick Start
 

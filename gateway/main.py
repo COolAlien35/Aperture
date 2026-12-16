@@ -19,14 +19,19 @@ import uuid
 import time
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from fastapi.middleware.cors import CORSMiddleware
 import redis.asyncio as redis
 import os
 import boto3
 from contextlib import asynccontextmanager
 
+from gateway.telemetry import operation, trace
+from gateway.observability import ChatMetrics, router as ops_router
+from gateway.auth.rbac import can_access_model
+from gateway.cache import lookup
 from gateway.middleware.auth import auth_middleware
 from gateway.middleware.budget import budget_check_middleware
 from gateway.models import ChatCompletionRequest
@@ -37,16 +42,14 @@ from gateway.routing.streaming import (
     call_anthropic_non_streaming,
     call_anthropic_streaming,
 )
-from gateway.routing.circuit_breaker import (
-    anthropic_breaker,
-    call_openai_fallback,
-)
+from gateway.routing.circuit_breaker import call_openai_fallback
+from gateway.routing.shared import acquire
 from gateway.routes.governance import router as governance_router
+from gateway.routes.dashboard import router as dashboard_router
+from gateway.routes.keys import router as keys_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-from fastapi.middleware.cors import CORSMiddleware
 
 
 @asynccontextmanager
@@ -56,7 +59,9 @@ async def lifespan(app: FastAPI):
     app.state.redis = redis.from_url(redis_url, decode_responses=True)
 
     # Initialize DynamoDB client (Team C dependency)
-    dynamodb_endpoint = os.getenv("DYNAMODB_URL", "http://localhost:8000")
+    dynamodb_endpoint = os.getenv(
+        "DYNAMODB_ENDPOINT", os.getenv("DYNAMODB_URL", "http://localhost:8001")
+    )
     app.state.dynamo = boto3.client(
         "dynamodb",
         endpoint_url=dynamodb_endpoint,
@@ -78,7 +83,7 @@ async def lifespan(app: FastAPI):
             )
             logger.info(f"Loaded budget Lua script. SHA: {app.state.budget_script_sha}")
     except Exception as e:
-        logger.error(f"Failed to load Lua script: {e}")
+        logger.error("Failed to load Lua script: %s", type(e).__name__)
         app.state.budget_script_sha = None
 
     yield
@@ -97,14 +102,23 @@ app = FastAPI(
 # Enable CORS for dashboards, playgrounds, and web apps
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "DASHBOARD_ORIGINS", "http://localhost:3000,http://localhost:5173"
+        ).split(",")
+        if origin.strip() not in ("", "*")
+    ],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID", "X-Latency-Ms"],
 )
 
 app.include_router(governance_router)
+app.include_router(dashboard_router)
+app.include_router(keys_router)
+app.include_router(ops_router)
 
 
 # ──────────────────────────────────────────────
@@ -115,18 +129,54 @@ app.include_router(governance_router)
 #
 # B and C: read this from request.state.request_id
 # ──────────────────────────────────────────────
-@app.middleware("http")
-async def add_request_id(request: Request, call_next):
-    request.state.request_id = str(uuid.uuid4())
-    request.state.start_time = time.time()
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request.state.request_id
+class RequestMetadata:
+    """Forward ASGI sends directly so streaming backpressure reaches the provider."""
 
-    # Add latency header for observability
-    latency_ms = (time.time() - request.state.start_time) * 1000
-    response.headers["X-Latency-Ms"] = f"{latency_ms:.1f}"
+    def __init__(self, app):
+        self.app = app
 
-    return response
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        state = scope.setdefault("state", {})
+        state["request_id"] = str(uuid.uuid4())
+        state["start_time"] = time.time()
+        started = time.monotonic()
+
+        chat = scope["method"] == "POST" and scope["path"] == "/v1/chat/completions"
+        metrics = ChatMetrics(started) if chat else None
+
+        async def send_with_metadata(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = state["request_id"]
+                headers["X-Latency-Ms"] = f"{(time.monotonic() - started) * 1000:.1f}"
+                if metrics:
+                    metrics.start(message["status"], headers)
+            await send(message)
+            if metrics and message["type"] == "http.response.body":
+                metrics.sent(state)
+
+        if not metrics:
+            return await self.app(scope, receive, send_with_metadata)
+        with operation(
+            "gateway",
+            "chat",
+            kind=trace.SpanKind.SERVER,
+            request_id=state["request_id"],
+        ) as record:
+            try:
+                await self.app(scope, receive, send_with_metadata)
+                record["status"] = metrics.status
+                if metrics.status >= 400:
+                    record["outcome"] = "error" if metrics.status >= 500 else "rejected"
+                elif metrics.opened is not None:
+                    record["outcome"] = state.get("stream_status", "partial")
+            finally:
+                metrics.finish(state)
+
+
+app.add_middleware(RequestMetadata)
 
 
 # ──────────────────────────────────────────────
@@ -136,7 +186,7 @@ async def add_request_id(request: Request, call_next):
 async def health():
     return {
         "status": "ok",
-        "circuit_breaker": anthropic_breaker.get_status(),
+        "circuit_breaker": {"scope": "provider_model", "storage": "redis"},
     }
 
 
@@ -197,22 +247,16 @@ async def chat_completions(request: Request):
     6. Reconciliation (Person B hook, in streaming.py finally block)
     7. Publish usage event to Kafka (Person C) — fire-and-forget
     """
-    # ── Step 2: Auth (Person B's stub — always passes for now) ──
     request = await auth_middleware(request)
 
-    # ── Step 3: Budget check (Person B's stub — always allows for now) ──
-    request = await budget_check_middleware(request)
-
-    # ── Step 4: Parse and validate the request body ──
     try:
         body = await request.json()
         chat_request = ChatCompletionRequest(**body)
-    except Exception as e:
-        logger.warning(f"Invalid request body: {e}")
+    except (ValueError, TypeError):
         return JSONResponse(
             content={
                 "error": {
-                    "message": f"Invalid request: {str(e)}",
+                    "message": "Invalid chat completion request.",
                     "type": "invalid_request_error",
                     "code": "invalid_request",
                 }
@@ -223,29 +267,15 @@ async def chat_completions(request: Request):
     original_model = chat_request.model
     is_streaming = chat_request.stream
 
-    # ── Step 5: Circuit breaker check ──
-    if anthropic_breaker.should_route_to_fallback():
-        logger.info(
-            f"Circuit breaker OPEN — routing to OpenAI fallback "
-            f"(request_id={request.state.request_id})"
-        )
-        # OpenAI fallback: the request is already in OpenAI format,
-        # so we pass it through directly.
-        response = await call_openai_fallback(request, body)
-
-        # Record success/failure for the fallback too
-        # (though we don't circuit-break OpenAI in this version)
-        return response
-
     # ── Step 6: Translate to Anthropic format ──
     try:
         anthropic_payload = translate_request_to_anthropic(body)
     except ValueError as e:
-        logger.warning(f"Translation error: {e}")
+        logger.warning("Translation error: %s", type(e).__name__)
         return JSONResponse(
             content={
                 "error": {
-                    "message": str(e),
+                    "message": "Unsupported model. See /v1/models for available models.",
                     "type": "invalid_request_error",
                     "code": "invalid_model",
                 }
@@ -253,37 +283,82 @@ async def chat_completions(request: Request):
             status_code=400,
         )
 
-    # ── Step 7: Call Anthropic (streaming or non-streaming) ──
+    if not can_access_model(request.state.role, original_model):
+        return JSONResponse(
+            content={"error": {"message": "Model access denied", "code": "forbidden"}},
+            status_code=403,
+        )
+
+    async with lookup(request, chat_request, anthropic_payload) as (hit, entry):
+        if hit is not None:
+            return hit
+        response = await dispatch(
+            request, body, anthropic_payload, original_model, is_streaming
+        )
+        if entry is not None:
+            response.headers["X-Aperture-Cache"] = "miss"
+            if (
+                request.state.billing_route[0] == "anthropic"
+                and getattr(request.state, "settlement_pending", True) is False
+            ):
+                entry.save(response)
+        return response
+
+
+async def dispatch(request, body, anthropic_payload, original_model, is_streaming):
+    store = getattr(request.app.state, "redis", None)
+    permit = await acquire(store, "anthropic", anthropic_payload["model"])
+    use_fallback = permit is None
+    if use_fallback and is_streaming:
+        return JSONResponse(
+            content={
+                "error": {
+                    "message": "Streaming provider unavailable",
+                    "type": "server_error",
+                    "code": "streaming_unavailable",
+                }
+            },
+            status_code=503,
+        )
+
+    limit = anthropic_payload["max_tokens"]
+    if permit is None:
+        from gateway.routing.translator import MODEL_MAP
+        from gateway.routing.circuit_breaker import OPENAI_API_KEY
+
+        if original_model not in MODEL_MAP or not OPENAI_API_KEY:
+            raise HTTPException(503, "No compatible fallback available")
+        permit = await acquire(store, "openai", original_model)
+        if permit is None:
+            raise HTTPException(503, "Providers temporarily unavailable")
+        if not body.get("max_completion_tokens"):
+            body["max_tokens"] = limit
+        request.state.billing_route = ("openai", original_model, limit)
+    else:
+        request.state.billing_route = ("anthropic", anthropic_payload["model"], limit)
+    try:
+        request = await budget_check_middleware(request)
+    except Exception:
+        await permit.finish(0)
+        raise
+
+    request.state.provider_permit = permit
     try:
         if is_streaming:
-            response = await call_anthropic_streaming(
+            return await call_anthropic_streaming(
                 request, anthropic_payload, original_model
             )
-            return response
+        if use_fallback:
+            response = await call_openai_fallback(request, body)
         else:
             response = await call_anthropic_non_streaming(
                 request, anthropic_payload, original_model
             )
-
-            # Record success/failure based on response status
-            if response.status_code == 200:
-                anthropic_breaker.record_success()
-            elif response.status_code >= 500:
-                anthropic_breaker.record_failure()
-                logger.warning(
-                    f"Anthropic returned {response.status_code}, "
-                    f"failure count: {anthropic_breaker.failure_count}"
-                )
-
-            return response
-
-    except Exception as e:
-        # Provider call failed entirely — record failure
-        anthropic_breaker.record_failure()
-        logger.exception(
-            f"Provider call failed: {e}. "
-            f"Circuit breaker failure count: {anthropic_breaker.failure_count}"
-        )
+        await permit.finish(response.status_code)
+        return response
+    except Exception:
+        await permit.finish(500)
+        logger.error("Provider dispatch failed")
         return JSONResponse(
             content={
                 "error": {

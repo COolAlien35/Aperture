@@ -1,0 +1,171 @@
+name: Security
+
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Repository secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and extract Gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz -o gitleaks.tar.gz
+          echo 'a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  gitleaks.tar.gz' | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Test key detection and scan all fetched history
+        run: make scan-secrets GITLEAKS="$RUNNER_TEMP/gitleaks"
+
+  python:
+    name: Python audit (${{ matrix.lock }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        lock: [requirements.lock, requirements-test.lock]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - name: Install auditor
+        run: python -m pip install pip-audit==2.10.0
+      - name: Audit pinned packages without installing application dependencies
+        run: pip-audit --strict --no-deps --disable-pip --progress-spinner off -r "${{ matrix.lock }}"
+
+  frontend:
+    name: Dashboard dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22.17.1"
+          package-manager-cache: false
+      - name: Audit production and development dependencies
+        run: make audit-frontend
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - name: Analyze and publish results
+        uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/codeql-results
+      - name: Enforce security severity threshold
+        run: python3 scripts/check_codeql.py "$RUNNER_TEMP/codeql-results"
+
+  sbom:
+    name: Dependency inventories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22.17.1"
+          package-manager-cache: false
+      - name: Generate and verify CycloneDX inventories
+        run: |
+          python -m pip install cyclonedx-bom==7.2.1
+          make sbom
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-sbom-${{ github.sha }}
+          path: .reports/sbom/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+
+  image:
+    name: Runtime image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build the shared service image
+        run: |
+          docker compose config --quiet
+          mkdir -p .reports/image
+          docker build --pull --platform linux/amd64 --iidfile .reports/image/image.id \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          echo "$GITHUB_SHA" > .reports/image/revision
+      - name: Check restricted startup, worker imports and shutdown
+        run: bash scripts/smoke_image.sh "$(cat .reports/image/image.id)"
+      - name: Verify and extract Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz' | sha256sum --check
+          tar -xzf trivy.tar.gz trivy
+      - name: Inventory and scan the tested image
+        working-directory: .reports/image
+        run: |
+          image=$(cat image.id)
+          "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output image.cdx.json "$image"
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --format json --output vulnerabilities.json "$image"
+          sha256sum revision image.id image.cdx.json vulnerabilities.json > SHA256SUMS
+      - name: Verify inventory and enforce the severity threshold
+        run: python3 scripts/check_image.py .reports/image
+      - name: Save image evidence even on policy failure
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-image-${{ github.sha }}
+          path: .reports/image/
+          include-hidden-files: true
+          retention-days: 14

@@ -2,42 +2,157 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main, "codex/**"]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
+  python:
+    name: Python services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Python 3.11
-      uses: actions/setup-python@v5
-      with:
-        python-version: "3.11"
-        cache: "pip"
-        
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        # Install testing and linting tools
-        pip install pytest flake8 black
-        
-    - name: Lint with flake8
-      run: |
-        # stop the build if there are Python syntax errors or undefined names
-        flake8 gateway --count --select=E9,F63,F7,F82 --show-source --statistics
-        # exit-zero treats all errors as warnings
-        flake8 gateway --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-        
-    - name: Check formatting with black
-      run: |
-        black --check gateway
-        
-    - name: Test with pytest
-      run: |
-        # We don't have tests yet, but this will run them when added
-        pytest || echo "No tests found, skipping."
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements-test.lock
+      - name: Install test dependencies and Redis executable
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.lock
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends redis-server
+      - name: Lint, check formatting and types, test and enforce coverage
+        run: make test-python-ci
+      - name: Save Python reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: python-reports
+          path: .reports/*.xml
+          include-hidden-files: true
+          retention-days: 7
+
+  frontend:
+    name: React dashboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22.17.1"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm --prefix dashboard ci
+      - name: Lint, typecheck, test and build
+        shell: bash
+        run: |
+          mkdir -p .reports
+          make test-frontend 2>&1 | tee .reports/frontend.log
+      - name: Save dashboard results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dashboard-results
+          path: |
+            .reports/frontend.log
+            dashboard/dist/
+          include-hidden-files: true
+          retention-days: 7
+
+  monitoring:
+    name: Prometheus and Grafana
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - name: Install query fixture dependency
+        run: |
+          python -m venv .venv
+          grep '^pyyaml==' requirements-test.lock > "$RUNNER_TEMP/monitoring.txt"
+          .venv/bin/python -m pip install -r "$RUNNER_TEMP/monitoring.txt"
+      - name: Verify and extract promtool
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/prometheus/prometheus/releases/download/v3.5.0/prometheus-3.5.0.linux-amd64.tar.gz -o prometheus.tar.gz
+          echo 'e811827af26d822afb09a4f28314f61b618b12cff5369835a67f674d8b46f39a  prometheus.tar.gz' | sha256sum --check
+          tar -xzf prometheus.tar.gz --strip-components=1 prometheus-3.5.0.linux-amd64/promtool
+      - name: Evaluate alert fixtures and dashboard queries
+        run: make test-alerts test-dashboards PROMTOOL="$RUNNER_TEMP/promtool"
+
+  integration:
+    name: Isolated settlement integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: integration/compose.yml
+      COMPOSE_PROJECT_NAME: aperture-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build service image and start isolated dependencies
+        run: |
+          docker compose config --quiet
+          docker compose build gateway
+          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock
+      - name: Initialize disposable schema and topic
+        run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
+      - name: Start gateway and workers
+        run: docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+      - name: Verify Redis failure blocks admission and restore readiness
+        shell: bash
+        run: |
+          mkdir -p .reports/integration
+          docker compose stop redis
+          timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
+          docker compose up -d --wait --wait-timeout 60 redis
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway
+      - name: Check dispatch, budget, Kafka replay and independent ledger audit
+        shell: bash
+        run: |
+          mkdir -p .reports/integration
+          timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+      - name: Verify transaction failure, post-write crash and unpriced replay
+        shell: bash
+        run: |
+          timeout 240 docker compose run --rm --no-deps probe python -m recovery | tee .reports/integration/recovery.log
+      - name: Collect service status and selected diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p .reports/integration
+          docker compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' | tee .reports/integration/services.log
+          docker compose logs --no-color --tail 100 | python3 integration/diagnostics.py | tee .reports/integration/diagnostics.log
+      - name: Remove disposable stack and volumes
+        if: always()
+        run: docker compose down --volumes --remove-orphans --timeout 15
+      - name: Save sanitized integration evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-integration-${{ github.sha }}
+          path: .reports/integration/
+          include-hidden-files: true
+          retention-days: 7
