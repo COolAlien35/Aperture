@@ -123,7 +123,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Request-ID", "X-Latency-Ms"],
+    expose_headers=["X-Request-ID", "X-Latency-Ms", "Retry-After"],
 )
 
 app.include_router(governance_router)

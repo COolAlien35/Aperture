@@ -166,3 +166,43 @@ async def test_body_deadline_and_disconnection(monkeypatch):
         with pytest.raises(AdmissionDenied) as error:
             await read_chat_body(req, 1024)
         assert error.value.status == expected
+
+
+@pytest.mark.asyncio
+async def test_script_reloads_without_resetting_rate_state(socket_path):
+    async with Redis(unix_socket_path=socket_path) as store:
+        manager = ChatAdmission(store, AdmissionLimits(key_rate=1))
+        await manager.acquire(prior := request("prior"))
+        await release(prior)
+        await store.script_flush()
+        with pytest.raises(AdmissionDenied) as error:
+            await manager.acquire(request("blocked"))
+        assert error.value.code == "rate_limit_exceeded"
+        _, keys, _ = prior.state.chat_lease
+        for key in keys[:2]:
+            await store.zadd(key, {"prior": 0})
+        await manager.acquire(request("new"))
+
+
+@pytest.mark.asyncio
+async def test_chat_deadline_releases_lease_before_response(socket_path, monkeypatch):
+    monkeypatch.setattr("gateway.main.REQUEST_SECONDS", 0.05)
+    async with Redis(unix_socket_path=socket_path) as store:
+        manager = ChatAdmission(store, AdmissionLimits(tenant_active=1))
+        send = AsyncMock()
+
+        async def stalled(scope, receive, send):
+            current = request(scope["state"]["request_id"])
+            await manager.acquire(current)
+            scope["state"]["chat_lease"] = current.state.chat_lease
+            await asyncio.Event().wait()
+
+        await RequestMetadata(stalled)(
+            dict(type="http", method="POST", path="/v1/chat/completions"),
+            None,
+            send,
+        )
+        response = [item.args[0] for item in send.await_args_list]
+        assert response[0]["status"] == 504
+        assert json.loads(response[1]["body"])["error"]["code"] == "chat_timeout"
+        await manager.acquire(request("next"))

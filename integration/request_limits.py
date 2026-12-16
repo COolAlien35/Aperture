@@ -112,7 +112,8 @@ async def verify_disconnect(http, table, month):
             json={**chat_body(), "stream": True},
         ) as stream:
             stream.raise_for_status()
-            first = await anext(stream.aiter_lines())
+            lines = stream.aiter_lines()
+            first = await anext(lines)
             assert json.loads(first[6:])["choices"][0]["delta"] == {"role": "assistant"}
             rejected(
                 await chat(http, GATEWAYS[1], token), 429, "concurrency_limit_exceeded"
