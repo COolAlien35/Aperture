@@ -56,7 +56,7 @@ services:
     volumes: ["./mock_provider.py:/app/mock_provider.py:ro"]
     command: ["python", "-m", "uvicorn", "mock_provider:app", "--host", "0.0.0.0", "--port", "8080"]
 
-  gateway:
+  gateway: &gateway
     <<: *app
     build:
       context: ..
@@ -72,6 +72,9 @@ services:
       timeout: 5s
       retries: 15
 
+  gateway-peer:
+    <<: *gateway
+
   relay:
     <<: *app
     command: ["python", "-m", "relay.main"]
@@ -85,5 +88,6 @@ services:
     volumes:
       - ../scripts:/app/scripts:ro
       - ./probe.py:/app/probe.py:ro
+      - ./contention.py:/app/contention.py:ro
       - ./recovery.py:/app/recovery.py:ro
     command: ["python", "-m", "probe", "verify"]
