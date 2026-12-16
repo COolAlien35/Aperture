@@ -19,8 +19,10 @@ import asyncio
 import uuid
 import time
 import logging
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.datastructures import MutableHeaders
 from fastapi.middleware.cors import CORSMiddleware
@@ -99,20 +101,39 @@ app = FastAPI(
     description="Enterprise AI Gateway & Spend Management Platform",
     version="0.1.0",
     lifespan=lifespan,
+    redirect_slashes=False,
 )
 
-# Enable CORS for dashboards, playgrounds, and web apps
+
+def dashboard_origins(setting: str) -> list[str]:
+    origins = []
+    for entry in setting.split(","):
+        origin = entry.strip().rstrip("/")
+        if not origin:
+            continue
+        parsed = urlsplit(origin)
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or "*" in origin
+            or any(char.isspace() for char in origin)
+        ):
+            raise ValueError("DASHBOARD_ORIGINS requires explicit HTTP(S) origins")
+        origins.append(origin)
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        origin.strip()
-        for origin in os.getenv(
-            "DASHBOARD_ORIGINS", "http://localhost:3000,http://localhost:5173"
-        ).split(",")
-        if origin.strip() not in ("", "*")
-    ],
+    allow_origins=dashboard_origins(
+        os.getenv("DASHBOARD_ORIGINS", "http://localhost:3000,http://localhost:5173")
+    ),
     allow_credentials=False,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID", "X-Latency-Ms", "Retry-After"],
 )
@@ -121,6 +142,11 @@ app.include_router(governance_router)
 app.include_router(dashboard_router)
 app.include_router(keys_router)
 app.include_router(ops_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, _error: RequestValidationError):
+    return JSONResponse({"detail": "Invalid request parameters"}, status_code=422)
 
 
 # ──────────────────────────────────────────────

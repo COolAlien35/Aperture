@@ -153,6 +153,9 @@ jobs:
         shell: bash
         run: |
           timeout 90 docker compose run --rm --no-deps probe python -m rollover | tee .reports/integration/rollover.log
+      - name: Verify gateway permissions, tenant boundaries, and revocation
+        shell: bash
+        run: timeout 75 docker compose run --rm --no-deps probe python -m permissions | tee .reports/integration/permissions.log
       - name: Verify Kafka outage, bounded admission and relay crash recovery
         shell: bash
         env:

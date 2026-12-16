@@ -157,8 +157,8 @@ TTL           int   Unix epoch timestamp — auto-expires in 30 days
 # Start DynamoDB Local
 docker-compose up -d dynamodb-local
 
-# Provision table + seed 3 virtual keys and 2 team spend aggregates
-python scripts/init_dynamodb.py
+# Provision the local table, with optional demo fixtures
+python -m scripts.init_dynamodb --seed-local
 
 # Run 4-loop schema verification suite (all access patterns tested)
 python scripts/test_schema_comprehensive.py
@@ -193,7 +193,7 @@ aperture/
 ├── consumer/                # Kafka consumer service (Person C)
 ├── dashboard/               # React analytics dashboard (Person C)
 ├── scripts/                 # One-time setup & verification (Person C)
-│   ├── init_dynamodb.py     # Provision DynamoDB table & seed data
+│   ├── init_dynamodb.py     # Provision the schema and optionally seed local fixtures
 │   └── test_schema_comprehensive.py  # 4-loop schema verification suite
 ├── docker-compose.yml       # Local dev environment
 ├── Dockerfile               # Gateway container image

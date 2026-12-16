@@ -7,7 +7,8 @@ from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from gateway.budget.ledger import encode, restore_hold
+from gateway.auth.rbac import Role
+from gateway.budget.ledger import encode, key_role_check, restore_hold
 
 
 class Resolution(BaseModel):
@@ -25,7 +26,7 @@ class Resolution(BaseModel):
         return self
 
 
-def resolve(client, table, team, attempt, actor, decision):
+def resolve(client, table, team, attempt, actor, decision, *, enforce_actor=False):
     key = encode({"PK": "TEAM#" + team, "SK": "ATTEMPT#" + attempt})
     result = client.get_item(TableName=table, Key=key, ConsistentRead=True)
     if "Item" not in result:
@@ -44,7 +45,10 @@ def resolve(client, table, team, attempt, actor, decision):
         "evidence_ref": decision.evidence_ref,
     }
     try:
-        hold.commit_settlement(client, table, inputs, outputs, audit)
+        actor_check = (
+            key_role_check(table, team, actor, Role.ADMIN) if enforce_actor else None
+        )
+        hold.commit_settlement(client, table, inputs, outputs, audit, actor_check)
     except ClientError as exc:
         reasons = exc.response.get("CancellationReasons") or []
         if any(r.get("Code") == "ConditionalCheckFailed" for r in reasons):

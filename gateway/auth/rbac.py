@@ -21,15 +21,21 @@ class Role(str, Enum):
 ROLE_MODEL_PERMISSIONS = {
     Role.ADMIN: {"*"},  # Wildcard for all models
     Role.TEAM_LEAD: {
+        "gpt-4o",
+        "gpt-4o-mini",
         "gpt-4-turbo",
         "gpt-4",
         "gpt-3.5-turbo",
         "claude-3-opus-20240229",
         "claude-3-sonnet-20240229",
         "claude-3-haiku-20240307",
+        "claude-sonnet-4-6",
+        "claude-haiku-4",
     },
     Role.DEVELOPER: {
+        "gpt-4o-mini",
         "gpt-3.5-turbo",
+        "claude-haiku-4",
         "claude-3-haiku-20240307",
         "claude-3-sonnet-20240229",
     },

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gateway.auth.key_management import generate_virtual_key, lookup_id
 from gateway.auth.rbac import Role
-from gateway.budget.ledger import encode
+from gateway.budget.ledger import encode, key_role_check
 from gateway.middleware.auth import auth_middleware
 
 IDENTIFIER = r"^v1-[0-9a-f]{64}$"
@@ -131,26 +131,7 @@ async def mutate(request, identifier, action, role=None, expected=None, limits=N
         raise HTTPException(409, "Use another administrator key to change this key")
     table = table_name()
     team = state.team_id
-    actor_check = {
-        "ConditionCheck": {
-            "TableName": table,
-            "Key": encode({"PK": "KEY#" + state.key_id, "SK": "METADATA"}),
-            "ConditionExpression": (
-                "team_id = :team AND #role IN (:admin, :legacy) AND #status = :active "
-                "AND (attribute_not_exists(is_active) OR is_active = :yes)"
-            ),
-            "ExpressionAttributeNames": {"#role": "role", "#status": "status"},
-            "ExpressionAttributeValues": encode(
-                {
-                    ":team": team,
-                    ":admin": "Admin",
-                    ":legacy": "admin",
-                    ":active": "active",
-                    ":yes": True,
-                }
-            ),
-        }
-    }
+    actor_check = key_role_check(table, team, state.key_id, Role.ADMIN)
     key = {"PK": "KEY#" + identifier, "SK": "METADATA"}
     if action == "issue":
         write = {

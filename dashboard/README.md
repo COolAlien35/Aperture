@@ -2,6 +2,8 @@
 
 From the dashboard directory run `npm ci`, then `npm run dev`. The Vite proxy forwards /api to the local gateway on port 8080. Sign in with a team lead or admin virtual key. The page holds the key in memory until sign-out or reload. Use a private HTTPS origin and route /api to the gateway with the prefix removed when hosting the production build. DASHBOARD_ORIGINS accepts comma-separated browser origins for direct gateway access.
 
+Use explicit origins such as `https://dashboard.example.com`. The deployed proxy owns TLS and host validation. See the [gateway security guide](../docs/SECURITY.md) for the browser and key boundaries.
+
 Run `npm test` for server-rendered component checks, `npm run lint` for lint, `npm run typecheck` for strict TypeScript checks and `npm run build` for the production bundle. The React entry point, package setup, logo and metric cards come from team-c-integration at cfaa96b. The reporting view replaces the original default identity and sample-data fallback.
 
 ## Data contract

@@ -38,7 +38,7 @@ async def auth_middleware(request: Request) -> Request:
         logger.error("Virtual-key lookup unavailable")
         raise HTTPException(
             status_code=503, detail="Internal server error during authentication"
-        )
+        ) from None
 
     if not metadata:
         raise HTTPException(status_code=401, detail="Invalid or revoked API key")

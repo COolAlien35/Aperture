@@ -50,7 +50,10 @@ async def release_responses():
 async def messages(body: dict):
     stream = body.get("stream", False)
     calls["stream" if stream else "json"] += 1
-    if body.get("model") != "claude-sonnet-4-6" or body.get("max_tokens") != 10:
+    if (
+        body.get("model") not in {"claude-sonnet-4-6", "claude-haiku-4"}
+        or body.get("max_tokens") != 10
+    ):
         raise HTTPException(400, "Unexpected translated request")
     gate = response_gate
     if not stream:

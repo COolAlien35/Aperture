@@ -23,6 +23,23 @@ class Body(httpx.AsyncByteStream):
 
 
 @pytest.mark.asyncio
+async def test_provider_transport_does_not_follow_redirects(monkeypatch):
+    seen = []
+
+    def respond(request):
+        seen.append(request.url.host)
+        return httpx.Response(307, headers={"location": "https://other-provider.invalid/next"})
+
+    client_class = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_class(
+        transport=httpx.MockTransport(respond), **kwargs))
+    async with limits.provider_client(1) as client:
+        response = await client.post("https://provider.invalid/chat")
+    assert response.status_code == 307
+    assert seen == ["provider.invalid"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("headers,reads", [
     ({"Content-Length": "11"}, 0), ({"Content-Encoding": "gzip"}, 0), ({}, 2),
 ])
