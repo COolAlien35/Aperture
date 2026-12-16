@@ -42,7 +42,7 @@ from gateway.middleware.admission import (
     unavailable,
 )
 from gateway.middleware.auth import auth_middleware
-from gateway.middleware.budget import budget_check_middleware
+from gateway.middleware.budget import BUDGET_SCRIPT_SHA, budget_check_middleware
 from gateway.models import ChatCompletionRequest
 from gateway.routing.translator import (
     translate_request_to_anthropic,
@@ -81,26 +81,13 @@ async def lifespan(app: FastAPI):
         aws_secret_access_key="DUMMYEXAMPLEKEY",
     )
 
-    # Load Lua budget script
-    script_path = os.path.join(
-        os.path.dirname(__file__), "redis_scripts", "budget_script.lua"
-    )
-    try:
-        with open(script_path, "r") as f:
-            script_content = f.read()
-            # Load script into Redis and store SHA for fast execution
-            app.state.budget_script_sha = await app.state.redis.script_load(
-                script_content
-            )
-            logger.info(f"Loaded budget Lua script. SHA: {app.state.budget_script_sha}")
-    except Exception as e:
-        logger.error("Failed to load Lua script: %s", type(e).__name__)
-        app.state.budget_script_sha = None
+    # Readiness and admission can load the script when Redis becomes reachable.
+    app.state.budget_script_sha = BUDGET_SCRIPT_SHA
 
     yield
 
     # Shutdown
-    await app.state.redis.close()
+    await app.state.redis.aclose()
 
 
 app = FastAPI(

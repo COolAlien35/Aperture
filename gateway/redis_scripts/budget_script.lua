@@ -5,13 +5,21 @@
 -- ARGV[1]: Action ('RESERVE' or 'RECONCILE')
 -- ARGV[2]: Amount to add/subtract (Estimated cost for RESERVE, Cost Difference for RECONCILE)
 -- KEYS[2]: Configured tenant limit (RESERVE only)
+-- KEYS[3]: Recovered monthly availability (CHECK only)
 
 local usage_key = KEYS[1]
 local action = ARGV[1]
 
 if action == 'CHECK' or action == 'RESERVE' then
     local estimated_cost = tonumber(ARGV[2])
-    local budget_limit = tonumber(redis.call('GET', KEYS[2]) or "")
+    local configured_limit = redis.call('GET', KEYS[2])
+    if action == "CHECK" and not configured_limit and KEYS[3] then
+        local recovered = tonumber(redis.call('GET', KEYS[3]) or "")
+        -- A missing or restrictive snapshot needs a fresh DynamoDB read.
+        if recovered and recovered >= estimated_cost then return 1 end
+        return -2
+    end
+    local budget_limit = tonumber(configured_limit or "")
     if not budget_limit or budget_limit ~= budget_limit or budget_limit < 0 or budget_limit == math.huge then
         return -1
     end

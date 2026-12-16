@@ -121,19 +121,26 @@ jobs:
         run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
       - name: Start gateway and workers
         run: docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
-      - name: Verify Redis failure blocks admission and restore readiness
-        shell: bash
-        run: |
-          mkdir -p .reports/integration
-          docker compose stop redis
-          timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
-          docker compose up -d --wait --wait-timeout 60 redis
-          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway
       - name: Check dispatch, budget, Kafka replay and independent ledger audit
         shell: bash
         run: |
           mkdir -p .reports/integration
           timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+      - name: Verify Redis failure and restart with both gateways running
+        shell: bash
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
+          gateways=$(docker compose ps -q gateway gateway-peer)
+          running=$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)
+          timeout 30 docker compose run --rm --no-deps probe python -m probe redis-prepare
+          docker compose stop redis
+          timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
+          restart_started=$SECONDS
+          docker compose start redis
+          timeout 75 docker compose run --rm --no-deps probe python -m probe redis-recovery | tee -a .reports/integration/redis.log
+          test "$(docker compose ps -q gateway gateway-peer)" = "$gateways"
+          test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)" = "$running"
+          printf 'Redis start through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/redis.log
       - name: Verify transaction failure, post-write crash and unpriced replay
         shell: bash
         run: |
@@ -141,7 +148,6 @@ jobs:
       - name: Verify shared budgets across gateway replicas
         shell: bash
         run: |
-          docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
           timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/integration/contention.log
       - name: Verify UTC rollover during a live stream
         shell: bash

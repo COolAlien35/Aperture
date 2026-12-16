@@ -10,7 +10,17 @@ Set DYNAMODB_ENDPOINT and DYNAMODB_TABLE consistently for the gateway and worker
 
 One USD equals 1,000,000,000 nano-USD. Configure positive integer rates for the highest applicable input and output cost per token and a verified upper bound on all accepted input tokens, including overhead. The hold covers that entire input ceiling and the output limit sent to the provider. This reduces concurrency for small requests. The two-rate calculation assumes standard text usage with no additional charges or discounts. Real-provider pricing and model ceilings require validation before use.
 
-For a fresh tenant and UTC month, create a unique row with PK TEAM#<tenant>, SK BUDGET#<YYYY-MM> and numeric available_nano equal to the starting limit. Set reserved_nano and settled_nano to zero. Use a conditional insert to prevent resetting existing commitments. Also configure the Redis budget:limit:<tenant> value in USD. Existing Redis-only limits and dashboard approvals require migration. Missing prices block dispatch with 503. An absent monthly balance or insufficient funds returns 402 after Redis approval.
+For a fresh tenant and UTC month, create a unique row with PK TEAM#<tenant>, SK BUDGET#<YYYY-MM> and numeric available_nano equal to the starting limit. Set reserved_nano and settled_nano to zero. Use a conditional insert to prevent resetting existing commitments. Existing Redis-only limits and dashboard approvals require migration. Missing prices block dispatch with 503. Insufficient durable funds return 402.
+
+Readiness and chat admission reload the budget script when Redis has lost
+its script cache. When the explicit Redis tenant limit is absent, admission
+rebuilds a 60-second, UTC-month-scoped availability snapshot with a strongly
+consistent read of the monthly ledger. A restrictive snapshot triggers a
+fresh read. A permissive snapshot still needs a conditional DynamoDB hold
+and dispatch intent. A missing monthly ledger with an absent Redis limit
+returns 503. Explicit Redis limits continue to apply when present. Recovery
+of the budget snapshot does not reconstruct lost rate counters, concurrency
+leases or historical Redis reporting keys.
 
 ## Failure and recovery
 
