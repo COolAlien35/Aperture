@@ -197,6 +197,8 @@ class UsageEvent(BaseModel):
                 item[field] = Decimal(str(value))
         if self.cost_nano is not None:
             item["actual_cost_usd"] = Decimal(self.cost_nano).scaleb(-9)
+        if self.reservation_month:
+            item["reservation_month"] = self.reservation_month
         if self.event_id:
             item["event_id"] = self.event_id
         if self.error_message:

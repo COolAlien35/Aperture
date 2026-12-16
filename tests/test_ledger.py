@@ -281,3 +281,48 @@ def test_admin_cannot_overwrite_late_provider_evidence(ledger):
         hold.commit_settlement(client, "ledger", 0, 0, {"decision": "confirmed_no_charge"})
     assert balance(client, hold)["reserved_nano"] == 270
     assert "Item" not in client.get_item(TableName="ledger", Key=encode(hold.key("RESOLUTION#r")))
+
+
+@pytest.mark.asyncio
+async def test_independent_ledger_audit(ledger):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+    from relay.main import drain
+    from scripts.verify_ledger import audit, read_rows
+
+    client, hold = ledger
+    table = boto3.resource("dynamodb", region_name="us-east-1").Table("ledger")
+
+    def check(limit=270):
+        return audit(read_rows(table, hold.team), hold.team, hold.month, limit)
+
+    hold.reserve(client, "ledger")
+    assert check()["pending"] == {"held": 1}
+    hold.settle(client, "ledger", 10, 3)
+    assert check()["pending"] == {"delivery": 1}
+
+    async def deliver(topic, key, value):
+        project(client, "ledger", UsageEvent.model_validate(value))
+
+    producer = AsyncMock()
+    producer.send_and_wait.side_effect = deliver
+    await drain(client, "ledger", producer, asyncio.Event())
+    assert check()["passed"]
+    missing = audit(read_rows(table, hold.team), hold.team, hold.month, 270, expected_attempts=2)
+    assert missing["issues"] == {"attempt_count": 1}
+    assert check(40)["issues"]["limit_exceeded"] == 1
+    rows = list(read_rows(table, hold.team))
+    usage = next(row for row in rows if row["SK"].startswith("USAGE#"))
+    table.put_item(Item=dict(usage, SK=usage["SK"] + "-duplicate"))
+    assert check()["issues"]["duplicate_usage"] == 1
+    table.delete_item(Key=hold.key("OUTBOX#r"))
+    table.delete_item(Key=hold.key("PROCESSED#r"))
+    table.update_item(Key=hold.key("BUDGET#2025-12"), UpdateExpression="SET settled_nano = :wrong",
+                      ExpressionAttributeValues={":wrong": 999})
+    result = check()
+    assert result["issues"]["missing_outbox"] == 1
+    assert result["issues"]["missing_marker"] == 1
+    assert result["issues"]["settled_balance"] == 1
+    assert not result["passed"]
