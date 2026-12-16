@@ -1,14 +1,17 @@
 """Test-only Uvicorn entry point. The production image has no endpoint override."""
 
+import asyncio
+import os
 from socket import gethostname
 from datetime import datetime, timezone
 
 from botocore.exceptions import ClientError, ReadTimeoutError
+from starlette.datastructures import Headers, MutableHeaders
 
 from gateway.budget.ledger import Hold
 from gateway.main import app
 from gateway.middleware import budget
-from gateway.routing import streaming
+from gateway.routing import circuit_breaker, deadline, limits, streaming
 
 streaming.ANTHROPIC_API_URL = "http://mock:8080/v1/messages"
 reserve = Hold.reserve
@@ -59,11 +62,35 @@ async def advance_clock(instant: datetime | None = None):
     budget.datetime = FixtureClock
 
 
-@app.middleware("http")
-async def report_replica(request, call_next):
-    response = await call_next(request)
-    response.headers["X-Integration-Replica"] = gethostname()
-    return response
+class FixtureTransport:
+    def __init__(self, app, stream_faults):
+        self.app = app
+        self.stream_faults = stream_faults
+
+    async def __call__(self, scope, receive, send):
+        stall = (
+            self.stream_faults
+            and scope["type"] == "http"
+            and Headers(scope=scope).get("x-integration-stall-send") == "yes"
+        )
+
+        async def instrument(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["X-Integration-Replica"] = gethostname()
+            if stall and b'"content":' in message.get("body", b""):
+                # A transport that stops accepting downstream bytes on the first text frame.
+                await asyncio.Event().wait()
+            await send(message)
+
+        await self.app(scope, receive, instrument)
+
+
+stream_faults = os.getenv("APERTURE_FIXTURE_STREAM_FAULTS") == "1"
+if stream_faults:
+    deadline.PROVIDER_SECONDS = 6.0
+    limits.SEND_SECONDS = 0.5
+    circuit_breaker.OPENAI_API_URL = "http://mock:8080/fallback"
+app.add_middleware(FixtureTransport, stream_faults=stream_faults)
 
 
 __all__ = ["app"]

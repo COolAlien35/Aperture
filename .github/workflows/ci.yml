@@ -158,6 +158,11 @@ jobs:
         run: |
           docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
           timeout 90 docker compose run --rm --no-deps probe python -m request_limits | tee .reports/integration/request-limits.log
+      - name: Verify hosted SSE lifecycle and proxy forwarding
+        shell: bash
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 stream-gateway stream-proxy
+          timeout 90 docker compose run --rm --no-deps probe python -m stream_lifecycle | tee .reports/integration/stream-lifecycle.log
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash

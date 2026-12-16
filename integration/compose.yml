@@ -60,7 +60,7 @@ services:
     <<: *app
     build:
       context: ..
-    environment:
+    environment: &gateway_env
       <<: *env
       ANTHROPIC_API_KEY: integration-only
       APERTURE_CHAT_BODY_BYTES: ${APERTURE_CHAT_BODY_BYTES:-98304}
@@ -80,6 +80,17 @@ services:
   gateway-peer:
     <<: *gateway
 
+  stream-gateway:
+    <<: *gateway
+    environment:
+      <<: *gateway_env
+      APERTURE_FIXTURE_STREAM_FAULTS: "1"
+      OPENAI_API_KEY: integration-only
+
+  stream-proxy:
+    image: mirror.gcr.io/library/nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    volumes: ["./stream-proxy.conf:/etc/nginx/conf.d/default.conf:ro"]
+
   relay:
     <<: *app
     command: ["python", "-m", "relay.main"]
@@ -96,5 +107,6 @@ services:
       - ./contention.py:/app/contention.py:ro
       - ./rollover.py:/app/rollover.py:ro
       - ./request_limits.py:/app/request_limits.py:ro
+      - ./stream_lifecycle.py:/app/stream_lifecycle.py:ro
       - ./recovery.py:/app/recovery.py:ro
     command: ["python", "-m", "probe", "verify"]

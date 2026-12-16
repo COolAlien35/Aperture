@@ -75,3 +75,19 @@ and plan for safe traffic recovery after a state loss.
 Set `APERTURE_CHAT_BODY_BYTES`, `APERTURE_CHAT_TENANT_RATE`,
 `APERTURE_CHAT_KEY_RATE`, `APERTURE_CHAT_TENANT_ACTIVE`, and
 `APERTURE_CHAT_KEY_ACTIVE` consistently on all gateway replicas.
+
+## Streaming completion and proxies
+
+The gateway emits a successful finish reason and final usage after the
+provider's terminal event. If the provider disconnects after reporting token
+counts but before its terminal event, the gateway emits a stream error and
+retains the hold for reconciliation. A clean stream ends with one `[DONE]`
+marker. A client that stops reading or disconnects can see a truncated stream.
+
+Chat SSE responses send `X-Accel-Buffering: no` so a compatible reverse proxy
+can forward chunks as they arrive. Configure upstream idle timeouts above the
+gateway's provider deadline so the gateway can report upstream timeout errors.
+Verify the proxy forwards client cancellation and preserves the gateway's
+bounded downstream send behavior. The hosted test uses a pinned NGINX image
+and shortened fixture deadlines with mock providers. The deployment plan
+retains a separate ALB verification. [NGINX proxy buffering](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering)
