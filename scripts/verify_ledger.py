@@ -97,23 +97,25 @@ def audit(rows, team, month, limit, expected_attempts=None):
                 issues["orphan_usage"] += 1
 
     budget = records.get("BUDGET#" + month)
+    opening_settled = 0 if budget is None else budget.get("opening_settled_nano", 0)
     if budget is None:
         issues["missing_budget"] += 1
     else:
         if budget.get("reserved_nano", 0) != reserved:
             issues["reserved_balance"] += 1
-        if budget.get("settled_nano", 0) != settled:
+        if budget.get("settled_nano", 0) != settled + opening_settled:
             issues["settled_balance"] += 1
-        if budget.get("available_nano") != limit - reserved - settled:
+        if budget.get("available_nano") != limit - reserved - settled - opening_settled:
             issues["available_balance"] += 1
-    if reserved + settled > limit:
+    if reserved + settled + opening_settled > limit:
         issues["limit_exceeded"] += 1
     spend = records.get("SPEND#" + month, {})
     if (spend.get("total_requests", 0) != charges or spend.get("total_tokens", 0) != tokens
             or spend.get("total_spend_usd", 0) != Decimal(settled).scaleb(-9)):
         issues["reporting_totals"] += 1
     return dict(month=month, attempts=len(attempts), settled_attempts=charges,
-                reserved_nano=int(reserved), settled_nano=int(settled), limit_nano=limit,
+                reserved_nano=int(reserved), settled_nano=int(settled + opening_settled),
+                opening_settled_nano=int(opening_settled), limit_nano=limit,
                 pending=dict(pending), issues=dict(issues), passed=not issues and not pending)
 
 

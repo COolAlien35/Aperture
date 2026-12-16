@@ -42,8 +42,8 @@ def mock_auth(monkeypatch):
 
 
 def test_submit_budget_request(test_client, mock_dynamodb, mock_redis, mock_auth):
-    # Developer submits request
-    mock_redis.get.return_value = "50.0"
+    mock_dynamodb.get_item.return_value = {"Item": {"available_nano": {"N": "50000000000"}}}
+    mock_redis.get.return_value = "10.0"
 
     response = test_client.post(
         "/v1/governance/budget-requests",
@@ -59,8 +59,8 @@ def test_submit_budget_request(test_client, mock_dynamodb, mock_redis, mock_auth
     mock_dynamodb.put_item.assert_called_once()
 
 
-def test_submit_budget_request_invalid_limit(test_client, mock_redis, mock_auth):
-    mock_redis.get.return_value = "100.0"
+def test_submit_budget_request_invalid_limit(test_client, mock_dynamodb, mock_auth):
+    mock_dynamodb.get_item.return_value = {"Item": {"available_nano": {"N": "100000000000"}}}
 
     response = test_client.post(
         "/v1/governance/budget-requests",
@@ -84,17 +84,10 @@ def test_approve_request_unauthorized(test_client, mock_auth):
 
 
 def test_approve_request_success(test_client, mock_dynamodb, mock_redis, mock_auth):
-    # Admin approves
-    mock_dynamodb.get_item.return_value = {"Item": {"requested_limit": {"N": "100.0"}}}
-
-    mock_dynamodb.update_item.return_value = {
-        "Attributes": {
-            "request_id": {"S": "req1"},
-            "team_id": {"S": "team1"},
-            "status": {"S": "approved"},
-            "requested_limit": {"N": "100.0"},
-        }
-    }
+    mock_dynamodb.get_item.side_effect = [
+        {"Item": {"requested_limit": {"N": "100.0"}, "status": {"S": "pending"}}},
+        {"Item": {"available_nano": {"N": "50000000000"}}},
+    ]
 
     response = test_client.post(
         "/v1/governance/budget-requests/team1/REQUEST%23123/approve",
@@ -106,7 +99,7 @@ def test_approve_request_success(test_client, mock_dynamodb, mock_redis, mock_au
     data = response.json()
     assert data["status"] == "approved"
 
-    mock_dynamodb.update_item.assert_called_once()
+    mock_dynamodb.transact_write_items.assert_called_once()
     mock_redis.set.assert_called_once_with("budget:limit:team1", "100.0")
 
 

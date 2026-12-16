@@ -195,8 +195,10 @@ async def test_gov_approve_missing_requested_limit(dynamo_mock, redis_mock):
 
 @pytest.mark.asyncio
 async def test_gov_approve_redis_failure(dynamo_mock, redis_mock):
-    dynamo_mock.get_item.return_value = {"Item": {"requested_limit": {"N": "100"}}}
-    dynamo_mock.update_item.return_value = {"Attributes": {"status": {"S": "approved"}}}
+    dynamo_mock.get_item.side_effect = [
+        {"Item": {"requested_limit": {"N": "100"}, "status": {"S": "pending"}}},
+        {"Item": {"available_nano": {"N": "50000000000"}}},
+    ]
     redis_mock.set.side_effect = Exception("Redis connection died")
 
     # Should not raise exception, but log it and return parsed item

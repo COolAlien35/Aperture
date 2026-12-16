@@ -43,7 +43,6 @@ def test_exact_hold_and_retry_safe_settlement(ledger):
     hold.reserve(client, "ledger")
     assert balance(client, hold) == {"available_nano": 0, "reserved_nano": 270}
     assert hold.settle(client, "ledger", None, 0) is None
-    assert hold.settle(client, "ledger", 101, 0) is None
     assert balance(client, hold)["reserved_nano"] == 270
     hold.settle(client, "ledger", 10, 3)
     with pytest.raises(ClientError):
@@ -452,3 +451,223 @@ async def test_recovered_trace_reaches_offset_commit(ledger, monkeypatch):
     assert spans["usage.consume"].parent.span_id == spans["usage.publish"].context.span_id
     assert spans["dynamodb.project"].parent.span_id == spans["usage.consume"].context.span_id
     assert spans["usage.consume"].attributes["aperture.event_id"] == identity + "#settled"
+
+
+def test_over_bound_evidence_freezes_new_admission_and_survives_recovery(ledger):
+    from reconciliation.main import run_once
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    hold.mark_dispatch(client, "ledger")
+    with pytest.raises(ClientError):
+        hold.mark_dispatch(client, "ledger")
+    assert hold.settle(client, "ledger", 101, 10) is None
+    assert run_once(client, "ledger")["review"] == 1
+    item = client.get_item(TableName="ledger", Key=encode(hold.key("ATTEMPT#r")))["Item"]
+    assert item["over_bound_input"] == {"N": "101"}
+    assert item["reason"] == {"S": "provider_usage_over_bound"}
+    assert balance(client, hold) == {"available_nano": 0, "reserved_nano": 270}
+    budget_key = encode(hold.key("BUDGET#2025-12"))
+    client.update_item(
+        TableName="ledger", Key=budget_key, UpdateExpression="SET available_nano = :available",
+        ExpressionAttributeValues=encode({":available": 270}),
+    )
+    with pytest.raises(HTTPException) as error:
+        replace(hold, attempt="second").reserve(client, "ledger")
+    assert error.value.status_code == 402
+
+
+@pytest.mark.asyncio
+async def test_approval_preserves_replayed_commitments(ledger):
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock
+
+    from gateway.budget.governance import approve_budget_request, create_budget_request
+
+    client, original = ledger
+    hold = replace(original, month=datetime.now(timezone.utc).strftime("%Y-%m"))
+    budget_key = encode(hold.key("BUDGET#" + hold.month))
+    client.put_item(TableName="ledger", Item={**budget_key, **encode({"available_nano": 270})})
+    hold.reserve(client, "ledger")
+    request = await create_budget_request(client, "ledger", hold.team, "key", 0.000000270, 0.000000600, "more")
+    cache = AsyncMock()
+    cache.set.side_effect = TimeoutError("Mirror unavailable")
+    args = client, cache, "ledger", hold.team, "REQUEST#" + request.created_at, "admin"
+    assert (await approve_budget_request(*args)).status == "approved"
+    assert (await approve_budget_request(*args)).status == "approved"
+    row = client.get_item(TableName="ledger", Key=budget_key)["Item"]
+    assert row["available_nano"] == {"N": "330"}
+    assert row["reserved_nano"] == {"N": "270"}
+
+
+def test_budget_import_retry_and_stale_reduction(ledger):
+    from unittest.mock import MagicMock
+
+    from gateway.budget.policy import BudgetPolicyConflict, resize_write
+    from scripts.budget_policy import change_budget, refresh_mirror
+
+    client, original = ledger
+    hold = replace(original, month="2026-01")
+    key = encode(hold.key("BUDGET#" + hold.month))
+    args = client, "ledger", hold.team, hold.month, 600
+    import_args = {"opening_spend": 41, "evidence_ref": "verified-legacy-42"}
+    assert change_budget(*args, **import_args) == "would initialize"
+    assert not client.get_item(TableName="ledger", Key=key).get("Item")
+    assert change_budget(*args, **import_args, apply=True) == "initialized"
+    original_row = client.get_item(TableName="ledger", Key=key)["Item"]
+    stale_write = resize_write("ledger", key, original_row, 270)["Update"]
+    hold.reserve(client, "ledger")
+    assert change_budget(*args, **import_args, apply=True) == "already initialized"
+    with pytest.raises(ClientError, match="ConditionalCheckFailed"):
+        client.update_item(**stale_write)
+    with pytest.raises(BudgetPolicyConflict, match="below committed"):
+        change_budget(*args[:-1], 270, expected_limit=600, apply=True)
+    hold.settle(client, "ledger", 10, 3)
+    assert change_budget(*args[:-1], 500, expected_limit=600, apply=True) == "resized"
+    assert change_budget(*args, expected_limit=500, apply=True) == "resized"
+    cache = MagicMock()
+    refresh_mirror(client, cache, "ledger", hold.team, hold.month)
+    cache.set.assert_called_once_with("budget:limit:tenant", "0.000000600")
+    row = client.get_item(TableName="ledger", Key=key)["Item"]
+    assert row["available_nano"] == {"N": "518"}
+    assert row["settled_nano"] == {"N": "82"}
+    assert row["reserved_nano"] == {"N": "0"}
+
+
+def test_randomized_reservations_match_integer_reference(ledger):
+    from random import Random
+
+    client, first = ledger
+    budget_key = encode(first.key("BUDGET#" + first.month))
+    limit = 1800
+    client.update_item(
+        TableName="ledger", Key=budget_key, UpdateExpression="SET available_nano = :limit",
+        ExpressionAttributeValues=encode({":limit": limit}),
+    )
+    rand = Random(149110)
+    available, reserved, settled = limit, 0, 0
+    outstanding = []
+    for index in range(32):
+        if outstanding and rand.choice((True, False)):
+            hold = outstanding.pop()
+            inputs, outputs = rand.randrange(101), rand.randrange(11)
+            charge = 2 * inputs + 7 * outputs
+            hold.settle(client, "ledger", inputs, outputs)
+            available += 270 - charge
+            reserved -= 270
+            settled += charge
+        else:
+            hold = replace(first, attempt=f"random-{index}")
+            if available < 270:
+                with pytest.raises(HTTPException) as error:
+                    hold.reserve(client, "ledger")
+                assert error.value.status_code == 402
+            else:
+                hold.reserve(client, "ledger")
+                available -= 270
+                reserved += 270
+                outstanding.append(hold)
+        row = balance(client, first)
+        assert (row.get("available_nano", 0), row.get("reserved_nano", 0), row.get("settled_nano", 0)) == (
+            available, reserved, settled,
+        )
+
+
+def test_inspection_checks_outbox_and_redis_without_mutating(ledger):
+    from unittest.mock import Mock
+
+    from reconciliation.main import inspect_month
+
+    client, hold = ledger
+    cache = Mock()
+    cache.get.return_value = b"0.000000270"
+    hold.reserve(client, "ledger")
+    hold.settle(client, "ledger", 10, 3)
+    assert inspect_month(client, cache, "ledger", hold.team, hold.month) == {
+        "missing_outbox": 0, "redis_limit_drift": False,
+    }
+    client.delete_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))
+    cache.get.return_value = b"0.000000229"
+    assert inspect_month(client, cache, "ledger", hold.team, hold.month) == {
+        "missing_outbox": 1, "redis_limit_drift": True,
+    }
+    cache.set.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["NaN", "-1", "1e29", "1e-10", "invalid", "1.0000000001"])
+def test_budget_policy_rejects_inexact_or_unsupported_currency(value):
+    from gateway.budget.policy import usd_to_nano
+
+    with pytest.raises(ValueError, match="Invalid requested limit"):
+        usd_to_nano(value)
+
+
+@pytest.mark.parametrize("value,expected", [("0", 0), ("0.000000001", 1), ("2.5", 2500000000)])
+def test_budget_policy_converts_exact_nanodollars(value, expected):
+    from gateway.budget.policy import usd_to_nano
+
+    assert usd_to_nano(value) == expected
+
+
+@pytest.mark.asyncio
+async def test_stale_approval_does_not_overwrite_competing_reservation(ledger, monkeypatch):
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock
+
+    from gateway.budget.governance import approve_budget_request, create_budget_request
+    from gateway.budget.policy import BudgetPolicyConflict
+
+    client, original = ledger
+    hold = replace(original, month=datetime.now(timezone.utc).strftime("%Y-%m"))
+    key = encode(hold.key("BUDGET#" + hold.month))
+    client.put_item(TableName="ledger", Item={**key, **encode({"available_nano": 270})})
+    request = await create_budget_request(client, "ledger", hold.team, "key", 0.000000270, 0.000000600, "more")
+    request_key = encode(hold.key("REQUEST#" + request.created_at))
+    transaction = client.transact_write_items
+    with monkeypatch.context() as scoped:
+        def race(**kwargs):
+            scoped.setattr(client, "transact_write_items", transaction)
+            hold.reserve(client, "ledger")
+            return transaction(**kwargs)
+
+        scoped.setattr(client, "transact_write_items", race)
+        cache = AsyncMock()
+        args = client, cache, "ledger", hold.team, "REQUEST#" + request.created_at, "admin", "approved"
+        with pytest.raises(BudgetPolicyConflict, match="changed during approval"):
+            await approve_budget_request(*args)
+        cache.set.assert_not_awaited()
+        assert client.get_item(TableName="ledger", Key=request_key)["Item"]["status"] == {"S": "pending"}
+    assert (await approve_budget_request(*args)).status == "approved"
+    row = client.get_item(TableName="ledger", Key=key)["Item"]
+    assert row["available_nano"] == {"N": "330"}
+    assert row["reserved_nano"] == {"N": "270"}
+    next_request = await create_budget_request(client, "ledger", hold.team, "key", 0.000000270, 0.000000500, "stale")
+    with pytest.raises(BudgetPolicyConflict, match="no longer increases"):
+        await approve_budget_request(client, cache, "ledger", hold.team, "REQUEST#" + next_request.created_at, "admin")
+
+
+@pytest.mark.parametrize(
+    "row,message",
+    [
+        ({}, "initialized"),
+        ({"available_nano": {"N": "1.5"}}, "invalid amounts"),
+    ],
+)
+def test_budget_policy_rejects_missing_or_corrupt_ledger(row, message):
+    from gateway.budget.policy import BudgetPolicyConflict, monthly_amounts
+
+    with pytest.raises(BudgetPolicyConflict, match=message):
+        monthly_amounts(row)
+
+
+def test_authoritative_zero_releases_hold_but_unknown_usage_does_not(ledger):
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    assert hold.settle(client, "ledger", 0, None) is None
+    assert balance(client, hold)["reserved_nano"] == 270
+    assert hold.settle(client, "ledger", 0, 0) == 0
+    assert balance(client, hold) == {
+        "available_nano": 270, "reserved_nano": 0, "settled_nano": 0,
+    }
+    outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
+    assert outbox["cost_nano"] == {"N": "0"}
