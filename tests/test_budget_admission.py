@@ -81,3 +81,27 @@ async def test_unusable_price_cannot_create_a_hold(monkeypatch, price):
     store.evalsha.assert_not_awaited()
     dynamo.transact_write_items.assert_not_called()
     assert not getattr(request.state, "reserved", False)
+
+
+@pytest.mark.asyncio
+async def test_reservation_timeout_before_commit_does_not_record_dispatch_intent():
+    store = AsyncMock()
+    store.evalsha.return_value = 1
+    dynamo = MagicMock()
+    dynamo.transact_write_items.side_effect = TimeoutError("Request did not reach DynamoDB")
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            team_id="tenant", request_id="attempt", key_id="key",
+            billing_route=("openai", "gpt-4", 12),
+        ),
+        app=SimpleNamespace(
+            state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=dynamo)
+        ),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await budget_check_middleware(request)
+
+    assert error.value.status_code == 503
+    dynamo.update_item.assert_not_called()
+    assert not getattr(request.state, "reserved", False)
