@@ -218,6 +218,19 @@ async def projection_offset(admin):
     )
 
 
+def projection_exists(table):
+    rows = list(read_rows(table, PROJECTION_TEAM))
+    if not rows:
+        return False
+    assert len(rows) == 3
+    assert sum(row["SK"].startswith("PROCESSED#") for row in rows) == 1
+    assert sum(row["SK"].startswith("USAGE#") for row in rows) == 1
+    (spend,) = [row for row in rows if row["SK"].startswith("SPEND#")]
+    assert spend["total_requests"] == 1 and spend["total_tokens"] == 13
+    assert spend["total_spend_usd"] == Decimal(CHARGE).scaleb(-9)
+    return True
+
+
 async def projection_worker(mode):
     return await asyncio.create_subprocess_exec(sys.executable, "-m", "outages", mode)
 
@@ -265,11 +278,15 @@ async def dynamo_recovered():
     started = time.monotonic()
     table, month = fixture_scope()
     token = dynamo_token()
-    assert not list(read_rows(table, PROJECTION_TEAM))
+    # The server can finish the in-flight transaction after a client timeout.
+    # Either durable outcome still requires offset replay.
+    committed_before_replay = projection_exists(table)
     assert snapshot(table, DYNAMO_TEAM, month) == (HOLD, 0, 0)
     capacity(table, DYNAMO_TEAM, 0, 0)
     async with httpx.AsyncClient(timeout=12) as http:
-        assert (await http.get(GATEWAYS[0] + "/health/ready")).status_code == 200
+        async with asyncio.timeout(12):
+            while (await http.get(GATEWAYS[0] + "/health/ready")).status_code != 200:
+                await asyncio.sleep(0.25)
         before = (await http.get(MOCK + "/calls")).json()
         denied = await chat(http, GATEWAYS[0], token)
         assert (
@@ -288,32 +305,29 @@ async def dynamo_recovered():
         }
     result = await wait_audit(table, DYNAMO_TEAM, month, HOLD, 1)
     admin = AIOKafkaAdminClient(bootstrap_servers=KAFKA_BROKER)
-    proc = await projection_worker("projection-resume")
+    proc = None
     try:
         await admin.start()
+        assert await projection_offset(admin) == -1
+        proc = await projection_worker("projection-resume")
         async with asyncio.timeout(25):
             while await projection_offset(admin) != 1:
                 assert proc.returncode is None
                 await asyncio.sleep(0.25)
-        rows = list(read_rows(table, PROJECTION_TEAM))
-        assert sum(row["SK"].startswith("PROCESSED#") for row in rows) == 1
-        assert sum(row["SK"].startswith("USAGE#") for row in rows) == 1
-        (spend,) = [row for row in rows if row["SK"].startswith("SPEND#")]
-        assert spend["total_requests"] == 1 and spend["total_spend_usd"] == Decimal(
-            CHARGE
-        ).scaleb(-9)
+        assert projection_exists(table)
     finally:
-        if proc.returncode is None:
+        if proc is not None and proc.returncode is None:
             proc.terminate()
             await asyncio.wait_for(proc.wait(), timeout=15)
         await admin.close()
-    assert proc.returncode == 0
+    assert proc is not None and proc.returncode == 0
     print(
         json.dumps(
             {
                 "case": "dynamo-recovered",
                 "recovery_ms": round((time.monotonic() - started) * 1000),
                 "projection_offset": 1,
+                "projection_committed_before_replay": committed_before_replay,
                 "audit": result,
             }
         )

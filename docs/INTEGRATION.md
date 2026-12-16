@@ -74,7 +74,9 @@ admission. The end-to-end ledger audit and recovery timing are in
 
 The DynamoDB drill pauses DynamoDB Local without losing data. It checks
 gateway readiness, rejection before provider dispatch, and an uncommitted
-consumer offset. After resume, the probe injects one reservation throttle,
+consumer offset. A timed-out projection write can finish after DynamoDB
+resumes. The probe audits both the durable projection and the Kafka offset
+before restarting consumption to verify replay in either case. It also injects one reservation throttle,
 verifies the retry of the request succeeds and checks that projection
 recovers exactly once. Check `dynamo-outage.log` and `contention.log` for
 the audit and owned holds after ambiguous writes. Managed AWS throttling and
