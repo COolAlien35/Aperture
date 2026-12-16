@@ -10,7 +10,7 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 
 # HTTP client (async streaming to LLM providers)
-httpx>=0.27.0
+httpx>=0.29.0
 
 # Data validation
 prometheus-client==0.23.1
