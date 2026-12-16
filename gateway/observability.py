@@ -6,15 +6,15 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
+from prometheus_client import Counter, Gauge, Histogram, generate_latest
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 
 from gateway.budget.ledger import get_price
+from gateway.metrics import registry
 from gateway.routing import streaming
 from gateway.routing.translator import MODEL_MAP
 
 router = APIRouter()
-registry = CollectorRegistry()
 requests = Counter("aperture_requests", "Chat requests by HTTP status", ["status"], registry=registry)
 cache = Counter("aperture_cache", "Chat cache results", ["result"], registry=registry)
 active = Gauge("aperture_active_streams", "Open SSE responses", registry=registry)

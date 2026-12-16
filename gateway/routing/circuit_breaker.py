@@ -221,6 +221,7 @@ async def call_openai_fallback(
             response = await deadline.post(
                 client,
                 OPENAI_API_URL,
+                provider="openai",
                 headers=headers,
                 json=openai_payload,
             )

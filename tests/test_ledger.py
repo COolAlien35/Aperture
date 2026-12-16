@@ -359,3 +359,26 @@ def test_key_contention_and_month_rollover(ledger):
     row = client.get_item(TableName="ledger", Key=key)["Item"]
     assert row["committed_2025-12"]["N"] == "41"
     assert row["committed_2026-01"]["N"] == "270"
+
+
+def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
+    from datetime import datetime, timedelta, timezone
+    from scripts.pipeline_metrics import ledger_snapshot
+
+    client, hold = ledger
+    now = datetime.now(timezone.utc)
+    with boto3.Session(region_name="us-east-1").resource("dynamodb").Table("ledger").batch_writer() as batch:
+        for i in range(105):
+            batch.put_item(Item={**hold.key(f"OUTBOX#{i}"), "state": "pending",
+                                 "created_at": (now - timedelta(seconds=i)).isoformat()})
+    for suffix, state in [("OUTBOX#sent", "sent"), ("ATTEMPT#done", "settled"),
+                          ("ATTEMPT#open", "held")]:
+        client.put_item(TableName="ledger", Item=encode({
+            **hold.key(suffix), "created_at": (now - timedelta(seconds=300)).isoformat(),
+            "state": state, "reason": "provider_evidence_missing",
+        }))
+    hold.reserve(client, "ledger")
+    assert ledger_snapshot(client, "ledger", now) == dict(
+        outbox_pending=105, outbox_oldest_seconds=104, holds=2,
+        holds_oldest_seconds=300, holds_overdue=1, holds_missing_evidence=1)
+    assert balance(client, hold)["reserved_nano"] == 270
