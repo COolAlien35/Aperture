@@ -1,0 +1,199 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: Missing targets
+    interval: 1m
+    alert_rule_test:
+      - {eval_time: 1m, alertname: ApertureGatewayScrapesLost, exp_alerts: []}
+      - eval_time: 2m
+        alertname: ApertureGatewayScrapesLost
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No gateway metrics target is reachable
+              runbook: docs/ALERTS.md#gateway
+      - {eval_time: 1m, alertname: AperturePipelineTelemetryLost, exp_alerts: []}
+      - eval_time: 2m
+        alertname: AperturePipelineTelemetryLost
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Pipeline snapshot is missing, stale or incomplete
+              runbook: docs/ALERTS.md#collector
+  - name: One reachable replica restores visibility
+    interval: 1m
+    input_series:
+      - series: 'up{job="aperture-gateway",instance="a"}'
+        values: '0+0x5'
+      - series: 'up{job="aperture-gateway",instance="b"}'
+        values: '0 0 0 1 1 1'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: ApertureGatewayScrapesLost, exp_alerts: []}
+      - eval_time: 2m
+        alertname: ApertureGatewayScrapesLost
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No gateway metrics target is reachable
+              runbook: docs/ALERTS.md#gateway
+  - name: Sustained errors then recovery
+    interval: 1m
+    input_series:
+      - series: 'aperture_requests_total{job="aperture-gateway",status="503"}'
+        values: '0+5x8 40+0x8'
+      - series: 'aperture_requests_total{job="aperture-gateway",status="200"}'
+        values: '0+95x17'
+      - series: 'aperture_streams_total{job="aperture-gateway",outcome="error"}'
+        values: '0+5x8 40+0x8'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: ApertureChatErrors, exp_alerts: []}
+      - {eval_time: 15m, alertname: ApertureChatErrors, exp_alerts: []}
+      - eval_time: 6m
+        alertname: ApertureChatErrors
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Chat requests have sustained server errors
+              runbook: docs/ALERTS.md#gateway
+      - {eval_time: 2m, alertname: ApertureStreamFailures, exp_alerts: []}
+      - {eval_time: 15m, alertname: ApertureStreamFailures, exp_alerts: []}
+      - eval_time: 6m
+        alertname: ApertureStreamFailures
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Multiple streams ended in errors
+              runbook: docs/ALERTS.md#streaming
+  - name: Low rates and client errors
+    interval: 1m
+    input_series:
+      - series: 'aperture_requests_total{job="aperture-gateway",status="500"}'
+        values: '0+1x10'
+      - series: 'aperture_requests_total{job="aperture-gateway",status="402"}'
+        values: '0+200x10'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ApertureChatErrors, exp_alerts: []}
+  - name: Slow first text then recovery
+    interval: 1m
+    input_series:
+      - series: 'aperture_first_text_seconds_bucket{job="aperture-gateway",le="5"}'
+        values: '0+0x9 10+10x10'
+      - series: 'aperture_first_text_seconds_bucket{job="aperture-gateway",le="10"}'
+        values: '0+10x20'
+      - series: 'aperture_first_text_seconds_bucket{job="aperture-gateway",le="+Inf"}'
+        values: '0+10x20'
+      - series: 'aperture_first_text_seconds_count{job="aperture-gateway"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: ApertureSlowFirstText, exp_alerts: []}
+      - {eval_time: 17m, alertname: ApertureSlowFirstText, exp_alerts: []}
+      - eval_time: 9m
+        alertname: ApertureSlowFirstText
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Streaming p95 time to first text exceeds five seconds
+              runbook: docs/ALERTS.md#streaming
+  - name: Backlog then recovery at thresholds
+    interval: 1m
+    input_series:
+      - series: 'aperture_pipeline_snapshot_timestamp_seconds{job="aperture-pipeline"}'
+        values: '0+60x10'
+      - series: 'aperture_ledger_snapshot_ok{job="aperture-pipeline"}'
+        values: '1+0x10'
+      - series: 'aperture_kafka_snapshot_ok{job="aperture-pipeline"}'
+        values: '1+0x10'
+      - series: 'aperture_outbox_oldest_seconds{job="aperture-pipeline"}'
+        values: '121+0x6 120+0x3'
+      - series: 'aperture_holds_overdue{job="aperture-pipeline"}'
+        values: '1+0x6 0+0x3'
+      - series: 'aperture_consumer_lag_offsets{job="aperture-pipeline"}'
+        values: '1001+0x6 1000+0x3'
+      - series: 'aperture_consumer_invalid_offsets{job="aperture-pipeline"}'
+        values: '1+0x6 0+0x3'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: ApertureOutboxStalled, exp_alerts: []}
+      - {eval_time: 7m, alertname: ApertureOutboxStalled, exp_alerts: []}
+      - eval_time: 3m
+        alertname: ApertureOutboxStalled
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Pending settlements are waiting for publication
+              runbook: docs/ALERTS.md#relay
+      - {eval_time: 1m, alertname: ApertureHoldsOverdue, exp_alerts: []}
+      - {eval_time: 7m, alertname: ApertureHoldsOverdue, exp_alerts: []}
+      - eval_time: 2m
+        alertname: ApertureHoldsOverdue
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Billing reservations remain unresolved
+              runbook: docs/ALERTS.md#reservations
+      - {eval_time: 4m, alertname: ApertureConsumerBehind, exp_alerts: []}
+      - {eval_time: 7m, alertname: ApertureConsumerBehind, exp_alerts: []}
+      - eval_time: 5m
+        alertname: ApertureConsumerBehind
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Reporting consumer has sustained offset lag
+              runbook: docs/ALERTS.md#consumer
+      - {eval_time: 0m, alertname: ApertureOffsetsInvalid, exp_alerts: []}
+      - {eval_time: 7m, alertname: ApertureOffsetsInvalid, exp_alerts: []}
+      - eval_time: 1m
+        alertname: ApertureOffsetsInvalid
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Consumer commits are outside retained offsets
+              runbook: docs/ALERTS.md#consumer
+      - {eval_time: 6m, alertname: AperturePipelineTelemetryLost, exp_alerts: []}
+  - name: Stale file suppresses backlog signal
+    interval: 1m
+    input_series:
+      - series: 'aperture_pipeline_snapshot_timestamp_seconds{job="aperture-pipeline"}'
+        values: '0+0x10'
+      - series: 'aperture_ledger_snapshot_ok{job="aperture-pipeline"}'
+        values: '1+0x10'
+      - series: 'aperture_kafka_snapshot_ok{job="aperture-pipeline"}'
+        values: '1+0x10'
+      - series: 'aperture_consumer_lag_offsets{job="aperture-pipeline"}'
+        values: '1500+0x10'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: AperturePipelineTelemetryLost, exp_alerts: []}
+      - eval_time: 5m
+        alertname: AperturePipelineTelemetryLost
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Pipeline snapshot is missing, stale or incomplete
+              runbook: docs/ALERTS.md#collector
+      - {eval_time: 6m, alertname: ApertureConsumerBehind, exp_alerts: []}
+  - name: Failed Kafka probe still permits ledger alerts
+    interval: 1m
+    input_series:
+      - series: 'aperture_pipeline_snapshot_timestamp_seconds{job="aperture-pipeline"}'
+        values: '0+60x10'
+      - series: 'aperture_ledger_snapshot_ok{job="aperture-pipeline"}'
+        values: '1+0x10'
+      - series: 'aperture_kafka_snapshot_ok{job="aperture-pipeline"}'
+        values: '0+0x3 1+0x6'
+      - series: 'aperture_holds_overdue{job="aperture-pipeline"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: AperturePipelineTelemetryLost, exp_alerts: []}
+      - eval_time: 2m
+        alertname: AperturePipelineTelemetryLost
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Pipeline snapshot is missing, stale or incomplete
+              runbook: docs/ALERTS.md#collector
+      - eval_time: 2m
+        alertname: ApertureHoldsOverdue
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Billing reservations remain unresolved
+              runbook: docs/ALERTS.md#reservations

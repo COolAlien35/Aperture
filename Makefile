@@ -9,3 +9,9 @@ test-unit:
 
 check-compose:
 	docker compose config --quiet
+
+PROMTOOL ?= promtool
+.PHONY: test-alerts
+test-alerts:
+	$(PROMTOOL) check rules monitoring/alerts.yml
+	$(PROMTOOL) test rules monitoring/alerts.test.yml
