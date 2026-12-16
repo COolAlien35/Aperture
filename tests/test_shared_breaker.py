@@ -1,9 +1,4 @@
 import asyncio
-import shutil
-import subprocess
-import time
-import tempfile
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -12,29 +7,6 @@ from redis.asyncio import Redis
 from redis.exceptions import ConnectionError
 
 from gateway.routing.shared import acquire
-
-
-@pytest.fixture
-def socket_path():
-    if not shutil.which("redis-server"):
-        pytest.skip("requires a local redis-server executable")
-    directory = tempfile.TemporaryDirectory(prefix="cb-")
-    tmp_path = Path(directory.name)
-    path = tmp_path / "r.sock"
-    server = subprocess.Popen([
-        "redis-server", "--port", "0", "--unixsocket", str(path),
-        "--save", "", "--appendonly", "no", "--dir", str(tmp_path),
-    ], stdout=subprocess.DEVNULL)
-    try:
-        for _ in range(100):
-            if path.exists():
-                break
-            time.sleep(0.01)
-        yield str(path)
-    finally:
-        server.terminate()
-        server.wait(timeout=5)
-        directory.cleanup()
 
 
 @pytest.mark.asyncio

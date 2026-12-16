@@ -33,3 +33,9 @@ After SSE starts, a timeout produces an error chunk with code provider_timeout. 
 Both adapters request identity encoding and accept up to 8 MiB per upstream response. SSE lines have a 256 KiB limit. Oversized or compressed responses produce HTTP 502 with code provider_response_limit before a JSON response starts. After SSE starts the gateway reports that code in an error chunk followed by one completion marker.
 
 Each downstream streaming send has 15 seconds to complete. A stalled send closes the provider iterator. The client may see a truncated stream. Incomplete usage stays reserved for review. X-Latency-Ms measures time to response headers.
+
+## Exact response cache
+
+Configure APERTURE_CACHE_SECRET with at least 32 random bytes encoded as text. Send X-Aperture-Cache with value exact and set temperature to zero on a nonstreaming request. Omit the header or send Cache-Control with no-store or no-cache to bypass reuse and storage. Use only for content suitable for temporary storage in Redis.
+
+An eligible request returns X-Aperture-Cache with hit or miss. A hit gets a fresh request ID, zero provider token counts and an audit entry. A failed audit returns 503. The cache allows 60 eligible lookups per minute per tenant, key and role. A busy slot or an exceeded limit returns 429. A Redis cache error proceeds through normal provider admission, which still requires Redis and DynamoDB.

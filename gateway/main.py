@@ -29,6 +29,7 @@ import boto3
 from contextlib import asynccontextmanager
 
 from gateway.auth.rbac import can_access_model
+from gateway.cache import lookup
 from gateway.middleware.auth import auth_middleware
 from gateway.middleware.budget import budget_check_middleware
 from gateway.models import ChatCompletionRequest
@@ -252,6 +253,20 @@ async def chat_completions(request: Request):
             status_code=403,
         )
 
+    async with lookup(request, chat_request, anthropic_payload) as (hit, entry):
+        if hit is not None:
+            return hit
+        response = await dispatch(request, body, anthropic_payload, original_model, is_streaming)
+        if entry is not None:
+            response.headers["X-Aperture-Cache"] = "miss"
+            if request.state.billing_route[0] == "anthropic" and getattr(
+                request.state, "settlement_pending", True
+            ) is False:
+                entry.save(response)
+        return response
+
+
+async def dispatch(request, body, anthropic_payload, original_model, is_streaming):
     store = getattr(request.app.state, "redis", None)
     permit = await acquire(store, "anthropic", anthropic_payload["model"])
     use_fallback = permit is None
