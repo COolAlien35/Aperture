@@ -143,6 +143,10 @@ jobs:
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
           timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/integration/contention.log
+      - name: Verify UTC rollover during a live stream
+        shell: bash
+        run: |
+          timeout 90 docker compose run --rm --no-deps probe python -m rollover | tee .reports/integration/rollover.log
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash

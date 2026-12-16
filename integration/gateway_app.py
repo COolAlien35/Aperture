@@ -1,11 +1,13 @@
 """Test-only Uvicorn entry point. The production image has no endpoint override."""
 
 from socket import gethostname
+from datetime import datetime, timezone
 
 from botocore.exceptions import ClientError, ReadTimeoutError
 
 from gateway.budget.ledger import Hold
 from gateway.main import app
+from gateway.middleware import budget
 from gateway.routing import streaming
 
 streaming.ANTHROPIC_API_URL = "http://mock:8080/v1/messages"
@@ -29,6 +31,22 @@ def reserve_with_fixture_fault(hold, client, table, key_limit=None):
 
 
 Hold.reserve = reserve_with_fixture_fault
+
+
+class FixtureClock(datetime):
+    instant = None
+
+    @classmethod
+    def now(cls, tz=None):
+        if cls.instant is None:
+            return super().now(tz)
+        return cls.instant.astimezone(tz)
+
+
+@app.put("/integration-clock")
+async def advance_clock(instant: datetime | None = None):
+    FixtureClock.instant = instant.astimezone(timezone.utc) if instant else None
+    budget.datetime = FixtureClock
 
 
 @app.middleware("http")

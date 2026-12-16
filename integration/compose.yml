@@ -89,5 +89,6 @@ services:
       - ../scripts:/app/scripts:ro
       - ./probe.py:/app/probe.py:ro
       - ./contention.py:/app/contention.py:ro
+      - ./rollover.py:/app/rollover.py:ro
       - ./recovery.py:/app/recovery.py:ro
     command: ["python", "-m", "probe", "verify"]
