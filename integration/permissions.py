@@ -136,7 +136,8 @@ async def verify():
         for token, model in zip(
             credentials, ("gpt-4o-mini", "gpt-4o", "claude-sonnet-4-6")
         ):
-            (await chat(http, peer, token, model=model)).raise_for_status()
+            response = await chat(http, peer, token, model=model)
+            assert response.status_code == 200, (model, response.status_code)
         audit = await wait_audit(table, TEAM, month, LIMIT, 3)
         for position, token in enumerate(credentials):
             dashboard = await http.get(peer + ROOT + "/dashboard", headers=auth(token))
