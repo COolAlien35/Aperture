@@ -20,7 +20,10 @@ Ruff checks syntax and Pyflakes rules and enforces formatting in gateway,
 consumer, relay and reconciliation. Scripts and tests currently enforce syntax,
 undefined-name and selected correctness rules. The Python suite includes
 `tests/`, `test_gateway.py` and `test_reconciliation.py`. It starts disposable
-Redis instances with Unix sockets and uses Moto for DynamoDB.
+Redis instances with Unix sockets and uses Moto for DynamoDB. Concurrent
+reservation tests serialize only Moto's transaction handler because its in-memory
+table copy can race with writes. They check conditional admission and balances.
+Actual DynamoDB concurrency still needs separate infrastructure testing.
 
 Coverage combines statements and branches. The initial floors are 80% across the
 four services and 90% across the combined gateway budget, auth and middleware

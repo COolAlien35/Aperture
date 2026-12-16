@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Lock
 
 import boto3
 import pytest
@@ -53,8 +54,24 @@ def test_exact_hold_and_retry_safe_settlement(ledger):
     assert balance(client, hold)["available_nano"] == 229
 
 
-def test_contending_holds(ledger):
-    client, hold = ledger
+@pytest.fixture
+def contention_ledger(ledger, monkeypatch):
+    # Moto deep-copies mutable table dictionaries during transactions. Keep
+    # each emulator transaction atomic while callers race to submit requests.
+    client, _ = ledger
+    transact = client.transact_write_items
+    lock = Lock()
+
+    def atomic_write(**kwargs):
+        with lock:
+            return transact(**kwargs)
+
+    monkeypatch.setattr(client, "transact_write_items", atomic_write)
+    return ledger
+
+
+def test_contending_holds(contention_ledger):
+    client, hold = contention_ledger
 
     def attempt(number):
         try:
@@ -334,8 +351,8 @@ async def test_independent_ledger_audit(ledger):
     assert not result["passed"]
 
 
-def test_key_contention_and_month_rollover(ledger):
-    client, hold = ledger
+def test_key_contention_and_month_rollover(contention_ledger):
+    client, hold = contention_ledger
     key = encode({"PK": "KEY#key", "SK": "METADATA"})
     client.update_item(TableName="ledger", Key=key, UpdateExpression="SET monthly_limit_nano = :limit",
                        ExpressionAttributeValues=encode({":limit": 270}))
