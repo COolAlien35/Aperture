@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P03 and P05 complete. P04.01 Redis restart recovery is verified.
-- **Last verified implementation** · `main@6b4caf6` after [PR #27](https://github.com/COolAlien35/Aperture/pull/27).
-- **Next item** · P04.02.1, interrupt Kafka, bound the durable outbox backlog and verify admission backpressure.
+- **Date and state** · 2026-12-17, P00–P05 complete. The hosted Redis, Kafka and DynamoDB outage drills passed.
+- **Last verified implementation** · `main@a69ee99` after [PR #29](https://github.com/COolAlien35/Aperture/pull/29).
+- **Next item** · P06.01, verify the developer, team lead and administrator permissions matrix.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -139,15 +139,18 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - [x] P04.01 Restart Redis while gateways remain running.
   - [x] P04.01.1 Verify readiness and paid admission fail safely during loss, recover automatically, and rebuild advisory state from durable records. Cover reconnect/NOSCRIPT and stale state.
-- [ ] P04.02 Interrupt Kafka and worker processes.
-  - [ ] P04.02.1 Stop Kafka, verify the durable outbox grows within documented bounds, and assert backpressure when full or too old.
-  - [ ] P04.02.2 Restart the broker and relay. Crash after publish ack/before mark and after consumer transaction/before offset commit. Verify replay, lag drain and deduplicated reporting.
-- [ ] P04.03 Exercise DynamoDB unavailability, throttling and ambiguous writes. Verify safe dispatch and offset behavior, recovery after return, and observable outstanding holds.
-- [ ] **Close P04** when the hosted fault suite records recovery timing, restores its environment and finishes with an independent audit of balances, outbox and projection.
+- [x] P04.02 Interrupt Kafka and worker processes.
+  - [x] P04.02.1 Stop Kafka, verify the durable outbox grows within documented bounds, and assert backpressure when full or too old.
+  - [x] P04.02.2 Restart the broker and relay. Crash after publish ack/before mark and after consumer transaction/before offset commit. Verify replay, lag drain and deduplicated reporting.
+- [x] P04.03 Exercise DynamoDB unavailability, throttling and ambiguous writes. Verify safe dispatch and offset behavior, recovery after return, and observable outstanding holds.
+- [x] **Close P04** when the hosted fault suite records recovery timing, restores its environment and finishes with an independent audit of balances, outbox and projection.
 
 **Phase note** · 2026-12-17, P04.01/P04.01.1 verified in [PR #27](https://github.com/COolAlien35/Aperture/pull/27). Both gateways stayed live, returned 503 for readiness and paid chat during Redis loss, and recovered with the same container and process start identities. The drill forced a Lua script flush, corrected a stale low snapshot from DynamoDB and blocked an excess request even with a stale permissive snapshot. The independent audit found three settlements totaling 123 nano-USD and zero remaining holds. This fixture took four seconds from Redis start to audited recovery. The local Python CI target passed 312 tests and 91.02% billing/access coverage. GitHub records no independent reviewer approval. [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49928613910/job/153885913923) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49929216460) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49929216621)
 
-Reuse the controlled consumer-restart evidence when exercising P04.02.2. Record the Kafka and DynamoDB outage timelines as those items pass.
+- **P04.02.1** · 2026-12-17, [PR #29](https://github.com/COolAlien35/Aperture/pull/29) reserves delivery capacity atomically with each new hold. The hosted Kafka outage filled the two-slot fixture cap and blocked two more requests across both gateways before provider dispatch. The Python regression verified the oldest pending entry also blocks admission past the configured age. Default limits and upgrade order are recorded in the [relay runbook](adr/004-settlement-relay.md).
+- **P04.02.2** · The relay process exited after Kafka acknowledged a record. The resumed workers committed offsets for three deliveries of two events and retained one projection per event. The existing consumer-restart drill also exited after writing the projection and before committing the offset, then replayed without a second charge. The Kafka fixture took 24 seconds from broker restart through audit. A third paid request succeeded after the backlog drained. Its final ledger settled 123 nano-USD across three requests with zero holds and zero occupied slots. [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49932567230/job/153899688740)
+- **P04.03** · The DynamoDB Local pause blocked gateway dispatch and left the consumer offset uncommitted. DynamoDB completed the timed-out projection transaction after resume. Replay advanced the offset to 1 with one usage row and one reporting charge. An injected reservation throttle created zero attempts or provider calls, and the next request settled 41 nano-USD. The recovery probe completed in 6,980 ms. Separate lost-acknowledgement cases retained one owned hold and zero charges each. [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49932567230/job/153899688740)
+- **Close P04** · The hosted workflow restored both dependencies, compared balances, outbox, Kafka offsets and reporting projections, and removed the disposable stack. The Python CI target passed 313 tests and 90.87% billing/access coverage. GitHub records no independent reviewer approval. [PR CI](https://github.com/COolAlien35/Aperture/actions/runs/49932567230) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49933361544) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49933361569)
 
 ## P05 — Enforce request size, rate and concurrency limits
 
