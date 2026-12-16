@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00 merged through [PR #1](https://github.com/COolAlien35/Aperture/pull/1). P01 hosted contention coverage is in progress.
+- **Date and state** · 2026-12-17, P00 merged through [PR #1](https://github.com/COolAlien35/Aperture/pull/1). P01 hosted team and key contention cases passed in [PR #18](https://github.com/COolAlien35/Aperture/pull/18).
 - **Last known base** · `main@4374f2c`. P01 branch `codex/p01-shared-budget`.
-- **Next item** · P01.01, validate contention across two replicas, then inject transaction conflicts and ambiguous writes. P00 component ownership still needs team confirmation.
+- **Next item** · P01.01.2, inject transaction conflicts and ambiguous writes. P00 component ownership still needs team confirmation.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -89,15 +89,15 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Depends on** · P00. **Spec** · §§2, 5, 11 BUD-01–03/BUD-08. **Gate** · G3. **Priority** · P0.
 
 - [ ] P01.01 Extend the hosted test to race real HTTP requests against a fixed tenant cap.
-  - [ ] P01.01.1 Synchronize requests across independent gateway processes using multiple keys under the same tenant. Include a separate per-key cap case and an exact-boundary case.
+  - [x] P01.01.1 Synchronize requests across independent gateway processes using multiple keys under the same tenant. Include a separate per-key cap case and an exact-boundary case.
   - [ ] P01.01.2 Exercise transaction conflicts and ambiguous reservation results. Confirm the gateway dispatches only after a confirmed durable hold.
   - [ ] P01.01.3 Hold mock responses behind a barrier until concurrent admission is observed. Verify distinct gateway process IDs, the expected winners for a fixed price and cap, and rejection before dispatch. Release the barrier on timeout and fail an inconclusive run. Include zero, negative, missing and oversized limits or requests.
 - [ ] P01.02 Prove the accounting result independently.
-  - [ ] P01.02.1 Record rejected and admitted requests, mock dispatch count, and authoritative available/reserved/settled amounts at the relevant checkpoints.
+  - [x] P01.02.1 Record rejected and admitted requests, mock dispatch count, and authoritative available/reserved/settled amounts at the relevant checkpoints.
   - [ ] P01.02.2 Drain relay and consumer, verify each dispatched attempt is accounted for once, and check for duplicate charges and unexplained holds. Retain the audit and repeat deterministically.
 - [ ] **Close P01** when hosted concurrency evidence shows tenant and key caps hold across replicas and the ledger reconciles after drain. Repeat the applicable cases on managed AWS in P15.
 
-**Phase note** · The hosted suite now holds two provider responses while each replica receives a competing request. It checks exact team and key caps, independent replica identities, provider call counts, and drained accounting. Transaction-error injection and invalid-limit fixtures remain open.
+**Phase note** · The hosted suite now holds two provider responses while each replica receives a competing request. It checks exact team and key caps, independent replica identities, provider call counts, and drained accounting. Both cases admitted two requests, rejected two before dispatch, and reconciled 82 nano-USD with no outstanding holds on `af03c58`. [Hosted CI](https://github.com/COolAlien35/Aperture/actions/runs/49913526683) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/49913526540). Transaction-error injection, invalid-limit fixtures and repeated execution evidence remain open.
 
 ## P02 — Verify rollover, pricing and recoverable holds
 
