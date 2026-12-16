@@ -22,7 +22,7 @@ import logging
 from typing import Any
 
 import httpx
-from gateway.routing import deadline
+from gateway.routing import deadline, limits
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -217,7 +217,7 @@ async def call_openai_fallback(
     timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
 
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with limits.provider_client(timeout) as client:
             response = await deadline.post(
                 client,
                 OPENAI_API_URL,
@@ -248,6 +248,11 @@ async def call_openai_fallback(
 
             return JSONResponse(content=response_data)
 
+    except limits.ResponseLimitError:
+        return JSONResponse(
+            status_code=502, content={"error": {"type": "server_error",
+                "code": "provider_response_limit", "message": "Unsupported provider response."}},
+        )
     except httpx.ConnectError:
         logger.error("Failed to connect to OpenAI (fallback)")
         return JSONResponse(

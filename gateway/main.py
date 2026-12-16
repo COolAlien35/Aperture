@@ -21,6 +21,7 @@ import logging
 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from fastapi.middleware.cors import CORSMiddleware
 import redis.asyncio as redis
 import os
@@ -114,18 +115,31 @@ app.include_router(governance_router)
 #
 # B and C: read this from request.state.request_id
 # ──────────────────────────────────────────────
-@app.middleware("http")
-async def add_request_id(request: Request, call_next):
-    request.state.request_id = str(uuid.uuid4())
-    request.state.start_time = time.time()
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request.state.request_id
+class RequestMetadata:
+    """Forward ASGI sends directly so streaming backpressure reaches the provider."""
 
-    # Add latency header for observability
-    latency_ms = (time.time() - request.state.start_time) * 1000
-    response.headers["X-Latency-Ms"] = f"{latency_ms:.1f}"
+    def __init__(self, app):
+        self.app = app
 
-    return response
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        state = scope.setdefault("state", {})
+        state["request_id"] = str(uuid.uuid4())
+        state["start_time"] = time.time()
+        started = time.monotonic()
+
+        async def send_with_metadata(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = state["request_id"]
+                headers["X-Latency-Ms"] = f"{(time.monotonic() - started) * 1000:.1f}"
+            await send(message)
+
+        await self.app(scope, receive, send_with_metadata)
+
+
+app.add_middleware(RequestMetadata)
 
 
 # ──────────────────────────────────────────────

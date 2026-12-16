@@ -27,3 +27,9 @@ A 403 indicates insufficient privileges. A 404 means the attempt is unavailable 
 Both provider adapters share a 120-second provider I/O deadline per dispatch. A connection timeout before HTTP transmission can trigger two additional connection attempts with randomized backoff. Reads, writes, provider HTTP responses and partial streams never trigger an automatic replay.
 
 After SSE starts, a timeout produces an error chunk with code provider_timeout. Malformed JSON, an upstream error event or a missing terminal event produces stream_interrupted. The final [DONE] marker closes the stream even after an error. Check the error chunk and finish reason before treating the response as successful. Unconfirmed usage remains held for reconciliation.
+
+## Response limits and slow clients
+
+Both adapters request identity encoding and accept up to 8 MiB per upstream response. SSE lines have a 256 KiB limit. Oversized or compressed responses produce HTTP 502 with code provider_response_limit before a JSON response starts. After SSE starts the gateway reports that code in an error chunk followed by one completion marker.
+
+Each downstream streaming send has 15 seconds to complete. A stalled send closes the provider iterator. The client may see a truncated stream. Incomplete usage stays reserved for review. X-Latency-Ms measures time to response headers.

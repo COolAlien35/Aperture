@@ -24,7 +24,7 @@ import logging
 from typing import AsyncGenerator
 
 import httpx
-from gateway.routing import deadline
+from gateway.routing import deadline, limits
 from fastapi import Request
 from fastapi.responses import StreamingResponse, JSONResponse
 
@@ -116,7 +116,7 @@ async def call_anthropic_non_streaming(
     )
 
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with limits.provider_client(timeout) as client:
             response = await deadline.post(
                 client,
                 ANTHROPIC_API_URL,
@@ -177,6 +177,11 @@ async def call_anthropic_non_streaming(
 
             return JSONResponse(content=openai_response)
 
+    except limits.ResponseLimitError:
+        return JSONResponse(
+            status_code=502, content={"error": {"type": "server_error",
+                "code": "provider_response_limit", "message": "Unsupported provider response."}},
+        )
     except httpx.ConnectError as e:
         logger.error(f"Failed to connect to Anthropic: {e}")
         return JSONResponse(
@@ -268,12 +273,13 @@ async def call_anthropic_streaming(
                 pool=10.0,
             )
 
-            async with httpx.AsyncClient(timeout=timeout) as client:
+            async with limits.provider_client(timeout) as client:
                 async with deadline.open_stream(
                     client,
                     ANTHROPIC_API_URL,
                     headers=_get_anthropic_headers(),
                     json=anthropic_payload,
+                    extensions={"sse": True},
                 ) as (response, expires):
 
                     # ── Handle non-200 responses ──
@@ -418,6 +424,8 @@ async def call_anthropic_streaming(
             if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
                 code = "provider_timeout"
                 outcome = 504
+            elif isinstance(exc, limits.ResponseLimitError):
+                code = "provider_response_limit"
             elif isinstance(exc, httpx.ConnectError):
                 code = "provider_unreachable"
             else:
@@ -446,7 +454,7 @@ async def call_anthropic_streaming(
                               else "estimated" if completion_tokens else "unknown"),
             )
 
-    return StreamingResponse(
+    return limits.BoundedStream(
         event_generator(),
         media_type="text/event-stream",
         headers={
