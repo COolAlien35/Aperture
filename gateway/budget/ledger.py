@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 
+from gateway.telemetry import operation
 from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
@@ -47,6 +48,7 @@ class Hold:
     price: Price
     key_id: str
     track_key: bool = True
+    traceparent: str | None = None
 
     @property
     def amount(self):
@@ -161,6 +163,7 @@ class Hold:
             "ConditionExpression": "attribute_not_exists(PK)",
             "Item": encode({
                 **self.key("OUTBOX#" + self.attempt),
+                **({"traceparent": self.traceparent} if self.traceparent else {}),
                 "event_id": self.attempt + "#settled", "attempt_id": self.attempt,
                 "team_id": self.team, "month": self.month, "provider": self.provider,
                 "key_id": self.key_id, "held_nano": self.amount,
@@ -207,7 +210,8 @@ def restore_hold(row):
         max_input_tokens=integer(rates["max_input_tokens"]),
     )
     hold = Hold(row["team"], row["attempt"], row["provider"], row["model"],
-                row["month"], integer(row["output_limit"]), price, row["key_id"], row.get("track_key", False))
+                row["month"], integer(row["output_limit"]), price, row["key_id"], row.get("track_key", False),
+                row.get("traceparent"))
     if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
         raise ValueError("Mismatched attempt identity")
     if hold.amount != row["held_nano"]:
@@ -220,8 +224,11 @@ async def settle_usage(request, inputs, outputs):
     if not isinstance(hold, Hold):
         return
     try:
-        cost = await asyncio.to_thread(hold.settle, request.app.state.dynamo,
-                                       request.state.budget_table, inputs, outputs)
+        with operation("gateway", "dynamodb.settle", request_id=hold.attempt) as record:
+            cost = await asyncio.to_thread(hold.settle, request.app.state.dynamo,
+                                           request.state.budget_table, inputs, outputs)
+            if cost is None:
+                record["outcome"] = "pending"
     except Exception:
         # A lost transaction response requires a consistent ledger read by recovery.
         request.state.settlement_pending = True

@@ -28,6 +28,7 @@ import os
 import boto3
 from contextlib import asynccontextmanager
 
+from gateway.telemetry import operation, trace
 from gateway.observability import ChatMetrics, router as ops_router
 from gateway.auth.rbac import can_access_model
 from gateway.cache import lookup
@@ -82,7 +83,7 @@ async def lifespan(app: FastAPI):
             )
             logger.info(f"Loaded budget Lua script. SHA: {app.state.budget_script_sha}")
     except Exception as e:
-        logger.error(f"Failed to load Lua script: {e}")
+        logger.error("Failed to load Lua script: %s", type(e).__name__)
         app.state.budget_script_sha = None
 
     yield
@@ -154,10 +155,18 @@ class RequestMetadata:
             if metrics and message["type"] == "http.response.body":
                 metrics.sent(state)
 
-        try:
-            await self.app(scope, receive, send_with_metadata)
-        finally:
-            if metrics:
+        if not metrics:
+            return await self.app(scope, receive, send_with_metadata)
+        with operation("gateway", "chat", kind=trace.SpanKind.SERVER,
+                       request_id=state["request_id"]) as record:
+            try:
+                await self.app(scope, receive, send_with_metadata)
+                record["status"] = metrics.status
+                if metrics.status >= 400:
+                    record["outcome"] = "error" if metrics.status >= 500 else "rejected"
+                elif metrics.opened is not None:
+                    record["outcome"] = state.get("stream_status", "partial")
+            finally:
                 metrics.finish(state)
 
 
@@ -256,7 +265,7 @@ async def chat_completions(request: Request):
     try:
         anthropic_payload = translate_request_to_anthropic(body)
     except ValueError as e:
-        logger.warning(f"Translation error: {e}")
+        logger.warning("Translation error: %s", type(e).__name__)
         return JSONResponse(
             content={
                 "error": {

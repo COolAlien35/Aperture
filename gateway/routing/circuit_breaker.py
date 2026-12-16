@@ -279,7 +279,7 @@ async def call_openai_fallback(
             status_code=504,
         )
     except Exception as e:
-        logger.exception(f"Unexpected error calling OpenAI fallback: {e}")
+        logger.error("Unexpected error calling OpenAI fallback: %s", type(e).__name__)
         return JSONResponse(
             content={
                 "error": {

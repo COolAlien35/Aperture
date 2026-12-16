@@ -6,6 +6,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
 
+from gateway.telemetry import operation as observe, trace
 from gateway.metrics import calls, latency, retries
 
 PROVIDER_SECONDS = 120.0
@@ -15,10 +16,14 @@ async def _connect(operation, deadline, provider, mode):
     started = time.monotonic()
     outcome = "error"
     try:
-        response = await _retry(operation, deadline, provider, mode)
-        status = response.status_code
-        outcome = "429" if status == 429 else f"{status // 100}xx"
-        return response
+        with observe("gateway", provider + "." + mode, kind=trace.SpanKind.CLIENT) as record:
+            response = await _retry(operation, deadline, provider, mode)
+            status = response.status_code
+            outcome = "429" if status == 429 else f"{status // 100}xx"
+            record["status"] = status
+            if status >= 400:
+                record["outcome"] = "error"
+            return response
     except (httpx.TimeoutException, TimeoutError):
         outcome = "timeout"
         raise

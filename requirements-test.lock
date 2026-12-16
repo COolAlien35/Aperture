@@ -42,6 +42,8 @@ docker==7.2.0
     # via moto
 fastapi==0.168.1
     # via -r requirements.txt
+googleapis-common-protos==1.76.0
+    # via opentelemetry-exporter-otlp-proto-http
 h11==0.16.0
     # via
     #   httpcore
@@ -72,13 +74,41 @@ markupsafe==3.0.4
 moto==5.1.17
     # via -r requirements-test.in
 opentelemetry-api==1.46.1
-    # via fastapi
+    # via
+    #   fastapi
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-http-transport==0.67b1
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.67b1
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.46.1
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.46.1
+    # via -r requirements.txt
+opentelemetry-proto==1.46.1
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.46.1
+    # via
+    #   -r requirements.txt
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.67b1
+    # via opentelemetry-sdk
 packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via pytest
 prometheus-client==0.23.1
     # via -r requirements.txt
+protobuf==7.37.0
+    # via
+    #   googleapis-common-protos
+    #   opentelemetry-proto
 py-partiql-parser==0.6.3
     # via moto
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
@@ -119,6 +149,8 @@ requests==2.34.2
     # via
     #   docker
     #   moto
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
     #   responses
     #   tiktoken
 responses==0.26.3
@@ -137,6 +169,9 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
     #   pydantic
     #   pydantic-core
     #   pytest-asyncio

@@ -21,6 +21,7 @@ import signal
 
 from aiokafka import AIOKafkaConsumer
 
+from gateway.telemetry import operation, trace, kafka_parent
 from gateway.models import UsageEvent
 from consumer.handler import handle_event
 
@@ -45,8 +46,13 @@ async def _consume_batch(consumer, shutdown_event):
             for msg in messages:
                 if shutdown_event.is_set():
                     return
-                await _process_message(msg)
-                await consumer.commit({partition: msg.offset + 1})
+                event = UsageEvent.model_validate(msg.value)
+                with operation("consumer", "usage.consume", kind=trace.SpanKind.CONSUMER,
+                               parent=kafka_parent(getattr(msg, "headers", None)),
+                               request_id=event.request_id, event_id=event.event_id):
+                    with operation("consumer", "dynamodb.project"):
+                        await handle_event(event)
+                    await consumer.commit({partition: msg.offset + 1})
 
 
 async def consume() -> None:
@@ -88,11 +94,6 @@ async def consume() -> None:
     finally:
         await consumer.stop()
         logger.info("Consumer stopped cleanly.")
-
-
-async def _process_message(msg) -> None:
-    """Parse one Kafka message and hand it to the DynamoDB handler."""
-    await handle_event(UsageEvent.model_validate(msg.value))
 
 
 def main() -> None:

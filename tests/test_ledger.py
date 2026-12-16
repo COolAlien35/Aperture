@@ -123,7 +123,9 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
         assert api.post("/v1/chat/completions", json=payload).status_code == 402
         upstream.assert_awaited_once()
     outbox_key = encode(hold.key("OUTBOX#" + result.headers["x-request-id"]))
-    assert client.get_item(TableName="ledger", Key=outbox_key)["Item"]["cost_nano"]["N"] == "41"
+    row = client.get_item(TableName="ledger", Key=outbox_key)["Item"]
+    assert row["cost_nano"]["N"] == "41"
+    assert len(row["traceparent"]["S"]) == 55
 
 
 @pytest.mark.asyncio
@@ -142,7 +144,7 @@ async def test_relay_recovers_without_double_counting(ledger, failure):
     producer = AsyncMock()
     stop = asyncio.Event()
 
-    async def publish(topic, key, value):
+    async def publish(topic, key, value, headers):
         assert key == "tenant"
         if failure == "before_ack" and producer.send_and_wait.await_count == 1:
             raise TimeoutError()
@@ -307,7 +309,7 @@ async def test_independent_ledger_audit(ledger):
     hold.settle(client, "ledger", 10, 3)
     assert check()["pending"] == {"delivery": 1}
 
-    async def deliver(topic, key, value):
+    async def deliver(topic, key, value, headers):
         project(client, "ledger", UsageEvent.model_validate(value))
 
     producer = AsyncMock()
@@ -382,3 +384,54 @@ def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
         outbox_pending=105, outbox_oldest_seconds=104, holds=2,
         holds_oldest_seconds=300, holds_overdue=1, holds_missing_evidence=1)
     assert balance(client, hold)["reserved_nano"] == 270
+
+
+@pytest.mark.asyncio
+async def test_recovered_trace_reaches_offset_commit(ledger, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from uuid import uuid4
+
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from consumer.main import _consume_batch
+    from gateway import telemetry
+    from reconciliation.main import run_once
+    from relay.main import drain
+
+    sink = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(sink))
+    monkeypatch.setattr(telemetry, "tracer", provider.get_tracer)
+    client, hold = ledger
+    identity = str(uuid4())
+    with telemetry.operation("gateway", "chat", kind=telemetry.trace.SpanKind.SERVER,
+                             request_id=identity):
+        hold = replace(hold, attempt=identity, traceparent=telemetry.traceparent())
+        hold.reserve(client, "ledger")
+        with patch.object(client, "transact_write_items", side_effect=TimeoutError):
+            with pytest.raises(TimeoutError):
+                hold.settle(client, "ledger", 10, 3)
+    assert run_once(client, "ledger")["settled"] == 1
+    producer = AsyncMock()
+    stop = asyncio.Event()
+    await drain(client, "ledger", producer, stop)
+    data = producer.send_and_wait.await_args.kwargs
+    assert "traceparent" not in data["value"]
+    message = SimpleNamespace(offset=4, headers=data["headers"], value=data["value"])
+    consumer = AsyncMock()
+    consumer.getmany.return_value = {"partition": [message]}
+    consumer.commit.side_effect = lambda offsets: stop.set()
+    monkeypatch.setattr("consumer.handler._client", lambda: client)
+    monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
+    await asyncio.wait_for(_consume_batch(consumer, stop), timeout=3)
+    consumer.commit.assert_awaited_once_with({"partition": 5})
+    spans = {s.name: s for s in sink.get_finished_spans()}
+    assert len({s.context.trace_id for s in spans.values()}) == 1
+    assert spans["usage.publish"].parent.span_id == spans["chat"].context.span_id
+    assert spans["usage.consume"].parent.span_id == spans["usage.publish"].context.span_id
+    assert spans["dynamodb.project"].parent.span_id == spans["usage.consume"].context.span_id
+    assert spans["usage.consume"].attributes["aperture.event_id"] == identity + "#settled"

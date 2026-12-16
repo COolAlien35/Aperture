@@ -183,7 +183,7 @@ async def call_anthropic_non_streaming(
                 "code": "provider_response_limit", "message": "Unsupported provider response."}},
         )
     except httpx.ConnectError as e:
-        logger.error(f"Failed to connect to Anthropic: {e}")
+        logger.error("Failed to connect to Anthropic: %s", type(e).__name__)
         return JSONResponse(
             content={
                 "error": {
@@ -195,7 +195,7 @@ async def call_anthropic_non_streaming(
             status_code=502,
         )
     except (httpx.TimeoutException, TimeoutError) as e:
-        logger.error(f"Timeout calling Anthropic: {e}")
+        logger.error("Timeout calling Anthropic: %s", type(e).__name__)
         return JSONResponse(
             content={
                 "error": {
@@ -207,7 +207,7 @@ async def call_anthropic_non_streaming(
             status_code=504,
         )
     except Exception as e:
-        logger.exception(f"Unexpected error calling Anthropic: {e}")
+        logger.error("Unexpected error calling Anthropic: %s", type(e).__name__)
         return JSONResponse(
             content={
                 "error": {
@@ -513,4 +513,4 @@ async def _publish_event_safe(
         await publish_usage_event(UsageEvent.model_validate(event))
     except Exception as e:
         # Per decision #7: silently drop, never block the response
-        logger.warning(f"Failed to publish usage event: {e}")
+        logger.warning("Failed to publish usage event: %s", type(e).__name__)

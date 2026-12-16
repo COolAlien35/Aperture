@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request
 
+from gateway.telemetry import operation, traceparent
 from gateway.budget.ledger import Hold, get_price
 
 
@@ -18,19 +19,21 @@ async def budget_check_middleware(request: Request) -> Request:
     provider, model, limit = request.state.billing_route
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     hold = Hold(team, request.state.request_id, provider, model, month, limit,
-                get_price(provider, model), request.state.key_id)
+                get_price(provider, model), request.state.key_id, traceparent=traceparent())
     usage_key = f"usage:{team}:{month}"
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     try:
-        result = await redis.evalsha(
-            sha, 2, usage_key, f"budget:limit:{team}", "CHECK", str(hold.dollars)
-        )
+        with operation("gateway", "redis.preflight"):
+            result = await redis.evalsha(
+                sha, 2, usage_key, f"budget:limit:{team}", "CHECK", str(hold.dollars)
+            )
         if result == 0:
             raise HTTPException(402, "Team budget exceeded")
         if result != 1:
             raise HTTPException(503, "Budget policy unavailable")
-        await asyncio.to_thread(hold.reserve, request.app.state.dynamo, table,
-                                getattr(request.state, "key_limit", None))
+        with operation("gateway", "dynamodb.reserve"):
+            await asyncio.to_thread(hold.reserve, request.app.state.dynamo, table,
+                                    getattr(request.state, "key_limit", None))
     except HTTPException:
         raise
     except Exception:

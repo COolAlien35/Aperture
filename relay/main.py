@@ -13,6 +13,7 @@ from aiokafka import AIOKafkaProducer
 from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
 
+from gateway.telemetry import operation, trace, kafka_headers
 from gateway.budget.ledger import encode
 from gateway.events.producer import KAFKA_BROKER, KAFKA_TOPIC
 from gateway.models import UsageEvent
@@ -55,17 +56,21 @@ async def deliver(client, table, key, producer):
 
     decoder = TypeDeserializer()
     row = {k: decoder.deserialize(v) for k, v in claim["Attributes"].items()}
-    await asyncio.wait_for(
-        producer.send_and_wait(KAFKA_TOPIC, key=row["team_id"], value=payload(row)),
-        timeout=30,
-    )
-    await asyncio.to_thread(
-        client.update_item, TableName=table, Key=key,
-        ConditionExpression="lease_token = :token",
-        UpdateExpression="SET #s = :sent, sent_at = :now REMOVE lease_token, lease_until",
-        ExpressionAttributeNames={"#s": "state"},
-        ExpressionAttributeValues=encode({":token": token, ":sent": "sent", ":now": int(time.time())}),
-    )
+    with operation("relay", "usage.publish", kind=trace.SpanKind.PRODUCER,
+                   parent=row.get("traceparent"), request_id=row["attempt_id"],
+                   event_id=row["event_id"]):
+        await asyncio.wait_for(
+            producer.send_and_wait(KAFKA_TOPIC, key=row["team_id"], value=payload(row),
+                                   headers=kafka_headers()),
+            timeout=30,
+        )
+        await asyncio.to_thread(
+            client.update_item, TableName=table, Key=key,
+            ConditionExpression="lease_token = :token",
+            UpdateExpression="SET #s = :sent, sent_at = :now REMOVE lease_token, lease_until",
+            ExpressionAttributeNames={"#s": "state"},
+            ExpressionAttributeValues=encode({":token": token, ":sent": "sent", ":now": int(time.time())}),
+        )
 
 
 async def drain(client, table, producer, stop):
