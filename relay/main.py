@@ -1,4 +1,5 @@
 """Deliver pending settlement records with a renewable-on-retry ownership token."""
+
 import asyncio
 import json
 import logging
@@ -23,11 +24,17 @@ logger = logging.getLogger(__name__)
 
 def payload(row):
     event = UsageEvent(
-        event_id=row["event_id"], request_id=row["attempt_id"],
-        key_id=row["key_id"], team_id=row["team_id"], model=row["model"],
-        timestamp=row["created_at"], reservation_month=row["month"],
-        prompt_tokens=int(row["input_tokens"]), completion_tokens=int(row["output_tokens"]),
-        cost_nano=int(row["cost_nano"]), usage_source=row.get("usage_source", "provider"),
+        event_id=row["event_id"],
+        request_id=row["attempt_id"],
+        key_id=row["key_id"],
+        team_id=row["team_id"],
+        model=row["model"],
+        timestamp=row["created_at"],
+        reservation_month=row["month"],
+        prompt_tokens=int(row["input_tokens"]),
+        completion_tokens=int(row["output_tokens"]),
+        cost_nano=int(row["cost_nano"]),
+        usage_source=row.get("usage_source", "provider"),
         actual_cost_usd=Decimal(row["cost_nano"]).scaleb(-9),
         estimated_cost_usd=Decimal(row["held_nano"]).scaleb(-9),
     )
@@ -39,14 +46,21 @@ async def deliver(client, table, key, producer):
     token = uuid.uuid4().hex
     try:
         claim = await asyncio.to_thread(
-            client.update_item, TableName=table, Key=key,
+            client.update_item,
+            TableName=table,
+            Key=key,
             ConditionExpression="#s = :pending AND (attribute_not_exists(lease_until) OR lease_until <= :now)",
             UpdateExpression="SET lease_until = :until, lease_token = :token ADD deliveries :one",
             ExpressionAttributeNames={"#s": "state"},
-            ExpressionAttributeValues=encode({
-                ":pending": "pending", ":now": now, ":until": now + 60,
-                ":token": token, ":one": 1,
-            }),
+            ExpressionAttributeValues=encode(
+                {
+                    ":pending": "pending",
+                    ":now": now,
+                    ":until": now + 60,
+                    ":token": token,
+                    ":one": 1,
+                }
+            ),
             ReturnValues="ALL_NEW",
         )
     except ClientError as exc:
@@ -56,26 +70,41 @@ async def deliver(client, table, key, producer):
 
     decoder = TypeDeserializer()
     row = {k: decoder.deserialize(v) for k, v in claim["Attributes"].items()}
-    with operation("relay", "usage.publish", kind=trace.SpanKind.PRODUCER,
-                   parent=row.get("traceparent"), request_id=row["attempt_id"],
-                   event_id=row["event_id"]):
+    with operation(
+        "relay",
+        "usage.publish",
+        kind=trace.SpanKind.PRODUCER,
+        parent=row.get("traceparent"),
+        request_id=row["attempt_id"],
+        event_id=row["event_id"],
+    ):
         await asyncio.wait_for(
-            producer.send_and_wait(KAFKA_TOPIC, key=row["team_id"], value=payload(row),
-                                   headers=kafka_headers()),
+            producer.send_and_wait(
+                KAFKA_TOPIC,
+                key=row["team_id"],
+                value=payload(row),
+                headers=kafka_headers(),
+            ),
             timeout=30,
         )
         await asyncio.to_thread(
-            client.update_item, TableName=table, Key=key,
+            client.update_item,
+            TableName=table,
+            Key=key,
             ConditionExpression="lease_token = :token",
             UpdateExpression="SET #s = :sent, sent_at = :now REMOVE lease_token, lease_until",
             ExpressionAttributeNames={"#s": "state"},
-            ExpressionAttributeValues=encode({":token": token, ":sent": "sent", ":now": int(time.time())}),
+            ExpressionAttributeValues=encode(
+                {":token": token, ":sent": "sent", ":now": int(time.time())}
+            ),
         )
 
 
 async def drain(client, table, producer, stop):
     options = dict(
-        TableName=table, Limit=100, ProjectionExpression="PK, SK",
+        TableName=table,
+        Limit=100,
+        ProjectionExpression="PK, SK",
         FilterExpression="begins_with(SK, :prefix) AND #s = :pending",
         ExpressionAttributeNames={"#s": "state"},
         ExpressionAttributeValues=encode({":prefix": "OUTBOX#", ":pending": "pending"}),
@@ -101,7 +130,9 @@ async def main():
     client = boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     async with AIOKafkaProducer(
-        bootstrap_servers=KAFKA_BROKER, acks="all", enable_idempotence=True,
+        bootstrap_servers=KAFKA_BROKER,
+        acks="all",
+        enable_idempotence=True,
         key_serializer=lambda key: key.encode(),
         value_serializer=lambda event: json.dumps(event).encode(),
     ) as producer:

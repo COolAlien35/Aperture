@@ -89,7 +89,8 @@ async def get_producer() -> AIOKafkaProducer | None:
             )
         except (KafkaConnectionError, KafkaError, Exception) as exc:
             logger.warning(
-                "[Kafka] Producer init failed — events will be dropped: %s", type(exc).__name__
+                "[Kafka] Producer init failed — events will be dropped: %s",
+                type(exc).__name__,
             )
             _producer = None
 

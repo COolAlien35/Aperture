@@ -1,4 +1,5 @@
 """Retry durable provider evidence. Age alone never releases a hold."""
+
 import argparse
 import logging
 import os
@@ -26,29 +27,37 @@ def recover(client, table, key, now):
             return "waiting"
         if row.get("reason") != "provider_evidence_missing":
             client.update_item(
-                TableName=table, Key=key,
+                TableName=table,
+                Key=key,
                 ConditionExpression=(
                     "#s = :held AND attribute_not_exists(reported_input) "
                     "AND attribute_not_exists(reported_output)"
                 ),
                 UpdateExpression="SET reason = :reason, recovery_owner = :owner, flagged_at = :now",
                 ExpressionAttributeNames={"#s": "state"},
-                ExpressionAttributeValues=encode({
-                    ":held": "held", ":reason": "provider_evidence_missing",
-                    ":owner": "billing-operations", ":now": now.isoformat(),
-                }),
+                ExpressionAttributeValues=encode(
+                    {
+                        ":held": "held",
+                        ":reason": "provider_evidence_missing",
+                        ":owner": "billing-operations",
+                        ":now": now.isoformat(),
+                    }
+                ),
             )
         return "review"
 
     hold = restore_hold(row)
-    cost = hold.settle(client, table, integer(row["reported_input"]), integer(row["reported_output"]))
+    cost = hold.settle(
+        client, table, integer(row["reported_input"]), integer(row["reported_output"])
+    )
     return "settled" if cost is not None else "review"
 
 
 def run_once(client, table):
     counts = dict(settled=0, review=0, waiting=0, closed=0, failed=0)
     pages = client.get_paginator("scan").paginate(
-        TableName=table, ProjectionExpression="PK, SK",
+        TableName=table,
+        ProjectionExpression="PK, SK",
         FilterExpression="begins_with(SK, :prefix) AND #s = :held",
         ExpressionAttributeNames={"#s": "state"},
         ExpressionAttributeValues=encode({":prefix": "ATTEMPT#", ":held": "held"}),

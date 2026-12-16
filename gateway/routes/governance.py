@@ -1,7 +1,7 @@
 import asyncio
 import os
 from gateway.budget.resolution import Resolution, resolve
-from fastapi import APIRouter, Request, HTTPException, Depends
+from fastapi import APIRouter, Request, HTTPException
 from typing import List, Optional
 import logging
 
@@ -279,8 +279,13 @@ async def resolve_hold(attempt_id: str, body: Resolution, request: Request):
     team = authenticated_team(request, None)
     try:
         return await asyncio.to_thread(
-            resolve, request.app.state.dynamo, os.getenv("DYNAMODB_TABLE", "aperture_data"),
-            team, attempt_id, request.state.key_id, body,
+            resolve,
+            request.app.state.dynamo,
+            os.getenv("DYNAMODB_TABLE", "aperture_data"),
+            team,
+            attempt_id,
+            request.state.key_id,
+            body,
         )
     except HTTPException:
         raise

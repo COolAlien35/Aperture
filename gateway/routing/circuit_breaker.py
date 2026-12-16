@@ -213,7 +213,6 @@ async def call_openai_fallback(
         "Content-Type": "application/json",
     }
 
-
     timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
 
     try:
@@ -238,7 +237,9 @@ async def call_openai_fallback(
             from gateway.budget.ledger import settle_usage
 
             usage = response_data.get("usage") or {}
-            await settle_usage(request, usage.get("prompt_tokens"), usage.get("completion_tokens"))
+            await settle_usage(
+                request, usage.get("prompt_tokens"), usage.get("completion_tokens")
+            )
 
             # Add aperture metadata
             response_data["_aperture"] = {
@@ -251,8 +252,14 @@ async def call_openai_fallback(
 
     except limits.ResponseLimitError:
         return JSONResponse(
-            status_code=502, content={"error": {"type": "server_error",
-                "code": "provider_response_limit", "message": "Unsupported provider response."}},
+            status_code=502,
+            content={
+                "error": {
+                    "type": "server_error",
+                    "code": "provider_response_limit",
+                    "message": "Unsupported provider response.",
+                }
+            },
         )
     except httpx.ConnectError:
         logger.error("Failed to connect to OpenAI (fallback)")

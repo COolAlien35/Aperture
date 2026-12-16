@@ -51,8 +51,6 @@ from gateway.routes.keys import router as keys_router
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-from fastapi.middleware.cors import CORSMiddleware
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -61,7 +59,9 @@ async def lifespan(app: FastAPI):
     app.state.redis = redis.from_url(redis_url, decode_responses=True)
 
     # Initialize DynamoDB client (Team C dependency)
-    dynamodb_endpoint = os.getenv("DYNAMODB_ENDPOINT", os.getenv("DYNAMODB_URL", "http://localhost:8001"))
+    dynamodb_endpoint = os.getenv(
+        "DYNAMODB_ENDPOINT", os.getenv("DYNAMODB_URL", "http://localhost:8001")
+    )
     app.state.dynamo = boto3.client(
         "dynamodb",
         endpoint_url=dynamodb_endpoint,
@@ -103,9 +103,11 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        origin.strip() for origin in os.getenv(
+        origin.strip()
+        for origin in os.getenv(
             "DASHBOARD_ORIGINS", "http://localhost:3000,http://localhost:5173"
-        ).split(",") if origin.strip() not in ("", "*")
+        ).split(",")
+        if origin.strip() not in ("", "*")
     ],
     allow_credentials=False,
     allow_methods=["*"],
@@ -157,8 +159,12 @@ class RequestMetadata:
 
         if not metrics:
             return await self.app(scope, receive, send_with_metadata)
-        with operation("gateway", "chat", kind=trace.SpanKind.SERVER,
-                       request_id=state["request_id"]) as record:
+        with operation(
+            "gateway",
+            "chat",
+            kind=trace.SpanKind.SERVER,
+            request_id=state["request_id"],
+        ) as record:
             try:
                 await self.app(scope, receive, send_with_metadata)
                 record["status"] = metrics.status
@@ -286,12 +292,15 @@ async def chat_completions(request: Request):
     async with lookup(request, chat_request, anthropic_payload) as (hit, entry):
         if hit is not None:
             return hit
-        response = await dispatch(request, body, anthropic_payload, original_model, is_streaming)
+        response = await dispatch(
+            request, body, anthropic_payload, original_model, is_streaming
+        )
         if entry is not None:
             response.headers["X-Aperture-Cache"] = "miss"
-            if request.state.billing_route[0] == "anthropic" and getattr(
-                request.state, "settlement_pending", True
-            ) is False:
+            if (
+                request.state.billing_route[0] == "anthropic"
+                and getattr(request.state, "settlement_pending", True) is False
+            ):
                 entry.save(response)
         return response
 
@@ -302,8 +311,13 @@ async def dispatch(request, body, anthropic_payload, original_model, is_streamin
     use_fallback = permit is None
     if use_fallback and is_streaming:
         return JSONResponse(
-            content={"error": {"message": "Streaming provider unavailable",
-                               "type": "server_error", "code": "streaming_unavailable"}},
+            content={
+                "error": {
+                    "message": "Streaming provider unavailable",
+                    "type": "server_error",
+                    "code": "streaming_unavailable",
+                }
+            },
             status_code=503,
         )
 
@@ -331,11 +345,15 @@ async def dispatch(request, body, anthropic_payload, original_model, is_streamin
     request.state.provider_permit = permit
     try:
         if is_streaming:
-            return await call_anthropic_streaming(request, anthropic_payload, original_model)
+            return await call_anthropic_streaming(
+                request, anthropic_payload, original_model
+            )
         if use_fallback:
             response = await call_openai_fallback(request, body)
         else:
-            response = await call_anthropic_non_streaming(request, anthropic_payload, original_model)
+            response = await call_anthropic_non_streaming(
+                request, anthropic_payload, original_model
+            )
         await permit.finish(response.status_code)
         return response
     except Exception:

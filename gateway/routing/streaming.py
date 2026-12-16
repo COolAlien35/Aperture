@@ -128,9 +128,7 @@ async def call_anthropic_non_streaming(
 
             # ── Handle Anthropic errors ──
             if response.status_code != 200:
-                logger.warning(
-                    f"Anthropic API error: status={response.status_code}"
-                )
+                logger.warning(f"Anthropic API error: status={response.status_code}")
                 error_body, error_status = translate_error_from_anthropic(
                     response_data, response.status_code
                 )
@@ -179,8 +177,14 @@ async def call_anthropic_non_streaming(
 
     except limits.ResponseLimitError:
         return JSONResponse(
-            status_code=502, content={"error": {"type": "server_error",
-                "code": "provider_response_limit", "message": "Unsupported provider response."}},
+            status_code=502,
+            content={
+                "error": {
+                    "type": "server_error",
+                    "code": "provider_response_limit",
+                    "message": "Unsupported provider response.",
+                }
+            },
         )
     except httpx.ConnectError as e:
         logger.error("Failed to connect to Anthropic: %s", type(e).__name__)
@@ -281,7 +285,6 @@ async def call_anthropic_streaming(
                     json=anthropic_payload,
                     extensions={"sse": True},
                 ) as (response, expires):
-
                     # ── Handle non-200 responses ──
                     if response.status_code != 200:
                         outcome = response.status_code
@@ -407,7 +410,9 @@ async def call_anthropic_streaming(
                         # Stream is done
                         elif event_type == "message_stop":
                             if finish_reason is None:
-                                raise httpx.RemoteProtocolError("Missing final message delta")
+                                raise httpx.RemoteProtocolError(
+                                    "Missing final message delta"
+                                )
                             stream_status = "success"
                             outcome = 200
                             yield "data: [DONE]\n\n"
@@ -433,11 +438,16 @@ async def call_anthropic_streaming(
                 code = "stream_interrupted"
             logger.warning("Provider stream failed (%s)", code)
             chunk = {
-                "id": response_id, "object": "chat.completion.chunk",
-                "model": original_model, "created": int(time.time()),
+                "id": response_id,
+                "object": "chat.completion.chunk",
+                "model": original_model,
+                "created": int(time.time()),
                 "choices": [{"index": 0, "delta": {}, "finish_reason": "error"}],
-                "_error": {"type": "server_error", "code": code,
-                           "message": "Provider stream did not complete."},
+                "_error": {
+                    "type": "server_error",
+                    "code": code,
+                    "message": "Provider stream did not complete.",
+                },
             }
             yield f"data: {json.dumps(chunk)}\n\n"
             yield "data: [DONE]\n\n"
@@ -452,8 +462,13 @@ async def call_anthropic_streaming(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 status=stream_status,
-                usage_source=("provider" if provider_input and provider_output
-                              else "estimated" if completion_tokens else "unknown"),
+                usage_source=(
+                    "provider"
+                    if provider_input and provider_output
+                    else "estimated"
+                    if completion_tokens
+                    else "unknown"
+                ),
             )
 
     return limits.BoundedStream(

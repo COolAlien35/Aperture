@@ -1,4 +1,5 @@
 """Allowlisted operation records and W3C trace context for durable work."""
+
 import json
 import logging
 import os
@@ -32,11 +33,16 @@ def tracer(component):
     except ValueError:
         ratio = 0.0
         logging.warning("Invalid trace sampling ratio, disabling root sampling")
-    provider = TracerProvider(resource=Resource({"service.name": "aperture-" + component}),
-                              sampler=ParentBased(TraceIdRatioBased(ratio)))
+    provider = TracerProvider(
+        resource=Resource({"service.name": "aperture-" + component}),
+        sampler=ParentBased(TraceIdRatioBased(ratio)),
+    )
     if os.getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"):
         try:
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+                OTLPSpanExporter,
+            )
+
             provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
         except Exception:
             logging.warning("Trace exporter initialization failed")
@@ -62,21 +68,47 @@ def kafka_parent(headers):
 
 
 @contextmanager
-def operation(component, name, *, kind=trace.SpanKind.INTERNAL, parent=None,
-              request_id=None, event_id=None):
+def operation(
+    component,
+    name,
+    *,
+    kind=trace.SpanKind.INTERNAL,
+    parent=None,
+    request_id=None,
+    event_id=None,
+):
     context = None
-    if kind in (trace.SpanKind.SERVER, trace.SpanKind.PRODUCER, trace.SpanKind.CONSUMER):
+    if kind in (
+        trace.SpanKind.SERVER,
+        trace.SpanKind.PRODUCER,
+        trace.SpanKind.CONSUMER,
+    ):
         # Public requests always start a new trace. Only resume a durable internal parent.
-        carrier = {"traceparent": parent} if isinstance(parent, str) and len(parent) == 55 else {}
+        carrier = (
+            {"traceparent": parent}
+            if isinstance(parent, str) and len(parent) == 55
+            else {}
+        )
         context = propagator.extract(carrier, context=Context())
     started = time.monotonic()
     with tracer(component).start_as_current_span(
-        name, kind=kind, context=context, record_exception=False, set_status_on_exception=False
+        name,
+        kind=kind,
+        context=context,
+        record_exception=False,
+        set_status_on_exception=False,
     ) as span:
         ids = span.get_span_context()
-        record = dict(component=component, operation=name, trace_id=f"{ids.trace_id:032x}",
-                      span_id=f"{ids.span_id:016x}", outcome="success")
-        if request_id and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", request_id):
+        record = dict(
+            component=component,
+            operation=name,
+            trace_id=f"{ids.trace_id:032x}",
+            span_id=f"{ids.span_id:016x}",
+            outcome="success",
+        )
+        if request_id and re.fullmatch(
+            r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", request_id
+        ):
             record["request_id"] = request_id
             if event_id == request_id + "#settled":
                 record.update(attempt_id=request_id, event_id=event_id)
@@ -88,7 +120,14 @@ def operation(component, name, *, kind=trace.SpanKind.INTERNAL, parent=None,
         finally:
             if record["outcome"] in ("error", "partial"):
                 span.set_status(trace.StatusCode.ERROR)
-            for key in ("request_id", "event_id", "attempt_id", "outcome", "reason", "status"):
+            for key in (
+                "request_id",
+                "event_id",
+                "attempt_id",
+                "outcome",
+                "reason",
+                "status",
+            ):
                 if key in record:
                     span.set_attribute("aperture." + key, record[key])
             record["duration_ms"] = round((time.monotonic() - started) * 1000, 3)

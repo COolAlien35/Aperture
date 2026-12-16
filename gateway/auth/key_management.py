@@ -1,4 +1,5 @@
 """Virtual keys use 256 random bits and a one-way, versioned lookup identifier."""
+
 import asyncio
 import hashlib
 import re
@@ -37,7 +38,9 @@ async def get_key_metadata(redis_client, dynamodb_client, table_name, key_id):
         return None
     return {
         "key_id": identifier,
-        "monthly_limit_nano": int(item["monthly_limit_nano"]["N"]) if "monthly_limit_nano" in item else None,
+        "monthly_limit_nano": int(item["monthly_limit_nano"]["N"])
+        if "monthly_limit_nano" in item
+        else None,
         "team_id": item.get("team_id", {}).get("S"),
         "role": item.get("role", {}).get("S"),
         "status": "active",

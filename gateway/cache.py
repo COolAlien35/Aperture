@@ -1,4 +1,5 @@
 """Explicit, short-lived reuse of deterministic text completions."""
+
 import asyncio
 import hashlib
 import hmac
@@ -46,7 +47,9 @@ class Entry:
     value: str = ""
 
     def signature(self, text):
-        return hmac.new(self.secret, (self.digest + text).encode(), hashlib.sha256).hexdigest()
+        return hmac.new(
+            self.secret, (self.digest + text).encode(), hashlib.sha256
+        ).hexdigest()
 
     def save(self, response):
         if response.status_code != 200 or len(response.body) > MAX_BYTES:
@@ -62,7 +65,9 @@ class Entry:
 
     def read(self, value):
         text = value[128:]
-        if not text or not hmac.compare_digest(value[64:128].encode(), self.signature(text).encode()):
+        if not text or not hmac.compare_digest(
+            value[64:128].encode(), self.signature(text).encode()
+        ):
             return None
         if not self.vector:
             return text, "exact", 1.0
@@ -79,9 +84,14 @@ def identify(request, chat, payload):
     secret = os.getenv("APERTURE_CACHE_SECRET", "").encode()
     directives = request.headers.get("cache-control", "").lower()
     mode = request.headers.get("x-aperture-cache")
-    if (len(secret) < 32 or mode not in ("exact", "semantic")
-            or "no-store" in directives or "no-cache" in directives
-            or chat.stream or chat.temperature != 0):
+    if (
+        len(secret) < 32
+        or mode not in ("exact", "semantic")
+        or "no-store" in directives
+        or "no-cache" in directives
+        or chat.stream
+        or chat.temperature != 0
+    ):
         return None
     scope = [request.state.team_id, request.state.key_id, request.state.role]
     namespace = hmac.new(secret, json.dumps(scope).encode(), hashlib.sha256).hexdigest()
@@ -89,13 +99,18 @@ def identify(request, chat, payload):
     policy = os.getenv("APERTURE_CACHE_VERSION", "1")
 
     def digest_for(*parts):
-        canonical = json.dumps([scope, "anthropic", policy, *parts],
-                               sort_keys=True, separators=(",", ":"))
+        canonical = json.dumps(
+            [scope, "anthropic", policy, *parts], sort_keys=True, separators=(",", ":")
+        )
         return hmac.new(secret, canonical.encode(), hashlib.sha256).hexdigest()
 
     digest = digest_for("text-v1", validated, payload)
     if mode == "semantic":
-        if len(chat.messages) != 1 or chat.messages[0].role != "user" or chat.stop is not None:
+        if (
+            len(chat.messages) != 1
+            or chat.messages[0].role != "user"
+            or chat.stop is not None
+        ):
             return None
         vector = semantic.features(chat.messages[0].content)
         minimum = semantic.threshold()
@@ -104,7 +119,9 @@ def identify(request, chat, payload):
         validated.pop("messages")
         options = {key: value for key, value in payload.items() if key != "messages"}
         group = digest_for(semantic.VERSION, validated, options, vector[0])
-        return Entry(secret, group, "cache:{" + namespace + "}:", vector, digest, minimum)
+        return Entry(
+            secret, group, "cache:{" + namespace + "}:", vector, digest, minimum
+        )
     return Entry(secret, digest, "cache:{" + namespace + "}:")
 
 
@@ -118,21 +135,38 @@ async def audited_hit(request, model, text, kind, score):
             Item={
                 "PK": {"S": "TEAM#" + state.team_id},
                 "SK": {"S": "CACHE_HIT#" + state.request_id},
-                "key_id": {"S": state.key_id}, "model": {"S": model},
-                "kind": {"S": kind}, "score": {"N": str(score)}, "cost_nano": {"N": "0"},
+                "key_id": {"S": state.key_id},
+                "model": {"S": model},
+                "kind": {"S": kind},
+                "score": {"N": str(score)},
+                "cost_nano": {"N": "0"},
                 "created_at": {"N": str(int(time.time()))},
             },
         )
     except Exception:
         raise HTTPException(503, "Cache audit unavailable") from None
-    return JSONResponse({
-        "id": "chatcmpl-" + state.request_id, "created": int(time.time()),
-        "model": model, "object": "chat.completion",
-        "choices": [{"index": 0, "finish_reason": "stop",
-                     "message": {"role": "assistant", "content": text}}],
-        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-        "_aperture": {"request_id": state.request_id, "cache": kind, "score": score},
-    }, headers={"X-Aperture-Cache": "hit", "Cache-Control": "no-store"})
+    return JSONResponse(
+        {
+            "id": "chatcmpl-" + state.request_id,
+            "created": int(time.time()),
+            "model": model,
+            "object": "chat.completion",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": text},
+                }
+            ],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+            "_aperture": {
+                "request_id": state.request_id,
+                "cache": kind,
+                "score": score,
+            },
+        },
+        headers={"X-Aperture-Cache": "hit", "Cache-Control": "no-store"},
+    )
 
 
 @asynccontextmanager
@@ -147,7 +181,9 @@ async def lookup(request, chat, payload):
     lock = slot + ":lock"
     token = uuid4().hex
     try:
-        result = await store.eval(ADMIT, 3, entry.prefix + "rate", slot, lock, entry.digest, token)
+        result = await store.eval(
+            ADMIT, 3, entry.prefix + "rate", slot, lock, entry.digest, token
+        )
     except RedisError:
         result = ["bypass"]
     if result[0] in ("limited", "busy"):

@@ -1,4 +1,5 @@
 """Resolve one flagged attempt using independently verified billing evidence."""
+
 from typing import Literal
 
 from boto3.dynamodb.types import TypeDeserializer
@@ -37,8 +38,11 @@ def resolve(client, table, team, attempt, actor, decision):
     inputs, outputs = decision.input_tokens, decision.output_tokens
     if inputs > hold.price.max_input_tokens or outputs > hold.output_limit:
         raise HTTPException(422, "Counts exceed the reserved bounds")
-    audit = {"actor_key_id": actor, "decision": decision.decision,
-             "evidence_ref": decision.evidence_ref}
+    audit = {
+        "actor_key_id": actor,
+        "decision": decision.decision,
+        "evidence_ref": decision.evidence_ref,
+    }
     try:
         hold.commit_settlement(client, table, inputs, outputs, audit)
     except ClientError as exc:
@@ -46,4 +50,8 @@ def resolve(client, table, team, attempt, actor, decision):
         if any(r.get("Code") == "ConditionalCheckFailed" for r in reasons):
             raise HTTPException(409, "Resolution conflicts with ledger state") from None
         raise
-    return {"attempt_id": attempt, "state": "settled", "cost_nano": hold.price.charge(inputs, outputs)}
+    return {
+        "attempt_id": attempt,
+        "state": "settled",
+        "cost_nano": hold.price.charge(inputs, outputs),
+    }

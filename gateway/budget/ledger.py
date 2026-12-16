@@ -1,4 +1,5 @@
 """Durable attempt holds. All ledger amounts are integer nano-USD."""
+
 import asyncio
 import json
 import os
@@ -75,43 +76,68 @@ class Hold:
                 if delta > limit:
                     raise HTTPException(402, "Key budget exceeded")
                 values.update({":limit": limit, ":remaining": limit - delta})
-                condition += (" AND monthly_limit_nano = :limit AND "
-                              "(attribute_not_exists(#used) OR #used <= :remaining)")
+                condition += (
+                    " AND monthly_limit_nano = :limit AND "
+                    "(attribute_not_exists(#used) OR #used <= :remaining)"
+                )
         else:
             values[":held"] = self.amount
             condition += " AND #used >= :held"
-        return {"Update": {
-            "TableName": table, "Key": encode({"PK": "KEY#" + self.key_id, "SK": "METADATA"}),
-            "UpdateExpression": "ADD #used :delta", "ConditionExpression": condition,
-            "ExpressionAttributeNames": names, "ExpressionAttributeValues": encode(values),
-        }}
+        return {
+            "Update": {
+                "TableName": table,
+                "Key": encode({"PK": "KEY#" + self.key_id, "SK": "METADATA"}),
+                "UpdateExpression": "ADD #used :delta",
+                "ConditionExpression": condition,
+                "ExpressionAttributeNames": names,
+                "ExpressionAttributeValues": encode(values),
+            }
+        }
 
     def reserve(self, client, table, key_limit=None):
         now = datetime.now(timezone.utc).isoformat()
         item = {
             **self.key("ATTEMPT#" + self.attempt),
-            **asdict(self), "price": self.price.model_dump(),
-            "held_nano": self.amount, "created_at": now, "state": "held",
-            "reason": "awaiting_provider_confirmation", "recovery_owner": "billing-operations",
+            **asdict(self),
+            "price": self.price.model_dump(),
+            "held_nano": self.amount,
+            "created_at": now,
+            "state": "held",
+            "reason": "awaiting_provider_confirmation",
+            "recovery_owner": "billing-operations",
         }
         update = {
-            "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
+            "TableName": table,
+            "Key": encode(self.key("BUDGET#" + self.month)),
             "UpdateExpression": "ADD available_nano :debit, reserved_nano :amount",
             "ConditionExpression": "available_nano >= :amount",
-            "ExpressionAttributeValues": encode({":amount": self.amount, ":debit": -self.amount}),
+            "ExpressionAttributeValues": encode(
+                {":amount": self.amount, ":debit": -self.amount}
+            ),
         }
-        put = {"TableName": table, "Item": encode(item),
-               "ConditionExpression": "attribute_not_exists(PK)"}
+        put = {
+            "TableName": table,
+            "Item": encode(item),
+            "ConditionExpression": "attribute_not_exists(PK)",
+        }
         try:
-            client.transact_write_items(TransactItems=[
-                {"Update": update}, {"Put": put}, self.key_balance(table, self.amount, key_limit),
-            ])
+            client.transact_write_items(
+                TransactItems=[
+                    {"Update": update},
+                    {"Put": put},
+                    self.key_balance(table, self.amount, key_limit),
+                ]
+            )
         except ClientError as exc:
             reasons = exc.response.get("CancellationReasons") or []
             if len(reasons) > 2 and reasons[2].get("Code") == "ConditionalCheckFailed":
-                raise HTTPException(402, "Key budget or authorization changed") from None
+                raise HTTPException(
+                    402, "Key budget or authorization changed"
+                ) from None
             if reasons and reasons[0].get("Code") == "ConditionalCheckFailed":
-                raise HTTPException(402, "Monthly budget unavailable or exhausted") from None
+                raise HTTPException(
+                    402, "Monthly budget unavailable or exhausted"
+                ) from None
             raise
 
     def settle(self, client, table, inputs, outputs):
@@ -122,7 +148,8 @@ class Hold:
         # Persist the provider evidence independently so a failed transaction
         # can be retried after a gateway restart without repeating inference.
         client.update_item(
-            TableName=table, Key=encode(self.key("ATTEMPT#" + self.attempt)),
+            TableName=table,
+            Key=encode(self.key("ATTEMPT#" + self.attempt)),
             UpdateExpression="SET reported_input = :i, reported_output = :o, reason = :reason",
             ConditionExpression=(
                 "#s = :held AND held_nano = :amount AND #m = :month AND "
@@ -130,47 +157,76 @@ class Hold:
                 "OR (reported_input = :i AND reported_output = :o))"
             ),
             ExpressionAttributeNames={"#s": "state", "#m": "month"},
-            ExpressionAttributeValues=encode({
-                ":held": "held", ":amount": self.amount, ":month": self.month,
-                ":i": inputs, ":o": outputs, ":reason": "settlement_pending",
-            }),
+            ExpressionAttributeValues=encode(
+                {
+                    ":held": "held",
+                    ":amount": self.amount,
+                    ":month": self.month,
+                    ":i": inputs,
+                    ":o": outputs,
+                    ":reason": "settlement_pending",
+                }
+            ),
         )
         return self.commit_settlement(client, table, inputs, outputs)
 
     def commit_settlement(self, client, table, inputs, outputs, audit=None):
         cost = self.price.charge(inputs, outputs)
         update = {
-            "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
+            "TableName": table,
+            "Key": encode(self.key("BUDGET#" + self.month)),
             "UpdateExpression": "ADD reserved_nano :debit, settled_nano :cost, available_nano :refund",
             "ConditionExpression": "reserved_nano >= :held AND attribute_exists(available_nano)",
-            "ExpressionAttributeValues": encode({
-                ":held": self.amount, ":debit": -self.amount,
-                ":cost": cost, ":refund": self.amount - cost,
-            }),
+            "ExpressionAttributeValues": encode(
+                {
+                    ":held": self.amount,
+                    ":debit": -self.amount,
+                    ":cost": cost,
+                    ":refund": self.amount - cost,
+                }
+            ),
         }
         attempt = {
-            "TableName": table, "Key": encode(self.key("ATTEMPT#" + self.attempt)),
+            "TableName": table,
+            "Key": encode(self.key("ATTEMPT#" + self.attempt)),
             "UpdateExpression": "SET #s = :done, cost_nano = :cost, input_tokens = :i, output_tokens = :o REMOVE reason",
             "ConditionExpression": "#s = :held AND held_nano = :amount AND #m = :month AND reported_input = :i AND reported_output = :o",
             "ExpressionAttributeNames": {"#s": "state", "#m": "month"},
-            "ExpressionAttributeValues": encode({
-                ":held": "held", ":done": "settled", ":cost": cost, ":amount": self.amount,
-                ":i": inputs, ":o": outputs, ":month": self.month,
-            }),
+            "ExpressionAttributeValues": encode(
+                {
+                    ":held": "held",
+                    ":done": "settled",
+                    ":cost": cost,
+                    ":amount": self.amount,
+                    ":i": inputs,
+                    ":o": outputs,
+                    ":month": self.month,
+                }
+            ),
         }
         outbox = {
             "TableName": table,
             "ConditionExpression": "attribute_not_exists(PK)",
-            "Item": encode({
-                **self.key("OUTBOX#" + self.attempt),
-                **({"traceparent": self.traceparent} if self.traceparent else {}),
-                "event_id": self.attempt + "#settled", "attempt_id": self.attempt,
-                "team_id": self.team, "month": self.month, "provider": self.provider,
-                "key_id": self.key_id, "held_nano": self.amount,
-                "model": self.model, "price_version": self.price.version,
-                "cost_nano": cost, "input_tokens": inputs, "output_tokens": outputs,
-                "created_at": datetime.now(timezone.utc).isoformat(), "state": "pending",
-            }),
+            "Item": encode(
+                {
+                    **self.key("OUTBOX#" + self.attempt),
+                    **({"traceparent": self.traceparent} if self.traceparent else {}),
+                    "event_id": self.attempt + "#settled",
+                    "attempt_id": self.attempt,
+                    "team_id": self.team,
+                    "month": self.month,
+                    "provider": self.provider,
+                    "key_id": self.key_id,
+                    "held_nano": self.amount,
+                    "model": self.model,
+                    "price_version": self.price.version,
+                    "cost_nano": cost,
+                    "input_tokens": inputs,
+                    "output_tokens": outputs,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "state": "pending",
+                }
+            ),
         }
         writes = [{"Update": update}, {"Update": attempt}, {"Put": outbox}]
         if self.track_key:
@@ -181,17 +237,30 @@ class Hold:
                 "reason = :missing AND attribute_exists(flagged_at) AND "
                 "attribute_not_exists(reported_input) AND attribute_not_exists(reported_output)"
             )
-            attempt["ExpressionAttributeValues"][":missing"] = {"S": "provider_evidence_missing"}
+            attempt["ExpressionAttributeValues"][":missing"] = {
+                "S": "provider_evidence_missing"
+            }
             outbox["Item"]["usage_source"] = {"S": "admin"}
-            writes.append({"Put": {
-                "TableName": table, "ConditionExpression": "attribute_not_exists(PK)",
-                "Item": encode({
-                    **self.key("RESOLUTION#" + self.attempt), **audit,
-                    "month": self.month, "held_nano": self.amount, "cost_nano": cost,
-                    "input_tokens": inputs, "output_tokens": outputs,
-                    "resolved_at": datetime.now(timezone.utc).isoformat(),
-                }),
-            }})
+            writes.append(
+                {
+                    "Put": {
+                        "TableName": table,
+                        "ConditionExpression": "attribute_not_exists(PK)",
+                        "Item": encode(
+                            {
+                                **self.key("RESOLUTION#" + self.attempt),
+                                **audit,
+                                "month": self.month,
+                                "held_nano": self.amount,
+                                "cost_nano": cost,
+                                "input_tokens": inputs,
+                                "output_tokens": outputs,
+                                "resolved_at": datetime.now(timezone.utc).isoformat(),
+                            }
+                        ),
+                    }
+                }
+            )
         client.transact_write_items(TransactItems=writes)
         return Decimal(cost).scaleb(-9)
 
@@ -205,13 +274,23 @@ def integer(value):
 def restore_hold(row):
     rates = row["price"]
     price = Price(
-        version=rates["version"], input_nano=integer(rates["input_nano"]),
+        version=rates["version"],
+        input_nano=integer(rates["input_nano"]),
         output_nano=integer(rates["output_nano"]),
         max_input_tokens=integer(rates["max_input_tokens"]),
     )
-    hold = Hold(row["team"], row["attempt"], row["provider"], row["model"],
-                row["month"], integer(row["output_limit"]), price, row["key_id"], row.get("track_key", False),
-                row.get("traceparent"))
+    hold = Hold(
+        row["team"],
+        row["attempt"],
+        row["provider"],
+        row["model"],
+        row["month"],
+        integer(row["output_limit"]),
+        price,
+        row["key_id"],
+        row.get("track_key", False),
+        row.get("traceparent"),
+    )
     if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
         raise ValueError("Mismatched attempt identity")
     if hold.amount != row["held_nano"]:
@@ -225,8 +304,13 @@ async def settle_usage(request, inputs, outputs):
         return
     try:
         with operation("gateway", "dynamodb.settle", request_id=hold.attempt) as record:
-            cost = await asyncio.to_thread(hold.settle, request.app.state.dynamo,
-                                           request.state.budget_table, inputs, outputs)
+            cost = await asyncio.to_thread(
+                hold.settle,
+                request.app.state.dynamo,
+                request.state.budget_table,
+                inputs,
+                outputs,
+            )
             if cost is None:
                 record["outcome"] = "pending"
     except Exception:

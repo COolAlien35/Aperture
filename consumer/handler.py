@@ -1,4 +1,5 @@
 """Atomically project each immutable usage event into the reporting table."""
+
 import asyncio
 import hashlib
 from datetime import datetime, timedelta, timezone
@@ -29,7 +30,9 @@ def project(client, table, event):
     try:
         created = datetime.fromisoformat(event.timestamp)
         if created.tzinfo is not None and created <= projected:
-            item["reporting_lag_ms"] = (projected - created) // timedelta(milliseconds=1)
+            item["reporting_lag_ms"] = (projected - created) // timedelta(
+                milliseconds=1
+            )
     except ValueError:
         pass  # Legacy timestamps may have no usable clock.
     item["SK"] += "#" + event.request_id
@@ -38,10 +41,16 @@ def project(client, table, event):
     optional = {"event_id", "reservation_month", "cost_nano"}
     omitted = {name for name in optional if getattr(event, name) is None}
     digest = hashlib.sha256(event.model_dump_json(exclude=omitted).encode()).hexdigest()
-    guard = {"TableName": table, "Item": _values(dict(marker, digest=digest)),
-             "ConditionExpression": "attribute_not_exists(PK)"}
-    log = {"TableName": table, "Item": _values(item),
-           "ConditionExpression": "attribute_not_exists(PK)"}
+    guard = {
+        "TableName": table,
+        "Item": _values(dict(marker, digest=digest)),
+        "ConditionExpression": "attribute_not_exists(PK)",
+    }
+    log = {
+        "TableName": table,
+        "Item": _values(item),
+        "ConditionExpression": "attribute_not_exists(PK)",
+    }
     increments = ["total_requests :one", "total_tokens :tokens"]
     values = {":one": 1, ":tokens": event.total_tokens}
     if event.status == "blocked":
@@ -53,7 +62,12 @@ def project(client, table, event):
         values[":cost"] = item["actual_cost_usd"]
     aggregate = {
         "TableName": table,
-        "Key": _values({"PK": marker["PK"], "SK": "SPEND#" + (event.reservation_month or event.timestamp[:7])}),
+        "Key": _values(
+            {
+                "PK": marker["PK"],
+                "SK": "SPEND#" + (event.reservation_month or event.timestamp[:7]),
+            }
+        ),
         "UpdateExpression": "ADD " + ", ".join(increments),
         "ExpressionAttributeValues": _values(values),
     }
@@ -63,16 +77,25 @@ def project(client, table, event):
         "ConditionExpression": "attribute_not_exists(PK)",
     }
     try:
-        client.transact_write_items(TransactItems=[
-            {"ConditionCheck": legacy_guard}, {"Put": guard}, {"Put": log}, {"Update": aggregate},
-        ])
+        client.transact_write_items(
+            TransactItems=[
+                {"ConditionCheck": legacy_guard},
+                {"Put": guard},
+                {"Put": log},
+                {"Update": aggregate},
+            ]
+        )
     except ClientError as exc:
         if exc.response["Error"]["Code"] != "TransactionCanceledException":
             raise
-        saved = client.get_item(TableName=table, Key=_values(marker), ConsistentRead=True)
+        saved = client.get_item(
+            TableName=table, Key=_values(marker), ConsistentRead=True
+        )
         if saved.get("Item", {}).get("digest") != {"S": digest}:
             raise
 
 
 async def handle_event(event: UsageEvent):
-    await asyncio.to_thread(project, _client(), os.getenv("DYNAMODB_TABLE", "aperture_data"), event)
+    await asyncio.to_thread(
+        project, _client(), os.getenv("DYNAMODB_TABLE", "aperture_data"), event
+    )

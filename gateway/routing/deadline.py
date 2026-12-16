@@ -1,4 +1,5 @@
 """One monotonic deadline per provider dispatch, including connection retries."""
+
 import asyncio
 import random
 import time
@@ -16,7 +17,9 @@ async def _connect(operation, deadline, provider, mode):
     started = time.monotonic()
     outcome = "error"
     try:
-        with observe("gateway", provider + "." + mode, kind=trace.SpanKind.CLIENT) as record:
+        with observe(
+            "gateway", provider + "." + mode, kind=trace.SpanKind.CLIENT
+        ) as record:
             response = await _retry(operation, deadline, provider, mode)
             status = response.status_code
             outcome = "429" if status == 429 else f"{status // 100}xx"
@@ -51,13 +54,16 @@ async def _retry(operation, deadline, provider, mode):
 
 async def post(client, url, *, provider="anthropic", **kwargs):
     deadline = asyncio.get_running_loop().time() + PROVIDER_SECONDS
-    return await _connect(lambda: client.post(url, **kwargs), deadline, provider, "json")
+    return await _connect(
+        lambda: client.post(url, **kwargs), deadline, provider, "json"
+    )
 
 
 @asynccontextmanager
 async def open_stream(client, url, *, provider="anthropic", **kwargs):
     deadline = asyncio.get_running_loop().time() + PROVIDER_SECONDS
     async with AsyncExitStack() as stack:
+
         def enter():
             return stack.enter_async_context(client.stream("POST", url, **kwargs))
 

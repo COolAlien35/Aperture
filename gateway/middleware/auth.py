@@ -29,7 +29,10 @@ async def auth_middleware(request: Request) -> Request:
 
     try:
         metadata = await get_key_metadata(
-            redis_client, dynamo_client, os.getenv("DYNAMODB_TABLE", "aperture_data"), key_id
+            redis_client,
+            dynamo_client,
+            os.getenv("DYNAMODB_TABLE", "aperture_data"),
+            key_id,
         )
     except Exception:
         logger.error("Virtual-key lookup unavailable")

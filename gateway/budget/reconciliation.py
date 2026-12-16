@@ -17,7 +17,9 @@ async def _run_redis_reconciliation(
     Executes the Redis Lua script to reconcile the budget difference.
     """
     if not redis_client or not script_sha or not usage_key:
-        logger.warning("Reservation key or Redis connection unavailable, retaining the hold.")
+        logger.warning(
+            "Reservation key or Redis connection unavailable, retaining the hold."
+        )
         return
 
     # Calculate difference (actual - estimated)

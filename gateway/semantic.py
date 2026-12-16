@@ -1,4 +1,5 @@
 """Versioned sparse features for public computing glossary questions."""
+
 import math
 import os
 import re
@@ -19,7 +20,8 @@ CONCEPTS = {
 ALIASES = {alias: concept for concept, aliases in CONCEPTS.items() for alias in aliases}
 QUESTION = re.compile(
     r"(?:please )?(what is|define|explain|what does) (?:a |an |the )?"
-    r"([a-z ]+?)( mean)?[?.]?", re.ASCII
+    r"([a-z ]+?)( mean)?[?.]?",
+    re.ASCII,
 )
 
 

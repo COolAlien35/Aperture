@@ -1,4 +1,5 @@
 """Bound provider reads before HTTPX buffers JSON or assembles SSE lines."""
+
 import asyncio
 
 import httpx
@@ -48,12 +49,15 @@ async def limit_response(response):
     length = response.headers.get("content-length", "")
     if length.isdecimal() and int(length) > MAX_RESPONSE_BYTES:
         raise ResponseLimitError("Response exceeds byte limit")
-    response.stream = LimitedBody(response.stream, response.request.extensions.get("sse", False))
+    response.stream = LimitedBody(
+        response.stream, response.request.extensions.get("sse", False)
+    )
 
 
 def provider_client(timeout):
     return httpx.AsyncClient(
-        timeout=timeout, headers={"Accept-Encoding": "identity"},
+        timeout=timeout,
+        headers={"Accept-Encoding": "identity"},
         event_hooks={"response": [limit_response]},
     )
 

@@ -40,7 +40,11 @@ class ChatCompletionRequest(BaseModel):
     temperature: float | None = Field(default=None, ge=0, le=1)
     top_p: float | None = Field(default=None, ge=0, le=1)
     stream: bool = False
-    stop: NonEmptyText | Annotated[list[NonEmptyText], Field(min_length=1, max_length=4)] | None = None
+    stop: (
+        NonEmptyText
+        | Annotated[list[NonEmptyText], Field(min_length=1, max_length=4)]
+        | None
+    ) = None
     n: int = Field(default=1, ge=1, le=1)
 
     @model_validator(mode="after")
@@ -164,7 +168,9 @@ class UsageEvent(BaseModel):
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None
     event_id: str | None = None
-    reservation_month: str | None = Field(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    reservation_month: str | None = Field(
+        default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"
+    )
     cost_nano: int | None = Field(default=None, strict=True, ge=0)
 
     def model_post_init(self, __context: Any) -> None:
