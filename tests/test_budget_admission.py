@@ -1,11 +1,16 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
 from redis.exceptions import TimeoutError
 
 from gateway.middleware.budget import budget_check_middleware
+
+
+@pytest.fixture(autouse=True)
+def prices(monkeypatch):
+    monkeypatch.setenv("APERTURE_PRICES", '{"openai":{"gpt-4":{"version":"synthetic","input_nano":2,"output_nano":7,"max_input_tokens":100}}}')
 
 
 @pytest.mark.asyncio
@@ -17,8 +22,8 @@ async def test_dispatch_requires_confirmed_reservation(result, status):
     else:
         store.evalsha.return_value = result
     request = SimpleNamespace(
-        state=SimpleNamespace(team_id="tenant"),
-        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha")),
+        state=SimpleNamespace(team_id="tenant", request_id="attempt", billing_route=("openai", "gpt-4", 12)),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=MagicMock())),
         json=AsyncMock(return_value={"model": "gpt-4", "max_completion_tokens": 12}),
     )
     with pytest.raises(HTTPException) as error:
@@ -35,8 +40,8 @@ async def test_admission_records_the_exact_redis_key_used_for_the_hold():
     store = AsyncMock()
     store.evalsha.return_value = 1
     request = SimpleNamespace(
-        state=SimpleNamespace(team_id="tenant"),
-        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha")),
+        state=SimpleNamespace(team_id="tenant", request_id="attempt", billing_route=("openai", "gpt-4", 12)),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=MagicMock())),
         json=AsyncMock(return_value={"model": "gpt-4", "max_tokens": 8}),
     )
     await budget_check_middleware(request)

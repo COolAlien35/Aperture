@@ -9,7 +9,7 @@
 local usage_key = KEYS[1]
 local action = ARGV[1]
 
-if action == 'RESERVE' then
+if action == 'CHECK' or action == 'RESERVE' then
     local estimated_cost = tonumber(ARGV[2])
     local budget_limit = tonumber(redis.call('GET', KEYS[2]) or "")
     if not budget_limit or budget_limit ~= budget_limit or budget_limit < 0 or budget_limit == math.huge then
@@ -25,6 +25,7 @@ if action == 'RESERVE' then
         return 0
     end
     
+    if action == "CHECK" then return 1 end
     -- Atomically increment the usage by the estimated cost
     redis.call('INCRBYFLOAT', usage_key, estimated_cost)
     -- Return 1 to indicate success (reservation granted)

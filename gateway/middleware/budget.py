@@ -1,40 +1,43 @@
+import asyncio
+import os
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request
-from redis.exceptions import RedisError
 
-from gateway.budget.cost_estimation import estimate_cost
+from gateway.budget.ledger import Hold, get_price
 
 
 async def budget_check_middleware(request: Request) -> Request:
-    """Allow dispatch only after Redis confirms a reservation for the tenant."""
-    redis_client = getattr(request.app.state, "redis", None)
-    script_sha = getattr(request.app.state, "budget_script_sha", None)
-    team_id = getattr(request.state, "team_id", None)
-    if redis_client is None or not script_sha or not team_id:
-        raise HTTPException(status_code=503, detail="Budget admission unavailable")
+    """Redis screens requests. Only DynamoDB can authorize dispatch."""
+    redis = getattr(request.app.state, "redis", None)
+    sha = getattr(request.app.state, "budget_script_sha", None)
+    team = getattr(request.state, "team_id", None)
+    if redis is None or not sha or not team:
+        raise HTTPException(503, "Budget admission unavailable")
 
-    body = await request.json()
-    max_tokens = body.get("max_tokens") or body.get("max_completion_tokens")
-    estimated_cost = estimate_cost(
-        body["model"], prompt_tokens=50, requested_max_tokens=max_tokens
-    )
+    provider, model, limit = request.state.billing_route
     month = datetime.now(timezone.utc).strftime("%Y-%m")
-    usage_key = f"usage:{team_id}:{month}"
+    hold = Hold(team, request.state.request_id, provider, model, month, limit,
+                get_price(provider, model))
+    usage_key = f"usage:{team}:{month}"
+    table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     try:
-        result = await redis_client.evalsha(
-            script_sha, 2, usage_key, f"budget:limit:{team_id}",
-            "RESERVE", str(estimated_cost),
+        result = await redis.evalsha(
+            sha, 2, usage_key, f"budget:limit:{team}", "CHECK", str(hold.dollars)
         )
-    except RedisError:
-        raise HTTPException(status_code=503, detail="Budget admission unavailable") from None
+        if result == 0:
+            raise HTTPException(402, "Team budget exceeded")
+        if result != 1:
+            raise HTTPException(503, "Budget policy unavailable")
+        await asyncio.to_thread(hold.reserve, request.app.state.dynamo, table)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Budget reservation unconfirmed") from None
 
-    if result == 0:
-        raise HTTPException(status_code=402, detail="Team budget exceeded")
-    if result != 1:
-        raise HTTPException(status_code=503, detail="Budget policy unavailable")
-
+    request.state.budget_hold = hold
+    request.state.budget_table = table
     request.state.reservation_usage_key = usage_key
     request.state.reserved = True
-    request.state.estimated_cost = estimated_cost
+    request.state.estimated_cost = hold.dollars
     return request

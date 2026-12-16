@@ -1,10 +1,10 @@
 # Aperture engineering progress
 
-Updated 16 December 2026 for the codex/usage-consumer branch through code commit 9f0b2e0. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
+Updated 16 December 2026 for the codex/durable-reservations branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
 
-**184 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. Provider, Kafka and DynamoDB interactions in the new tests use mocks. All release gates G0–G11 remain open.
+**188 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
 
-**Next priority** is Phase 3. A strict spending cap depends on a conservative price bound and a confirmed durable hold before every provider dispatch. The Phase 4 consumer can already record unknown charges as pending. Completing that record still requires a settlement event and reconciliation logic.
+**Next priority** is recovery of ambiguous holds and reliable delivery of settlement events. [Ledger configuration and failure behavior](adr/003-durable-holds.md) describe the current assumptions.
 
 ## Coverage by phase
 
@@ -12,8 +12,8 @@ Updated 16 December 2026 for the codex/usage-consumer branch through code commit
 |---|---|---|
 | 1 · Baseline and local setup · G0–G1 | Inventoried four branches, incorporated Team B tests, locked Python dependencies, added Make targets and validated Compose configuration without an env file. | Confirm ownership, measure coverage, align endpoint settings, replace legacy seed credentials, add mock mode and readiness checks, and run the clean-clone stack on the second machine. |
 | 2 · Security and API · G2 | Validates supported text options and role permissions before reservation. Scopes governance requests to the authenticated team. Uses one-way key identifiers, consistent reads and operator issuance and revocation. | Migrate old keys, complete the admin and team-lead permission matrix, restrict CORS, enforce request size, rate and concurrency limits, and verify both providers through the SDK. |
-| 3 · Financial correctness · G3 | Redis admission requires a configured limit and confirmation. The reconciliation helper retains the original UTC month. Usage records distinguish provider counts, estimates, unknown charges and measured zero. | Replace the fixed 50-token input estimate, example prices and float arithmetic. Add exact per-attempt prices, DynamoDB reservations, idempotent settlement, uncertain holds and recovery. Connect settlement to every provider path. Verify contention, crash and cross-month behavior. |
-| 4 · Delivery and reporting · G4 | Adapted Team C's consumer. The transaction groups the replay marker, usage row and monthly update. Unpriced requests increment a pending counter. Kafka offsets advance after successful handling. | Add an outbox, relay, attempt and event IDs, pending-to-priced updates, legacy marker migration, poison-message handling and an independent audit. Exercise live replay and outages. |
+| 3 · Financial correctness · G3 | Redis preflight, integer nano-USD pricing, conditional monthly DynamoDB holds and provider-count settlement with an atomic outbox write. Moto tests cover duplicate settlement, rollback and competing requests. | Validate provider price bounds, migrate budgets, reconcile uncertain outcomes, refresh Redis and exercise crashes and contention on real infrastructure. |
+| 4 · Delivery and reporting · G4 | Adapted Team C's consumer. The transaction groups the replay marker, usage row and monthly update. Unpriced requests increment a pending counter. Kafka offsets advance after successful handling. | Connect the outbox to a relay, support multiple attempts, pending-to-priced updates, legacy marker migration, poison-message handling and an independent audit. Exercise live replay and outages. |
 | 5 · Routing and streaming · G1, G8 | Existing process-local breaker, fallback and SSE translation. Streaming receives 503 when only a nonstreaming fallback is available. Tests cover partial output and provider-reported zero tokens. | Share breaker state and probe leases, enforce retry deadlines, authorize and reserve each route, and exercise disconnects, malformed streams and backpressure across replicas. |
 | 6 · Cache, dashboard and telemetry · G5, G8 | Governance, forecast and summary APIs exist. Team C's React dashboard and lockfile were located on team-c-integration. | Integrate the dashboard with authenticated data. Build tenant-isolated caching, measure precision and savings, and add traces, reporting lag, stream timing and alarms. |
 | 7 · CI and containers · G7 | Inventory identified a workflow that masks pytest failures. The gateway build uses locked dependencies and a Docker ignore file. | Enforce failing checks, security scans and coverage, harden images and collect green CI evidence at one SHA. |
@@ -30,6 +30,7 @@ Updated 16 December 2026 for the codex/usage-consumer branch through code commit
 | 5a84bf6 | 170 | Tenant access, key lifecycle and chat contract |
 | 4ffa7f7 | 180 | Admission, month handling and usage reporting |
 | 9f0b2e0 | 184 | Consumer transaction construction, simulated replay and offset failure |
+| Durable reservations branch | 188 | Moto ledger transactions and gateway dispatch ordering |
 
 ## Separate-machine checks
 

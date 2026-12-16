@@ -232,6 +232,11 @@ async def call_openai_fallback(
                     status_code=response.status_code,
                 )
 
+            from gateway.budget.ledger import settle_usage
+
+            usage = response_data.get("usage") or {}
+            await settle_usage(request, usage.get("prompt_tokens"), usage.get("completion_tokens"))
+
             # Add aperture metadata
             response_data["_aperture"] = {
                 "request_id": getattr(request.state, "request_id", "unknown"),

@@ -1,0 +1,139 @@
+"""Durable attempt holds. All ledger amounts are integer nano-USD."""
+import asyncio
+import json
+import os
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from boto3.dynamodb.types import TypeSerializer
+from botocore.exceptions import ClientError
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, PositiveInt, Field
+
+
+class Price(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    version: str = Field(min_length=1)
+    input_nano: PositiveInt
+    output_nano: PositiveInt
+    max_input_tokens: PositiveInt
+
+    def charge(self, inputs, outputs):
+        return inputs * self.input_nano + outputs * self.output_nano
+
+
+def get_price(provider, model):
+    try:
+        catalog = json.loads(os.environ["APERTURE_PRICES"])
+        return Price.model_validate(catalog[provider][model])
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(503, "Missing or invalid provider price") from None
+
+
+def encode(values):
+    serializer = TypeSerializer()
+    return {key: serializer.serialize(value) for key, value in values.items()}
+
+
+@dataclass(frozen=True)
+class Hold:
+    team: str
+    attempt: str
+    provider: str
+    model: str
+    month: str
+    output_limit: int
+    price: Price
+
+    @property
+    def amount(self):
+        return self.price.charge(self.price.max_input_tokens, self.output_limit)
+
+    @property
+    def dollars(self):
+        return Decimal(self.amount).scaleb(-9)
+
+    def key(self, suffix):
+        return {"PK": "TEAM#" + self.team, "SK": suffix}
+
+    def reserve(self, client, table):
+        now = datetime.now(timezone.utc).isoformat()
+        item = {
+            **self.key("ATTEMPT#" + self.attempt),
+            **asdict(self), "price": self.price.model_dump(),
+            "held_nano": self.amount, "created_at": now, "state": "held",
+            "reason": "awaiting_provider_confirmation",
+        }
+        update = {
+            "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
+            "UpdateExpression": "ADD available_nano :debit, reserved_nano :amount",
+            "ConditionExpression": "available_nano >= :amount",
+            "ExpressionAttributeValues": encode({":amount": self.amount, ":debit": -self.amount}),
+        }
+        put = {"TableName": table, "Item": encode(item),
+               "ConditionExpression": "attribute_not_exists(PK)"}
+        try:
+            client.transact_write_items(TransactItems=[{"Update": update}, {"Put": put}])
+        except ClientError as exc:
+            reasons = exc.response.get("CancellationReasons") or []
+            if reasons and reasons[0].get("Code") == "ConditionalCheckFailed":
+                raise HTTPException(402, "Monthly budget unavailable or exhausted") from None
+            raise
+
+    def settle(self, client, table, inputs, outputs):
+        if any(type(n) is not int or n < 0 for n in (inputs, outputs)):
+            return None
+        if inputs > self.price.max_input_tokens or outputs > self.output_limit:
+            return None
+        cost = self.price.charge(inputs, outputs)
+        update = {
+            "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
+            "UpdateExpression": "ADD reserved_nano :debit, settled_nano :cost, available_nano :refund",
+            "ConditionExpression": "reserved_nano >= :held AND attribute_exists(available_nano)",
+            "ExpressionAttributeValues": encode({
+                ":held": self.amount, ":debit": -self.amount,
+                ":cost": cost, ":refund": self.amount - cost,
+            }),
+        }
+        attempt = {
+            "TableName": table, "Key": encode(self.key("ATTEMPT#" + self.attempt)),
+            "UpdateExpression": "SET #s = :done, cost_nano = :cost, input_tokens = :i, output_tokens = :o REMOVE reason",
+            "ConditionExpression": "#s = :held AND held_nano = :amount AND #m = :month",
+            "ExpressionAttributeNames": {"#s": "state", "#m": "month"},
+            "ExpressionAttributeValues": encode({
+                ":held": "held", ":done": "settled", ":cost": cost, ":amount": self.amount,
+                ":i": inputs, ":o": outputs, ":month": self.month,
+            }),
+        }
+        outbox = {
+            "TableName": table,
+            "ConditionExpression": "attribute_not_exists(PK)",
+            "Item": encode({
+                **self.key("OUTBOX#" + self.attempt),
+                "event_id": self.attempt + "#settled", "attempt_id": self.attempt,
+                "team_id": self.team, "month": self.month, "provider": self.provider,
+                "model": self.model, "price_version": self.price.version,
+                "cost_nano": cost, "input_tokens": inputs, "output_tokens": outputs,
+                "created_at": datetime.now(timezone.utc).isoformat(), "state": "pending",
+            }),
+        }
+        client.transact_write_items(TransactItems=[
+            {"Update": update}, {"Update": attempt}, {"Put": outbox},
+        ])
+        return Decimal(cost).scaleb(-9)
+
+
+async def settle_usage(request, inputs, outputs):
+    hold = getattr(request.state, "budget_hold", None)
+    if not isinstance(hold, Hold):
+        return
+    try:
+        cost = await asyncio.to_thread(hold.settle, request.app.state.dynamo,
+                                       request.state.budget_table, inputs, outputs)
+    except Exception:
+        # A lost transaction response requires a consistent ledger read by recovery.
+        request.state.settlement_pending = True
+        return
+    request.state.actual_cost = cost
+    request.state.settlement_pending = cost is None

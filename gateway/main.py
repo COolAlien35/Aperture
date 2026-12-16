@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
     app.state.redis = redis.from_url(redis_url, decode_responses=True)
 
     # Initialize DynamoDB client (Team C dependency)
-    dynamodb_endpoint = os.getenv("DYNAMODB_URL", "http://localhost:8000")
+    dynamodb_endpoint = os.getenv("DYNAMODB_ENDPOINT", os.getenv("DYNAMODB_URL", "http://localhost:8001"))
     app.state.dynamo = boto3.client(
         "dynamodb",
         endpoint_url=dynamodb_endpoint,
@@ -248,6 +248,13 @@ async def chat_completions(request: Request):
             status_code=503,
         )
 
+    limit = anthropic_payload["max_tokens"]
+    if use_fallback:
+        if not body.get("max_completion_tokens"):
+            body["max_tokens"] = limit
+        request.state.billing_route = ("openai", original_model, limit)
+    else:
+        request.state.billing_route = ("anthropic", anthropic_payload["model"], limit)
     request = await budget_check_middleware(request)
     if use_fallback:
         logger.info(
