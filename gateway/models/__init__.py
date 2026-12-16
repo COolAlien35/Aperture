@@ -159,7 +159,7 @@ class UsageEvent(BaseModel):
     total_tokens: int = 0
     estimated_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     actual_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-    usage_source: Literal["provider", "estimated", "unknown"] = "unknown"
+    usage_source: Literal["provider", "estimated", "unknown", "admin"] = "unknown"
     status: str = "success"  # "success" | "error" | "partial"
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None

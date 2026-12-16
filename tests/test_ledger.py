@@ -218,3 +218,66 @@ def test_lost_ack_after_commit_is_not_charged_again(ledger):
     key = encode(hold.key("ATTEMPT#r"))
     assert recover(client, "ledger", key, datetime.now(timezone.utc)) == "closed"
     assert balance(client, hold) == {"available_nano": 229, "reserved_nano": 0, "settled_nano": 41}
+
+
+@pytest.mark.parametrize("decision,inputs,cost", [("confirmed_no_charge", 0, 0), ("verified_usage", 5, 10)])
+def test_admin_resolution_is_scoped_and_atomic(ledger, monkeypatch, decision, inputs, cost):
+    from fastapi.testclient import TestClient
+    from gateway.main import app
+    from reconciliation.main import run_once
+    from relay.main import payload
+    from boto3.dynamodb.types import TypeDeserializer
+
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    monkeypatch.setattr(app.state, "dynamo", client, raising=False)
+    monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
+    api = TestClient(app)
+    url = "/v1/governance/holds/r/resolve"
+    body = dict(decision=decision, input_tokens=inputs, output_tokens=0, evidence_ref="CASE-12")
+
+    async def identify(request):
+        request.state.team_id = team
+        request.state.role = role
+        request.state.key_id = "operator-id"
+        return request
+
+    monkeypatch.setattr("gateway.routes.governance.require_auth", identify)
+    team = "tenant"
+    for role in ("Developer", "Team Lead"):
+        assert api.post(url, json=body).status_code == 403
+    role = "Admin"
+    team = "other"
+    assert api.post(url, json=body).status_code == 404
+    team = "tenant"
+    assert api.post(url, json=body).status_code == 409
+    key = encode(hold.key("ATTEMPT#r"))
+    client.update_item(TableName="ledger", Key=key, UpdateExpression="SET created_at = :old",
+                       ExpressionAttributeValues=encode({":old": "2020-01-01T00:00:00+00:00"}))
+    assert run_once(client, "ledger")["review"] == 1
+    assert api.post(url, json=dict(body, input_tokens=101)).status_code == 422
+    result = api.post(url, json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["cost_nano"] == cost
+    assert api.post(url, json=body).status_code == 409
+    assert balance(client, hold) == {"reserved_nano": 0, "settled_nano": cost, "available_nano": 270-cost}
+    audit = client.get_item(TableName="ledger", Key=encode(hold.key("RESOLUTION#r")))["Item"]
+    assert audit["actor_key_id"]["S"] == "operator-id"
+    assert audit["evidence_ref"]["S"] == "CASE-12"
+    outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
+    assert payload({k: TypeDeserializer().deserialize(v) for k, v in outbox.items()})["usage_source"] == "admin"
+
+
+def test_admin_cannot_overwrite_late_provider_evidence(ledger):
+    client, hold = ledger
+    hold.reserve(client, "ledger")
+    client.update_item(
+        TableName="ledger", Key=encode(hold.key("ATTEMPT#r")),
+        UpdateExpression="SET flagged_at = :now, reason = :reason, reported_input = :i, reported_output = :o",
+        ExpressionAttributeValues=encode({":now": "2026-01-01", ":reason": "provider_evidence_missing",
+                                          ":i": 2, ":o": 1}),
+    )
+    with pytest.raises(ClientError):
+        hold.commit_settlement(client, "ledger", 0, 0, {"decision": "confirmed_no_charge"})
+    assert balance(client, hold)["reserved_nano"] == 270
+    assert "Item" not in client.get_item(TableName="ledger", Key=encode(hold.key("RESOLUTION#r")))

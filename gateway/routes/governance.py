@@ -1,3 +1,6 @@
+import asyncio
+import os
+from gateway.budget.resolution import Resolution, resolve
 from fastapi import APIRouter, Request, HTTPException, Depends
 from typing import List, Optional
 import logging
@@ -266,3 +269,21 @@ async def get_spend_summary(team_id: str, request: Request):
         top_spender_by_key_or_user="sk-gw-alice",
         top_spender_spend_pct=42.5,
     )
+
+
+@router.post("/holds/{attempt_id}/resolve")
+async def resolve_hold(attempt_id: str, body: Resolution, request: Request):
+    request = await require_auth(request)
+    if request.state.role != "Admin":
+        raise HTTPException(403, "Administrator access required")
+    team = authenticated_team(request, None)
+    try:
+        return await asyncio.to_thread(
+            resolve, request.app.state.dynamo, os.getenv("DYNAMODB_TABLE", "aperture_data"),
+            team, attempt_id, request.state.key_id, body,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.error("Hold resolution could not be confirmed")
+        raise HTTPException(503, "Resolution unconfirmed") from None

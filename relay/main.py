@@ -26,7 +26,7 @@ def payload(row):
         key_id=row["key_id"], team_id=row["team_id"], model=row["model"],
         timestamp=row["created_at"], reservation_month=row["month"],
         prompt_tokens=int(row["input_tokens"]), completion_tokens=int(row["output_tokens"]),
-        cost_nano=int(row["cost_nano"]), usage_source="provider",
+        cost_nano=int(row["cost_nano"]), usage_source=row.get("usage_source", "provider"),
         actual_cost_usd=Decimal(row["cost_nano"]).scaleb(-9),
         estimated_cost_usd=Decimal(row["held_nano"]).scaleb(-9),
     )

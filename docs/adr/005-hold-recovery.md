@@ -8,4 +8,4 @@ A paginated scan locates held attempts. Each candidate gets a strongly consisten
 
 After five minutes without saved counts, the worker records a review reason, the flag time and the billing-operations owner label. This threshold is an operational default. It never authorizes a refund. Late valid counts can still settle the hold. The worker reports aggregate counts and exits with a failure code in single-pass mode if a recovery operation fails.
 
-A crash before saving the counts still requires external evidence. Review flagged records using the attempt ID, owner, reason and creation time. Automated provider lookups, audited operator resolution, an indexed work queue and live crash drills remain open.
+A crash before saving the counts still requires external evidence. Review flagged records using the attempt ID, owner, reason and creation time. Use the [audited resolution endpoint](../API.md#resolve-a-flagged-hold) after verifying the case. Automated provider lookups, an indexed work queue and live crash drills remain open.

@@ -103,6 +103,9 @@ class Hold:
                 ":i": inputs, ":o": outputs, ":reason": "settlement_pending",
             }),
         )
+        return self.commit_settlement(client, table, inputs, outputs)
+
+    def commit_settlement(self, client, table, inputs, outputs, audit=None):
         cost = self.price.charge(inputs, outputs)
         update = {
             "TableName": table, "Key": encode(self.key("BUDGET#" + self.month)),
@@ -136,10 +139,48 @@ class Hold:
                 "created_at": datetime.now(timezone.utc).isoformat(), "state": "pending",
             }),
         }
-        client.transact_write_items(TransactItems=[
-            {"Update": update}, {"Update": attempt}, {"Put": outbox},
-        ])
+        writes = [{"Update": update}, {"Update": attempt}, {"Put": outbox}]
+        if audit is not None:
+            attempt["ConditionExpression"] = (
+                "#s = :held AND held_nano = :amount AND #m = :month AND "
+                "reason = :missing AND attribute_exists(flagged_at) AND "
+                "attribute_not_exists(reported_input) AND attribute_not_exists(reported_output)"
+            )
+            attempt["ExpressionAttributeValues"][":missing"] = {"S": "provider_evidence_missing"}
+            outbox["Item"]["usage_source"] = {"S": "admin"}
+            writes.append({"Put": {
+                "TableName": table, "ConditionExpression": "attribute_not_exists(PK)",
+                "Item": encode({
+                    **self.key("RESOLUTION#" + self.attempt), **audit,
+                    "month": self.month, "held_nano": self.amount, "cost_nano": cost,
+                    "input_tokens": inputs, "output_tokens": outputs,
+                    "resolved_at": datetime.now(timezone.utc).isoformat(),
+                }),
+            }})
+        client.transact_write_items(TransactItems=writes)
         return Decimal(cost).scaleb(-9)
+
+
+def integer(value):
+    if value != int(value) or value < 0:
+        raise ValueError("Invalid ledger integer")
+    return int(value)
+
+
+def restore_hold(row):
+    rates = row["price"]
+    price = Price(
+        version=rates["version"], input_nano=integer(rates["input_nano"]),
+        output_nano=integer(rates["output_nano"]),
+        max_input_tokens=integer(rates["max_input_tokens"]),
+    )
+    hold = Hold(row["team"], row["attempt"], row["provider"], row["model"],
+                row["month"], integer(row["output_limit"]), price, row["key_id"])
+    if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
+        raise ValueError("Mismatched attempt identity")
+    if hold.amount != row["held_nano"]:
+        raise ValueError("Mismatched reservation amount")
+    return hold
 
 
 async def settle_usage(request, inputs, outputs):

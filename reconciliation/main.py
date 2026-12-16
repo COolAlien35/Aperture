@@ -9,15 +9,9 @@ from threading import Event
 import boto3
 from boto3.dynamodb.types import TypeDeserializer
 
-from gateway.budget.ledger import Hold, Price, encode
+from gateway.budget.ledger import encode, integer, restore_hold
 
 logger = logging.getLogger(__name__)
-
-
-def integer(value):
-    if value != int(value) or value < 0:
-        raise ValueError("Invalid ledger integer")
-    return int(value)
 
 
 def recover(client, table, key, now):
@@ -46,18 +40,7 @@ def recover(client, table, key, now):
             )
         return "review"
 
-    rates = row["price"]
-    price = Price(
-        version=rates["version"], input_nano=integer(rates["input_nano"]),
-        output_nano=integer(rates["output_nano"]),
-        max_input_tokens=integer(rates["max_input_tokens"]),
-    )
-    hold = Hold(row["team"], row["attempt"], row["provider"], row["model"],
-                row["month"], integer(row["output_limit"]), price, row["key_id"])
-    if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
-        raise ValueError("Mismatched attempt identity")
-    if hold.amount != row["held_nano"]:
-        raise ValueError("Mismatched reservation amount")
+    hold = restore_hold(row)
     cost = hold.settle(client, table, integer(row["reported_input"]), integer(row["reported_output"]))
     return "settled" if cost is not None else "review"
 

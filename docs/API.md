@@ -11,3 +11,13 @@ Unsupported fields, tool calls, multimodal inputs and structured-output requests
 Kafka usage records carry the admission estimate when available. An unknown actual charge is JSON null, including when the provider supplied token counts. A numeric zero denotes a reported zero charge. The gateway's DynamoDB item formatter omits unknown monetary attributes. Historical numeric values retain their original representation and provenance limitations.
 
 The consumer on this branch records unpriced usage as pending and excludes it from settled spend. A priced correction to a pending record still needs a separate settlement workflow. See the [phase tracker](PROGRESS.md).
+
+## Resolve a flagged hold
+
+An authenticated Admin can submit `POST /v1/governance/holds/{attempt_id}/resolve` for the tenant associated with their key. The recovery worker must first flag the attempt for missing provider evidence. Verify the billing record externally and supply an opaque case identifier. The gateway checks its format and relies on the administrator to verify the evidence.
+
+    {"decision":"verified_usage","evidence_ref":"CASE-12","input_tokens":5,"output_tokens":3}
+
+Use `confirmed_no_charge` with both counts set to zero only after confirming the provider charged nothing. Verified usage requires a positive combined count within the original bounds. The response contains the attempt ID, settled state and cost in nano-USD.
+
+A 403 indicates insufficient privileges. A 404 means the attempt is unavailable in the authenticated tenant. A 409 indicates a conflicting decision, provider evidence or ineligible state. A 422 indicates invalid fields or counts. After a 503, consistently read the tenant's RESOLUTION#<attempt_id> and ATTEMPT#<attempt_id> records before deciding whether to retry. Duplicate decisions cannot increment spend twice.
