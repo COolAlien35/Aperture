@@ -19,7 +19,7 @@ import uuid
 import time
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import redis.asyncio as redis
@@ -38,10 +38,8 @@ from gateway.routing.streaming import (
     call_anthropic_non_streaming,
     call_anthropic_streaming,
 )
-from gateway.routing.circuit_breaker import (
-    anthropic_breaker,
-    call_openai_fallback,
-)
+from gateway.routing.circuit_breaker import call_openai_fallback
+from gateway.routing.shared import acquire
 from gateway.routes.governance import router as governance_router
 
 logging.basicConfig(level=logging.INFO)
@@ -137,7 +135,7 @@ async def add_request_id(request: Request, call_next):
 async def health():
     return {
         "status": "ok",
-        "circuit_breaker": anthropic_breaker.get_status(),
+        "circuit_breaker": {"scope": "provider_model", "storage": "redis"},
     }
 
 
@@ -240,7 +238,9 @@ async def chat_completions(request: Request):
             status_code=403,
         )
 
-    use_fallback = anthropic_breaker.should_route_to_fallback()
+    store = getattr(request.app.state, "redis", None)
+    permit = await acquire(store, "anthropic", anthropic_payload["model"])
+    use_fallback = permit is None
     if use_fallback and is_streaming:
         return JSONResponse(
             content={"error": {"message": "Streaming provider unavailable",
@@ -250,56 +250,38 @@ async def chat_completions(request: Request):
 
     limit = anthropic_payload["max_tokens"]
     if use_fallback:
+        from gateway.routing.translator import MODEL_MAP
+        from gateway.routing.circuit_breaker import OPENAI_API_KEY
+
+        if original_model not in MODEL_MAP or not OPENAI_API_KEY:
+            raise HTTPException(503, "No compatible fallback available")
+        permit = await acquire(store, "openai", original_model)
+        if permit is None:
+            raise HTTPException(503, "Providers temporarily unavailable")
         if not body.get("max_completion_tokens"):
             body["max_tokens"] = limit
         request.state.billing_route = ("openai", original_model, limit)
     else:
         request.state.billing_route = ("anthropic", anthropic_payload["model"], limit)
-    request = await budget_check_middleware(request)
-    if use_fallback:
-        logger.info(
-            f"Circuit breaker OPEN — routing to OpenAI fallback "
-            f"(request_id={request.state.request_id})"
-        )
-        # OpenAI fallback: the request is already in OpenAI format,
-        # so we pass it through directly.
-        response = await call_openai_fallback(request, body)
+    try:
+        request = await budget_check_middleware(request)
+    except Exception:
+        await permit.finish(0)
+        raise
 
-        # Record success/failure for the fallback too
-        # (though we don't circuit-break OpenAI in this version)
-        return response
-
-    # ── Step 7: Call Anthropic (streaming or non-streaming) ──
+    request.state.provider_permit = permit
     try:
         if is_streaming:
-            response = await call_anthropic_streaming(
-                request, anthropic_payload, original_model
-            )
-            return response
+            return await call_anthropic_streaming(request, anthropic_payload, original_model)
+        if use_fallback:
+            response = await call_openai_fallback(request, body)
         else:
-            response = await call_anthropic_non_streaming(
-                request, anthropic_payload, original_model
-            )
-
-            # Record success/failure based on response status
-            if response.status_code == 200:
-                anthropic_breaker.record_success()
-            elif response.status_code >= 500:
-                anthropic_breaker.record_failure()
-                logger.warning(
-                    f"Anthropic returned {response.status_code}, "
-                    f"failure count: {anthropic_breaker.failure_count}"
-                )
-
-            return response
-
-    except Exception as e:
-        # Provider call failed entirely — record failure
-        anthropic_breaker.record_failure()
-        logger.exception(
-            f"Provider call failed: {e}. "
-            f"Circuit breaker failure count: {anthropic_breaker.failure_count}"
-        )
+            response = await call_anthropic_non_streaming(request, anthropic_payload, original_model)
+        await permit.finish(response.status_code)
+        return response
+    except Exception:
+        await permit.finish(500)
+        logger.error("Provider dispatch failed")
         return JSONResponse(
             content={
                 "error": {

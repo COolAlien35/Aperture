@@ -1,8 +1,8 @@
 # Aperture engineering progress
 
-Updated 16 December 2026 for the codex/ledger-audit branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
+Updated 16 December 2026 for the codex/shared-breakers branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
 
-**197 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
+**199 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
 
 **Next priority** is live verification of settlement delivery and the [independent ledger audit](LEDGER_AUDIT.md). [Ledger configuration and failure behavior](adr/003-durable-holds.md) describe the current assumptions.
 
@@ -14,7 +14,7 @@ Updated 16 December 2026 for the codex/ledger-audit branch. This branch includes
 | 2 · Security and API · G2 | Validates supported text options and role permissions before reservation. Scopes governance requests to the authenticated team. Uses one-way key identifiers, consistent reads and operator issuance and revocation. | Migrate old keys, complete the admin and team-lead permission matrix, restrict CORS, enforce request size, rate and concurrency limits, and verify both providers through the SDK. |
 | 3 · Financial correctness · G3 | Redis preflight, integer nano-USD pricing, conditional monthly DynamoDB holds and provider-count settlement with an atomic outbox write. The [recovery worker](adr/005-hold-recovery.md) retries saved counts and flags missing evidence. [Admin decisions](adr/006-admin-resolution.md) commit with the audit and outbox. | Validate provider price bounds, migrate budgets, verify operator resolution against real billing evidence, refresh Redis and exercise crashes and contention on real infrastructure. |
 | 4 · Delivery and reporting · G4 | Adapted Team C's consumer. The transaction groups the replay marker, usage row and monthly update. Unpriced requests increment a pending counter. Kafka offsets advance after successful handling. A leased relay retries pending settlements. | Verify the [settlement relay](adr/004-settlement-relay.md) with live Kafka, support multiple attempts, pending-to-priced updates, legacy marker migration, poison-message handling and live audit verification. Exercise live replay and outages. |
-| 5 · Routing and streaming · G1, G8 | Existing process-local breaker, fallback and SSE translation. Streaming receives 503 when only a nonstreaming fallback is available. Tests cover partial output and provider-reported zero tokens. | Share breaker state and probe leases, enforce retry deadlines, authorize and reserve each route, and exercise disconnects, malformed streams and backpressure across replicas. |
+| 5 · Routing and streaming · G1, G8 | [Redis breakers](adr/007-shared-breakers.md) scope routing by provider and model. Two local Redis clients competed for a single recovery lease. Streaming receives 503 when only a nonstreaming fallback is available. Tests cover partial output and provider-reported zero tokens. | Exercise multi-process failover, enforce retry deadlines, authorize and reserve each route, and exercise disconnects, malformed streams and backpressure across replicas. |
 | 6 · Cache, dashboard and telemetry · G5, G8 | Governance, forecast and summary APIs exist. Team C's React dashboard and lockfile were located on team-c-integration. | Integrate the dashboard with authenticated data. Build tenant-isolated caching, measure precision and savings, and add traces, reporting lag, stream timing and alarms. |
 | 7 · CI and containers · G7 | Inventory identified a workflow that masks pytest failures. The gateway build uses locked dependencies and a Docker ignore file. | Enforce failing checks, security scans and coverage, harden images and collect green CI evidence at one SHA. |
 | 8 · AWS staging · G6–G7 | Deployment requirements recorded in the plan. | Obtain approved account, region and spending limit before provisioning. Build Terraform and OIDC deployment, verify private dependencies, HTTPS, multiple healthy tasks and rollback. |
@@ -35,6 +35,7 @@ Updated 16 December 2026 for the codex/ledger-audit branch. This branch includes
 | Hold recovery branch | 193 | Interrupted settlement, late evidence and lost acknowledgement |
 | Audited resolution branch | 196 | Tenant and role restrictions, duplicate decisions and conflicting evidence |
 | Ledger audit branch | 197 | Clean projection, pending work, missing rows, duplicates, limit and balance drift |
+| Shared breakers branch | 199 | Local Redis contention, expired probe fencing and admission outage |
 
 ## Separate-machine checks
 

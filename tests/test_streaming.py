@@ -42,6 +42,7 @@ def _make_dummy_request() -> Request:
     req.state.key_id = "test-key"
     req.state.team_id = "test-team"
     req.state.role = "developer"
+    req.state.provider_permit = AsyncMock()
     return req
 
 
@@ -225,7 +226,7 @@ class TestCallAnthropicStreaming:
             assert event["completion_tokens"] == reported
             assert event["usage_source"] == "provider"
             assert event["actual_cost_usd"] is None
-            assert anthropic_breaker.state.value == "closed"
+            req.state.provider_permit.finish.assert_awaited_once_with(200)
 
     @pytest.mark.asyncio
     async def test_streaming_provider_500_error(self):
@@ -254,7 +255,7 @@ class TestCallAnthropicStreaming:
             full_stream = "".join(chunks)
             assert "_error" in full_stream
             assert "data: [DONE]" in full_stream
-            assert anthropic_breaker.failure_count == 1
+            assert req.state.provider_permit.finish.await_args.args[0] >= 500
 
     @pytest.mark.asyncio
     async def test_streaming_connect_error(self):
@@ -275,7 +276,7 @@ class TestCallAnthropicStreaming:
             full_stream = "".join(chunks)
             assert "provider_unreachable" in full_stream
             assert "data: [DONE]" in full_stream
-            assert anthropic_breaker.failure_count == 1
+            assert req.state.provider_permit.finish.await_args.args[0] >= 500
 
     @pytest.mark.asyncio
     async def test_streaming_client_disconnect(self):

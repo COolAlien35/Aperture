@@ -90,6 +90,7 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
     monkeypatch.setenv("APERTURE_PRICES", '{"anthropic":{"claude-sonnet-4-6":' + hold.price.model_dump_json() + '}}')
     redis = AsyncMock()
     redis.evalsha.return_value = 1
+    redis.eval.return_value = "a" * 32
     monkeypatch.setattr(app.state, "redis", redis, raising=False)
     monkeypatch.setattr(app.state, "budget_script_sha", "sha", raising=False)
     monkeypatch.setattr(app.state, "dynamo", client, raising=False)

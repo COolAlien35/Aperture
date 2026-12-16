@@ -28,7 +28,7 @@ def mock_middlewares():
         req.state.reserved = True
         return req
 
-    with patch("gateway.main.auth_middleware", new=mock_pass_through), patch(
+    with patch("gateway.main.acquire", return_value=AsyncMock()), patch("gateway.main.auth_middleware", new=mock_pass_through), patch(
         "gateway.main.budget_check_middleware", new=mock_pass_through
     ):
         yield
@@ -51,8 +51,7 @@ def test_health_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
-    assert data["circuit_breaker"]["state"] == "closed"
-    assert data["circuit_breaker"]["failure_count"] == 0
+    assert data["circuit_breaker"]["storage"] == "redis"
 
 
 def test_request_id_and_latency_headers():
@@ -143,14 +142,9 @@ async def test_chat_completions_non_streaming_success():
 
 def test_circuit_breaker_routes_to_fallback():
     """When circuit breaker is open, requests route to OpenAI fallback."""
-    # Force breaker to open
-    anthropic_breaker.state = CircuitState.OPEN
-    anthropic_breaker.failure_count = 3
-    import time
-
-    anthropic_breaker.last_failure_time = time.time()
-
-    with patch(
+    with patch("gateway.main.acquire", side_effect=[None, AsyncMock()]), patch(
+        "gateway.routing.circuit_breaker.OPENAI_API_KEY", "mock"
+    ), patch(
         "gateway.main.call_openai_fallback", new_callable=AsyncMock
     ) as mock_fallback:
         from fastapi.responses import JSONResponse
@@ -297,7 +291,7 @@ def test_unsupported_options_return_400_before_reservation(options):
 
 
 def test_unavailable_stream_returns_503_without_reserving_or_dispatching():
-    with patch.object(anthropic_breaker, "should_route_to_fallback", return_value=True), patch(
+    with patch("gateway.main.acquire", return_value=None), patch(
         "gateway.main.budget_check_middleware", new_callable=AsyncMock
     ) as reserve, patch("gateway.main.call_openai_fallback") as fallback:
         response = client.post("/v1/chat/completions", json={
