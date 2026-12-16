@@ -15,11 +15,12 @@ from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
 
 from gateway.telemetry import operation, trace, kafka_headers
-from gateway.budget.ledger import encode
+from gateway.budget.ledger import OUTBOX_CAPACITY, encode
 from gateway.events.producer import KAFKA_BROKER, KAFKA_TOPIC
 from gateway.models import UsageEvent
 
 logger = logging.getLogger(__name__)
+LEASE_SECONDS = 60
 
 
 def payload(row):
@@ -56,7 +57,7 @@ async def deliver(client, table, key, producer):
                 {
                     ":pending": "pending",
                     ":now": now,
-                    ":until": now + 60,
+                    ":until": now + LEASE_SECONDS,
                     ":token": token,
                     ":one": 1,
                 }
@@ -87,17 +88,50 @@ async def deliver(client, table, key, producer):
             ),
             timeout=30,
         )
-        await asyncio.to_thread(
-            client.update_item,
-            TableName=table,
-            Key=key,
-            ConditionExpression="lease_token = :token",
-            UpdateExpression="SET #s = :sent, sent_at = :now REMOVE lease_token, lease_until",
-            ExpressionAttributeNames={"#s": "state"},
-            ExpressionAttributeValues=encode(
-                {":token": token, ":sent": "sent", ":now": int(time.time())}
-            ),
-        )
+        await asyncio.to_thread(mark_sent, client, table, key, token, row)
+
+
+def mark_sent(client, table, key, token, row):
+    mark = {
+        "TableName": table,
+        "Key": key,
+        "ConditionExpression": "lease_token = :token AND #s = :pending",
+        "UpdateExpression": "SET #s = :sent, sent_at = :now REMOVE lease_token, lease_until",
+        "ExpressionAttributeNames": {"#s": "state"},
+        "ExpressionAttributeValues": encode(
+            {
+                ":token": token,
+                ":pending": "pending",
+                ":sent": "sent",
+                ":now": int(time.time()),
+            }
+        ),
+    }
+    if "delivery_age_key" not in row:
+        client.update_item(**mark)
+        return
+    # Release capacity only with the fenced sent mark, even on an ambiguous ack.
+    client.transact_write_items(
+        TransactItems=[
+            {"Update": mark},
+            {
+                "Update": {
+                    "TableName": table,
+                    "Key": {"PK": key["PK"], "SK": {"S": OUTBOX_CAPACITY}},
+                    "UpdateExpression": "ADD outstanding :debit",
+                    "ConditionExpression": "outstanding >= :one",
+                    "ExpressionAttributeValues": encode({":one": 1, ":debit": -1}),
+                }
+            },
+            {
+                "Delete": {
+                    "TableName": table,
+                    "Key": {"PK": key["PK"], "SK": {"S": row["delivery_age_key"]}},
+                    "ConditionExpression": "attribute_exists(PK)",
+                }
+            },
+        ]
+    )
 
 
 async def drain(client, table, producer, stop):

@@ -27,6 +27,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import redis.asyncio as redis
 import os
 import boto3
+from botocore.config import Config
 from contextlib import asynccontextmanager
 
 from gateway.telemetry import operation, trace
@@ -79,6 +80,9 @@ async def lifespan(app: FastAPI):
         region_name="us-east-1",
         aws_access_key_id="DUMMYIDEXAMPLE",
         aws_secret_access_key="DUMMYEXAMPLEKEY",
+        config=Config(
+            connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 2}
+        ),
     )
 
     # Readiness and admission can load the script when Redis becomes reachable.

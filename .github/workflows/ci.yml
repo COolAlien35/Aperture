@@ -169,6 +169,32 @@ jobs:
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 stream-gateway stream-proxy
           timeout 90 docker compose run --rm --no-deps probe python -m stream_lifecycle | tee .reports/integration/stream-lifecycle.log
+      - name: Verify Kafka outage, bounded admission and relay crash recovery
+        shell: bash
+        env:
+          APERTURE_OUTBOX_MAX_PENDING: 2
+        run: |
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
+          docker compose stop relay consumer kafka
+          timeout 45 docker compose run --rm --no-deps probe python -m outages kafka-offline | tee .reports/integration/kafka-outage.log
+          restart_started=$SECONDS
+          docker compose up -d --no-recreate --wait --wait-timeout 75 kafka
+          crash_code=0
+          timeout 30 docker compose run --rm --no-deps probe python -m outages relay-crash | tee -a .reports/integration/kafka-outage.log || crash_code=$?
+          test "$crash_code" -eq 87
+          docker compose start relay consumer
+          timeout 95 docker compose run --rm --no-deps probe python -m outages kafka-recovered | tee -a .reports/integration/kafka-outage.log
+          printf 'Kafka restart through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/kafka-outage.log
+      - name: Verify DynamoDB outage, projection offsets and throttled admission
+        shell: bash
+        run: |
+          timeout 35 docker compose run --rm --no-deps probe python -m outages dynamo-prepare
+          docker compose pause dynamo
+          trap 'docker compose unpause dynamo' EXIT
+          timeout 65 docker compose run --rm --no-deps probe python -m outages dynamo-offline | tee .reports/integration/dynamo-outage.log
+          docker compose unpause dynamo
+          trap - EXIT
+          timeout 95 docker compose run --rm --no-deps probe python -m outages dynamo-recovered | tee -a .reports/integration/dynamo-outage.log
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash

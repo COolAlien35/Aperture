@@ -9,6 +9,7 @@ import httpx
 import redis
 
 from gateway.auth.key_management import generate_virtual_key, lookup_id
+from gateway.budget.ledger import OUTBOX_CAPACITY
 from probe import KAFKA_BROKER, chat_body
 from scripts.init_dynamodb import TABLE_NAME, get_dynamodb_client
 from scripts.verify_ledger import audit, read_rows
@@ -204,6 +205,19 @@ async def verify_rejected_cases(http, table, month):
                 team == "dispatch-intent-lost-ack"
             )
             assert snapshot(table, team, month) == (0, HOLD, 0)
+            result = audit(rows, team, month, HOLD, expected_attempts=1)
+            assert result["pending"] == {"held": 1} and result["issues"] == {}
+            (capacity,) = (row for row in rows if row["SK"] == OUTBOX_CAPACITY)
+            assert capacity["outstanding"] == 1
+            print(
+                json.dumps(
+                    {
+                        "case": team,
+                        "audit": result,
+                        "recovery_owner": attempts[0]["recovery_owner"],
+                    }
+                )
+            )
     assert (await http.get(MOCK + "/calls")).json() == before
     print(
         "Invalid limits, oversized request, conflict and lost acknowledgement made no provider calls"

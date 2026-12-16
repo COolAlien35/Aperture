@@ -185,6 +185,51 @@ async def test_relay_recovers_without_double_counting(ledger, failure):
     assert Decimal(spend["total_spend_usd"]["N"]) == Decimal("0.000000041")
 
 
+@pytest.mark.asyncio
+async def test_reporting_backpressure_and_release(ledger, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import AsyncMock
+    from gateway.budget import ledger as ledger_module
+    from relay.main import deliver
+
+    client, first = ledger
+    client.update_item(
+        TableName="ledger",
+        Key=encode(first.key("BUDGET#2025-12")),
+        UpdateExpression="SET available_nano = :amount",
+        ExpressionAttributeValues=encode({":amount": 810}),
+    )
+    monkeypatch.setenv("APERTURE_OUTBOX_MAX_PENDING", "1")
+    monkeypatch.setenv("APERTURE_OUTBOX_MAX_AGE_SECONDS", "30")
+    second = replace(first, attempt="second")
+    first.reserve(client, "ledger")
+    with pytest.raises(HTTPException, match="backlog is full"):
+        second.reserve(client, "ledger")
+    assert balance(client, first)["reserved_nano"] == 270
+
+    class SettlementClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(timezone.utc).astimezone(tz) - timedelta(seconds=40)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(ledger_module, "datetime", SettlementClock)
+        first.settle(client, "ledger", 10, 3)
+
+    monkeypatch.setenv("APERTURE_OUTBOX_MAX_PENDING", "2")
+    with pytest.raises(HTTPException, match="backlog is too old"):
+        second.reserve(client, "ledger")
+    assert not client.get_item(
+        TableName="ledger", Key=encode(second.key("ATTEMPT#second"))
+    ).get("Item")
+    await deliver(client, "ledger", encode(first.key("OUTBOX#r")), AsyncMock())
+    counter = client.get_item(
+        TableName="ledger", Key=encode(first.key(ledger_module.OUTBOX_CAPACITY))
+    )["Item"]
+    assert counter["outstanding"] == {"N": "0"}
+    second.reserve(client, "ledger")
+
+
 def test_recovery_after_interrupted_settlement(ledger):
     from unittest.mock import patch
     from reconciliation.main import run_once
