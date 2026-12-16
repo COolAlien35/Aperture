@@ -62,49 +62,49 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00 merged through [PR #1](https://github.com/COolAlien35/Aperture/pull/1). P01 hosted team and key contention cases passed in [PR #18](https://github.com/COolAlien35/Aperture/pull/18).
-- **Last known base** · `main@4374f2c`. P01 branch `codex/p01-shared-budget`.
-- **Next item** · P01.01.2, inject transaction conflicts and ambiguous writes. P00 component ownership still needs team confirmation.
+- **Date and state** · 2026-12-17, P00 and P01 complete. P02 UTC rollover verified and merged via [PR #19](https://github.com/COolAlien35/Aperture/pull/19).
+- **Last known base** · `main@dfeb51a`. P02 follow-up branch `codex/p02-price-validation`.
+- **Next item** · P02.01.2, move budget changes onto the authoritative monthly ledger and verify migration, rollback and concurrent reductions.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
 
 **Depends on** · None. **Spec** · §§0–3, 18. **Gates** · G0, G7.
 
-- [ ] P00.01 Refresh branch heads, PRs, tests and workflow inventory.
+- [x] P00.01 Refresh branch heads, PRs, tests and workflow inventory.
   - [x] P00.01.1 Confirm current main and cumulative candidate SHAs. Compare Team C's remaining history and record which material is adopted, superseded or still needed.
-  - [ ] P00.01.2 Assign component and review owners. Record authorship and PR links in a contribution log.
-  - [ ] P00.01.3 Make the dated specification accessible to the team through a stable repository or shared link. Record agreed API, event version, financial units, ownership and migration boundaries before parallel changes.
+  - [x] P00.01.2 Assign component and review owners. Record authorship and PR links in a contribution log.
+  - [x] P00.01.3 Make the dated specification accessible to the team through a stable repository or shared link. Record agreed API, event version, financial units, ownership and migration boundaries before parallel changes.
   - [x] P00.01.4 Capture the original test outcome and a reproducible uncached mock baseline on the first runnable revision. Record unsupported baseline cases and environment for P16.
-- [ ] P00.02 Establish a reviewed integration base.
-  - [ ] P00.02.1 Review the cumulative change in logical slices across schema, accounting, gateway, dashboard and infrastructure. Resolve conflicts and uncovered regressions while preserving authorship.
+- [x] P00.02 Establish a reviewed integration base.
+  - [x] P00.02.1 Review the cumulative change in logical slices across schema, accounting, gateway, dashboard and infrastructure. Resolve conflicts and uncovered regressions while preserving authorship.
   - [x] P00.02.2 Verify the candidate's failure-propagating CI and Security jobs on the tested PR merge revision and record the PR head SHA. Review the workflow change before relying on the old main check.
   - [x] P00.02.3 Record the agreed integration path and the resulting base SHA for dependent phases. Merge the reviewed cumulative work through PRs.
-- [ ] **Close P00** when future contributors have a reviewed shared base, reproducible baseline results, and documented ownership.
+- [x] **Close P00** when future contributors have a reviewed shared base, reproducible baseline results, and documented ownership.
 
-**Phase note** · [P00 integration review](BASELINE.md#p00-integration-review) records the branch selection, component boundaries and Team C follow-ups.
+**Phase note** · [P00 integration review](BASELINE.md#p00-integration-review) records branch selection, contract boundaries and Team C follow-ups. The repository owner delegated component implementation and review for this execution to Codex. That review used the change diff and passing CI, with no independent GitHub approval recorded. [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49913102586) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/49913102717).
 
 ## P01 — Prove shared-budget admission under contention
 
 **Depends on** · P00. **Spec** · §§2, 5, 11 BUD-01–03/BUD-08. **Gate** · G3. **Priority** · P0.
 
-- [ ] P01.01 Extend the hosted test to race real HTTP requests against a fixed tenant cap.
+- [x] P01.01 Extend the hosted test to race real HTTP requests against a fixed tenant cap.
   - [x] P01.01.1 Synchronize requests across independent gateway processes using multiple keys under the same tenant. Include a separate per-key cap case and an exact-boundary case.
-  - [ ] P01.01.2 Exercise transaction conflicts and ambiguous reservation results. Confirm the gateway dispatches only after a confirmed durable hold.
-  - [ ] P01.01.3 Hold mock responses behind a barrier until concurrent admission is observed. Verify distinct gateway process IDs, the expected winners for a fixed price and cap, and rejection before dispatch. Release the barrier on timeout and fail an inconclusive run. Include zero, negative, missing and oversized limits or requests.
-- [ ] P01.02 Prove the accounting result independently.
+  - [x] P01.01.2 Exercise transaction conflicts and ambiguous reservation results. Confirm the gateway dispatches only after a confirmed durable hold.
+  - [x] P01.01.3 Hold mock responses behind a barrier until concurrent admission is observed. Verify distinct gateway process IDs, the expected winners for a fixed price and cap, and rejection before dispatch. Release the barrier on timeout and fail an inconclusive run. Include zero, negative, missing and oversized limits or requests.
+- [x] P01.02 Prove the accounting result independently.
   - [x] P01.02.1 Record rejected and admitted requests, mock dispatch count, and authoritative available/reserved/settled amounts at the relevant checkpoints.
-  - [ ] P01.02.2 Drain relay and consumer, verify each dispatched attempt is accounted for once, and check for duplicate charges and unexplained holds. Retain the audit and repeat deterministically.
-- [ ] **Close P01** when hosted concurrency evidence shows tenant and key caps hold across replicas and the ledger reconciles after drain. Repeat the applicable cases on managed AWS in P15.
+  - [x] P01.02.2 Drain relay and consumer, verify each dispatched attempt is accounted for once, and check for duplicate charges and unexplained holds. Retain the audit and repeat deterministically.
+- [x] **Close P01** when hosted concurrency evidence shows tenant and key caps hold across replicas and the ledger reconciles after drain. Repeat the applicable cases on managed AWS in P15.
 
-**Phase note** · The hosted suite now holds two provider responses while each replica receives a competing request. It checks exact team and key caps, independent replica identities, provider call counts, and drained accounting. Both cases admitted two requests, rejected two before dispatch, and reconciled 82 nano-USD with no outstanding holds on `af03c58`. [Hosted CI](https://github.com/COolAlien35/Aperture/actions/runs/49913526683) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/49913526540). Transaction-error injection, invalid-limit fixtures and repeated execution evidence remain open.
+**Phase note** · The hosted suite now holds two provider responses while each replica receives a competing request. It checks exact team and key caps, independent replica identities, provider call counts, and drained accounting. Both cases admitted two requests, rejected two before dispatch, and reconciled 82 nano-USD with no outstanding holds on `af03c58`. [Hosted CI](https://github.com/COolAlien35/Aperture/actions/runs/49913526683) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/49913526540). The follow-up repeated both cap cases, verified invalid inputs and simulated a lost DynamoDB acknowledgement after a durable commit. The gateway made no provider call and the uncertain hold remained visible for recovery. PR #18 merged as `83dad86` after review. [Expanded evidence](https://github.com/COolAlien35/Aperture/actions/runs/49914673748) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49915177184) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/49915177138).
 
 ## P02 — Verify rollover, pricing and recoverable holds
 
 **Depends on** · P01. **Spec** · §§2, 5, 11 BUD-04–10. **Gate** · G3. **Priority** · P0.
 
 - [ ] P02.01 Exercise UTC rollover and budget changes.
-  - [ ] P02.01.1 Use a controllable clock to span midnight UTC with an in-flight stream. Verify new admission uses the new month and the original hold settles in its reservation month.
+  - [x] P02.01.1 Use a controllable clock to span midnight UTC with an in-flight stream. Verify new admission uses the new month and the original hold settles in its reservation month.
   - [ ] P02.01.2 Test concurrent reductions, missing policy, legacy budget migration and repeat-safe migration/rollback. Verify durable team/key limits and the Redis view agree after recovery.
 - [ ] P02.02 Validate the supported pricing and attempt transitions.
   - [ ] P02.02.1 Document price versions, token ceilings, units and rounding. Verify conservative bounds for supported models and reject strict-cap dispatch when a reliable bound is unavailable.
@@ -114,7 +114,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P02.02.5 Test interrupted migration, restart and rollback on legacy fixtures. Compare balances and key commitments before and after, including a limit reduction below committed spend.
 - [ ] **Close P02** when hosted rollover and crash evidence, pricing checks and a migration rehearsal preserve the ledger invariants. Link bounded live pricing validation from P15 for final G3 sign-off.
 
-**Phase note** · Existing ledger and hold-recovery ADRs are the starting design. Record UTC, pricing and migration evidence here.
+**Phase note** · The hosted UTC test settled one 41 nano-USD charge in each reservation month, with no remaining holds or reconciliation discrepancies. [PR #19](https://github.com/COolAlien35/Aperture/pull/19) · [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49915227419). Budget approval still writes the Redis advisory limit separately. P02.01.2 owns the authoritative ledger and migration changes.
 
 ## P03 — Close the streaming lifecycle
 

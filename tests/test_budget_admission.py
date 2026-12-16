@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
+import json
 
 import pytest
 from fastapi import HTTPException
@@ -47,3 +48,36 @@ async def test_admission_records_the_exact_redis_key_used_for_the_hold():
     await budget_check_middleware(request)
     assert request.state.reservation_usage_key == store.evalsha.await_args.args[2]
     assert request.state.reservation_usage_key.startswith("usage:tenant:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "price",
+    [
+        None,
+        {"version": "test", "input_nano": 0, "output_nano": 7, "max_input_tokens": 100},
+        {"version": "test", "input_nano": 2, "output_nano": "7", "max_input_tokens": 100},
+        {"version": "test", "input_nano": 2, "output_nano": 7},
+        {"version": "", "input_nano": 2, "output_nano": 7, "max_input_tokens": 100},
+    ],
+)
+async def test_unusable_price_cannot_create_a_hold(monkeypatch, price):
+    catalog = {"openai": {"gpt-4": price}} if price is not None else {"openai": {}}
+    monkeypatch.setenv("APERTURE_PRICES", json.dumps(catalog))
+    store = AsyncMock()
+    dynamo = MagicMock()
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            team_id="tenant", request_id="attempt", key_id="key",
+            billing_route=("openai", "gpt-4", 12),
+        ),
+        app=SimpleNamespace(
+            state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=dynamo)
+        ),
+    )
+    with pytest.raises(HTTPException) as error:
+        await budget_check_middleware(request)
+    assert error.value.status_code == 503
+    store.evalsha.assert_not_awaited()
+    dynamo.transact_write_items.assert_not_called()
+    assert not getattr(request.state, "reserved", False)
