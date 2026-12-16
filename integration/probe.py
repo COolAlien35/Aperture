@@ -72,14 +72,19 @@ def redis_outage():
 def exercise_gateway(http):
     body = chat_body()
     path = "/v1/chat/completions"
+    # Measure client wall time against the isolated, uncached mock stack.
+    started = time.perf_counter()
     regular = http.post(path, json=body)
+    json_ms = (time.perf_counter() - started) * 1000
     regular.raise_for_status()
     assert regular.json()["choices"][0]["message"]["content"] == "fixture"
     assert regular.json()["usage"]["total_tokens"] == 13
+    started = time.perf_counter()
     with http.stream("POST", path, json={**body, "stream": True}) as stream:
         stream.raise_for_status()
         assert stream.headers["content-type"].startswith("text/event-stream")
         frames = [line[6:] for line in stream.iter_lines() if line.startswith("data: ")]
+        stream_ms = (time.perf_counter() - started) * 1000
         assert frames[-1] == "[DONE]" and frames.count("[DONE]") == 1
         chunks = [json.loads(frame) for frame in frames[:-1]]
         assert (
@@ -89,6 +94,10 @@ def exercise_gateway(http):
         assert chunks[-1]["usage"]["total_tokens"] == 13
     assert http.post(path, json=body).status_code == 402
     assert httpx.get("http://mock:8080/calls").json() == {"json": 1, "stream": 1}
+    print(
+        "Uncached mock baseline",
+        json.dumps({"json_ms": round(json_ms, 2), "stream_ms": round(stream_ms, 2)}),
+    )
     return {regular.headers["x-request-id"], stream.headers["x-request-id"]}
 
 

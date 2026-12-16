@@ -39,3 +39,35 @@ Team ownership and personal contribution claims await contributor confirmation.
 ## Separate-machine verification
 
 Run the container build, Compose startup, readiness and authenticated mock completion on a machine with adequate disk capacity. Verify the matching persisted usage record before marking the local-stack gate complete. The original machine's image pull ended with a container storage I/O error. Python unit and mocked HTTP tests run independently with make test-unit.
+
+## P00 integration review
+
+Main was at `b3089be` with the tracker. The review branch merges
+`codex/consumer-recovery@c37684b` into that base without conflicts and retains the
+original commits. Review it into main using a merge commit to preserve the
+cumulative branch history. [Comparison](https://github.com/COolAlien35/Aperture/compare/b3089be...c37684b)
+
+| Area | Contribution and review scope |
+|---|---|
+| Gateway and governance | Main contains Team A's gateway work. The candidate includes Team B's additional governance tests at `9b3fe02` and the subsequent request, routing and accounting changes. Review the [chat contract](API.md) and request admission before financial changes proceed. |
+| Event delivery and schema | Team C's consumer and reporting work is represented by the transactional implementation described in [ADR 002](adr/002-consumer-projection.md). Retain its migration caveat for legacy markers. The current consumer identifies a request per tenant. P07 owns separate attempt and event identity and pending-to-priced updates. |
+| Dashboard and remaining Team C commits | The candidate integrates real tenant budget, request and key data. The separate Team C tip `cfaa96b` includes mock-backed views, earlier schema and README diagrams. Use those as references for P10 and P18 and compare against current contracts before importing any material. PR attribution and coverage views remain product follow-ups subject to team agreement. |
+| Infrastructure and CI | The candidate runs Python, React, monitoring, hosted Docker and security jobs. CI and Security both passed historically at `c37684b`. Recheck the PR revision. AWS infrastructure and protections belong to P13–P15. |
+
+DynamoDB owns the UTC monthly ledger in integer nano-USD. The current Redis
+check and Kafka reporting aggregate do not own budget admission. See
+[ADR 003](adr/003-durable-holds.md) and the [engineering specification](APERTURE_COMPLETION_PLAN.md).
+Component ownership and approval are pending team confirmation. Git history
+preserves the existing author attribution.
+
+### Functional baseline
+
+The original result was 117 Python tests on `e42f29c`. The reviewed branch's
+hosted Compose smoke is the first available end-to-end mock baseline. The
+`Isolated settlement integration` job records `Uncached mock baseline` in
+`result.log` with one JSON completion and one fully consumed SSE response,
+measured from the client in milliseconds. Cache opt-in is omitted, and the probe
+verifies one mock call in each mode, expected budget rejection, delivery, replay
+and reconciled totals. This baseline describes a single sequential smoke run
+using Redis, Kafka and DynamoDB Local. P16 owns matched repeat runs, throughput,
+percentiles, and AWS measurements.

@@ -5,9 +5,9 @@ import calendar
 from gateway.budget.forecasting import calculate_forecast
 from gateway.budget.summary import generate_spend_summary
 from gateway.budget.governance import (
-    create_budget_request, 
-    list_budget_requests, 
-    approve_budget_request, 
+    create_budget_request,
+    list_budget_requests,
+    approve_budget_request,
     deny_budget_request
 )
 from unittest.mock import MagicMock, AsyncMock
@@ -198,7 +198,7 @@ async def test_gov_approve_redis_failure(dynamo_mock, redis_mock):
     dynamo_mock.get_item.return_value = {"Item": {"requested_limit": {"N": "100"}}}
     dynamo_mock.update_item.return_value = {"Attributes": {"status": {"S": "approved"}}}
     redis_mock.set.side_effect = Exception("Redis connection died")
-    
+
     # Should not raise exception, but log it and return parsed item
     item = await approve_budget_request(dynamo_mock, redis_mock, "t", "team1", "ts1", "admin1")
     assert item.status == "approved"

@@ -1,6 +1,6 @@
 # Aperture execution tracker
 
-This is the working checklist for the AWS-backed Aperture v1. The 15 December 2026 *APERTURE_COMPLETION_PLAN.md* remains the engineering specification. References to its sections and G0–G11 below preserve the original acceptance criteria.
+This is the working checklist for the AWS-backed Aperture v1. The 15 December 2026 [APERTURE_COMPLETION_PLAN.md](APERTURE_COMPLETION_PLAN.md) remains the engineering specification. References to its sections and G0–G11 below preserve the original acceptance criteria.
 
 The planned release supports OpenAI-compatible text chat, streaming and non-streaming, through OpenAI and Anthropic. It includes tenant roles and keys, enforceable monthly limits, durable per-attempt accounting, safe routing, cache and dashboard, and a reproducible AWS deployment. P0 covers financial correctness and security. P1 covers the remaining requirements for the planned AWS v1. Benchmark measurements are required. The numerical stretch targets are recorded in P16.
 
@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, tracker reviewed against the specification and candidate workflows. All phase closure items are open.
-- **Last known base** · `main@e42f29c`. Cumulative candidate `codex/consumer-recovery@c37684b`.
-- **Next item** · P00.01, refresh the branch inventory and agree on the implementation PR base and reviewers.
+- **Date and state** · 2026-12-17, P00 integration candidate prepared for review.
+- **Last known base** · `main@b3089be`. Review branch `codex/p00-integration-baseline` includes `codex/consumer-recovery@c37684b`.
+- **Next item** · P00.01.2, confirm component and review owners. See the [baseline review](BASELINE.md#p00-integration-review) for the parallel CI and baseline work.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -72,7 +72,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Depends on** · None. **Spec** · §§0–3, 18. **Gates** · G0, G7.
 
 - [ ] P00.01 Refresh branch heads, PRs, tests and workflow inventory.
-  - [ ] P00.01.1 Confirm current main and cumulative candidate SHAs. Compare Team C's remaining history and record which material is adopted, superseded or still needed.
+  - [x] P00.01.1 Confirm current main and cumulative candidate SHAs. Compare Team C's remaining history and record which material is adopted, superseded or still needed.
   - [ ] P00.01.2 Assign component and review owners. Record authorship and PR links in a contribution log.
   - [ ] P00.01.3 Make the dated specification accessible to the team through a stable repository or shared link. Record agreed API, event version, financial units, ownership and migration boundaries before parallel changes.
   - [ ] P00.01.4 Capture the original test outcome and a reproducible uncached mock baseline on the first runnable revision. Record unsupported baseline cases and environment for P16.
@@ -82,7 +82,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P00.02.3 Record the agreed integration path and the resulting base SHA for dependent phases. Merge the reviewed cumulative work through PRs.
 - [ ] **Close P00** when future contributors have a reviewed shared base, reproducible baseline results, and documented ownership.
 
-**Phase note** · Baseline evidence above is reusable. Record the integration PR(s), base SHA and reviewer decisions here.
+**Phase note** · [P00 integration review](BASELINE.md#p00-integration-review) records the branch selection, component boundaries and Team C follow-ups.
 
 ## P01 — Prove shared-budget admission under contention
 
