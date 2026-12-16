@@ -49,11 +49,11 @@ def snapshot(table, team, month):
     )
 
 
-async def chat(http, gateway, token):
+async def chat(http, gateway, token, **overrides):
     return await http.post(
         gateway + "/v1/chat/completions",
         headers={"Authorization": "Bearer " + token},
-        json=chat_body(),
+        json={**chat_body(), **overrides},
     )
 
 
@@ -156,12 +156,67 @@ async def verify_case(http, table, month, team, team_cap, key_cap):
     )
 
 
+async def verify_rejected_cases(http, table, month):
+    before = (await http.get(MOCK + "/calls")).json()
+    with redis.from_url(os.environ["REDIS_URL"]) as cache:
+        for name, value, expected in (
+            ("zero", "0", 402),
+            ("negative", "-1", 503),
+            ("missing", None, 503),
+        ):
+            team = "invalid-limit-" + name
+            token, _ = seed(table, month, team, HOLD, None)
+            key = "budget:limit:" + team
+            if value is None:
+                cache.delete(key)
+            else:
+                cache.set(key, value)
+            response = await chat(http, GATEWAYS[0], token)
+            assert response.status_code == expected, (team, response.status_code)
+            assert snapshot(table, team, month) == (HOLD, 0, 0)
+            assert not any(
+                row["SK"].startswith("ATTEMPT#") for row in read_rows(table, team)
+            )
+
+    team = "oversized-request"
+    token, _ = seed(table, month, team, HOLD, None)
+    response = await chat(http, GATEWAYS[1], token, max_completion_tokens=4097)
+    assert response.status_code == 400, response.status_code
+    assert snapshot(table, team, month) == (HOLD, 0, 0)
+    assert not any(row["SK"].startswith("ATTEMPT#") for row in read_rows(table, team))
+
+    for team in ("reservation-conflict", "reservation-lost-ack"):
+        token, _ = seed(table, month, team, HOLD, None)
+        response = await chat(http, GATEWAYS[1], token)
+        assert response.status_code == 503, (team, response.status_code)
+        assert response.json()["detail"] == "Budget reservation unconfirmed"
+        rows = list(read_rows(table, team))
+        attempts = [row for row in rows if row["SK"].startswith("ATTEMPT#")]
+        assert not any(row["SK"].startswith(("OUTBOX#", "USAGE#")) for row in rows)
+        if team == "reservation-conflict":
+            assert attempts == []
+            assert snapshot(table, team, month) == (HOLD, 0, 0)
+        else:
+            assert len(attempts) == 1
+            assert attempts[0]["state"] == "held"
+            assert attempts[0]["recovery_owner"]
+            assert snapshot(table, team, month) == (0, HOLD, 0)
+    assert (await http.get(MOCK + "/calls")).json() == before
+    print(
+        "Invalid limits, oversized request, conflict and lost acknowledgement made no provider calls"
+    )
+
+
 async def main():
     table = get_dynamodb_client().Table(TABLE_NAME)
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     async with httpx.AsyncClient(timeout=35) as http:
-        await verify_case(http, table, month, "race-team-cap", 2 * HOLD, None)
-        await verify_case(http, table, month, "race-key-cap", 4 * HOLD, HOLD)
+        for run in (1, 2):
+            await verify_case(
+                http, table, month, f"race-team-cap-{run}", 2 * HOLD, None
+            )
+            await verify_case(http, table, month, f"race-key-cap-{run}", 4 * HOLD, HOLD)
+        await verify_rejected_cases(http, table, month)
 
 
 if __name__ == "__main__":
