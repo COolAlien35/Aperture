@@ -41,9 +41,9 @@ async def messages(body: dict):
     if body.get("model") != "claude-sonnet-4-6" or body.get("max_tokens") != 10:
         raise HTTPException(400, "Unexpected translated request")
     gate = response_gate
-    if gate is not None:
-        await asyncio.wait_for(gate.wait(), timeout=30)
     if not stream:
+        if gate is not None:
+            await asyncio.wait_for(gate.wait(), timeout=30)
         return {
             "content": [{"type": "text", "text": "fixture"}],
             "stop_reason": "end_turn",
@@ -65,5 +65,7 @@ async def messages(body: dict):
             {"type": "message_stop"},
         ]:
             yield f"data: {json.dumps(event)}\n\n"
+            if event["type"] == "message_start" and gate is not None:
+                await asyncio.wait_for(gate.wait(), timeout=30)
 
     return StreamingResponse(events(), media_type="text/event-stream")
