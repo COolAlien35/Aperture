@@ -70,3 +70,60 @@ jobs:
           package-manager-cache: false
       - name: Audit production and development dependencies
         run: make audit-frontend
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - name: Analyze and publish results
+        uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/codeql-results
+      - name: Enforce security severity threshold
+        run: python3 scripts/check_codeql.py "$RUNNER_TEMP/codeql-results"
+
+  sbom:
+    name: Dependency inventories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22.17.1"
+          package-manager-cache: false
+      - name: Generate and verify CycloneDX inventories
+        run: |
+          python -m pip install cyclonedx-bom==7.2.1
+          make sbom
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-sbom-${{ github.sha }}
+          path: .reports/sbom/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14

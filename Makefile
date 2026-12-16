@@ -59,3 +59,14 @@ audit-python:
 
 audit-frontend:
 	npm --prefix dashboard audit --include=dev --audit-level=high
+
+SBOM_PYTHON ?= python3
+SBOM_DIR := .reports/sbom
+.PHONY: sbom
+sbom:
+	mkdir -p $(SBOM_DIR)
+	$(SBOM_PYTHON) -m cyclonedx_py requirements requirements.lock --sv 1.5 --output-reproducible -o $(SBOM_DIR)/runtime.cdx.json
+	$(SBOM_PYTHON) -m cyclonedx_py requirements requirements-test.lock --sv 1.5 --output-reproducible -o $(SBOM_DIR)/test.cdx.json
+	npm --prefix dashboard sbom --package-lock-only --include=dev --include=optional --sbom-format cyclonedx > $(SBOM_DIR)/dashboard.cdx.json
+	$(SBOM_PYTHON) scripts/verify_sbom.py $(SBOM_DIR)
+	cd $(SBOM_DIR) && shasum -a 256 runtime.cdx.json test.cdx.json dashboard.cdx.json > SHA256SUMS
