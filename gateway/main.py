@@ -275,7 +275,7 @@ async def chat_completions(request: Request):
         return JSONResponse(
             content={
                 "error": {
-                    "message": str(e),
+                    "message": "Unsupported model. See /v1/models for available models.",
                     "type": "invalid_request_error",
                     "code": "invalid_model",
                 }

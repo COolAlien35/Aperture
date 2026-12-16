@@ -141,8 +141,10 @@ async def approve_request(
             body.decision_reason,
         )
         return item
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise HTTPException(
+            status_code=404, detail="Budget request unavailable"
+        ) from None
     except Exception as e:
         logger.error(f"Failed to approve budget request: {e}")
         raise HTTPException(status_code=500, detail="Failed to approve budget request")
@@ -172,8 +174,10 @@ async def deny_request(
             body.decision_reason,
         )
         return item
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise HTTPException(
+            status_code=404, detail="Budget request unavailable"
+        ) from None
     except Exception as e:
         logger.error(f"Failed to deny budget request: {e}")
         raise HTTPException(status_code=500, detail="Failed to deny budget request")

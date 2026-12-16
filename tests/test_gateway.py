@@ -99,6 +99,7 @@ def test_chat_completions_unknown_model():
     assert response.status_code == 400
     data = response.json()
     assert data["error"]["code"] == "invalid_model"
+    assert data["error"]["message"] == "Unsupported model. See /v1/models for available models."
 
 
 @pytest.mark.asyncio

@@ -147,3 +147,18 @@ def test_governance_enforces_tenant_on_every_route(
     assert response.status_code == 403
     assert not mock_dynamodb.mock_calls
     assert not mock_redis.mock_calls
+
+
+@pytest.mark.parametrize("decision", ["approve", "deny"])
+def test_decision_error_hides_backend_details(test_client, mock_auth, monkeypatch, decision):
+    monkeypatch.setattr(
+        f"gateway.routes.governance.{decision}_budget_request",
+        AsyncMock(side_effect=ValueError("private backend details")),
+    )
+    response = test_client.post(
+        f"/v1/governance/budget-requests/team1/REQUEST%23123/{decision}",
+        headers={"Authorization": "Bearer sk-admin"},
+        json={"decision_reason": "Review decision"},
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Budget request unavailable"}
