@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00 integration candidate prepared for review.
-- **Last known base** · `main@b3089be`. Review branch `codex/p00-integration-baseline` includes `codex/consumer-recovery@c37684b`.
-- **Next item** · P00.01.2, confirm component and review owners. See the [baseline review](BASELINE.md#p00-integration-review) for the parallel CI and baseline work.
+- **Date and state** · 2026-12-17, P00 merged through [PR #1](https://github.com/COolAlien35/Aperture/pull/1). P01 hosted contention coverage is in progress.
+- **Last known base** · `main@4374f2c`. P01 branch `codex/p01-shared-budget`.
+- **Next item** · P01.01, validate contention across two replicas, then inject transaction conflicts and ambiguous writes. P00 component ownership still needs team confirmation.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -75,11 +75,11 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [x] P00.01.1 Confirm current main and cumulative candidate SHAs. Compare Team C's remaining history and record which material is adopted, superseded or still needed.
   - [ ] P00.01.2 Assign component and review owners. Record authorship and PR links in a contribution log.
   - [ ] P00.01.3 Make the dated specification accessible to the team through a stable repository or shared link. Record agreed API, event version, financial units, ownership and migration boundaries before parallel changes.
-  - [ ] P00.01.4 Capture the original test outcome and a reproducible uncached mock baseline on the first runnable revision. Record unsupported baseline cases and environment for P16.
+  - [x] P00.01.4 Capture the original test outcome and a reproducible uncached mock baseline on the first runnable revision. Record unsupported baseline cases and environment for P16.
 - [ ] P00.02 Establish a reviewed integration base.
   - [ ] P00.02.1 Review the cumulative change in logical slices across schema, accounting, gateway, dashboard and infrastructure. Resolve conflicts and uncovered regressions while preserving authorship.
-  - [ ] P00.02.2 Verify the candidate's failure-propagating CI and Security jobs on the tested PR merge revision and record the PR head SHA. Review the workflow change before relying on the old main check.
-  - [ ] P00.02.3 Record the agreed integration path and the resulting base SHA for dependent phases. Merge the reviewed cumulative work through PRs.
+  - [x] P00.02.2 Verify the candidate's failure-propagating CI and Security jobs on the tested PR merge revision and record the PR head SHA. Review the workflow change before relying on the old main check.
+  - [x] P00.02.3 Record the agreed integration path and the resulting base SHA for dependent phases. Merge the reviewed cumulative work through PRs.
 - [ ] **Close P00** when future contributors have a reviewed shared base, reproducible baseline results, and documented ownership.
 
 **Phase note** · [P00 integration review](BASELINE.md#p00-integration-review) records the branch selection, component boundaries and Team C follow-ups.
@@ -97,7 +97,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P01.02.2 Drain relay and consumer, verify each dispatched attempt is accounted for once, and check for duplicate charges and unexplained holds. Retain the audit and repeat deterministically.
 - [ ] **Close P01** when hosted concurrency evidence shows tenant and key caps hold across replicas and the ledger reconciles after drain. Repeat the applicable cases on managed AWS in P15.
 
-**Phase note** · Existing Moto tests and sequential hosted tests are starting evidence. Record the new hosted runs and audit here.
+**Phase note** · The hosted suite now holds two provider responses while each replica receives a competing request. It checks exact team and key caps, independent replica identities, provider call counts, and drained accounting. Transaction-error injection and invalid-limit fixtures remain open.
 
 ## P02 — Verify rollover, pricing and recoverable holds
 

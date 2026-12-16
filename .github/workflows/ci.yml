@@ -138,6 +138,11 @@ jobs:
         shell: bash
         run: |
           timeout 240 docker compose run --rm --no-deps probe python -m recovery | tee .reports/integration/recovery.log
+      - name: Verify shared budgets across gateway replicas
+        shell: bash
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
+          timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/integration/contention.log
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash

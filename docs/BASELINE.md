@@ -71,3 +71,11 @@ verifies one mock call in each mode, expected budget rejection, delivery, replay
 and reconciled totals. This baseline describes a single sequential smoke run
 using Redis, Kafka and DynamoDB Local. P16 owns matched repeat runs, throughput,
 percentiles, and AWS measurements.
+
+[PR #1](https://github.com/COolAlien35/Aperture/pull/1) merged as `4374f2c`
+at the user's direction. GitHub recorded no separate reviewer approval.
+The PR head was `4482fde` and GitHub's tested merge revision was `c02e82f`.
+[CI](https://github.com/COolAlien35/Aperture/actions/runs/49912292184) and
+[Security](https://github.com/COolAlien35/Aperture/actions/runs/49912292709)
+passed. The mock smoke recorded 201.66 ms for JSON and 5,153.83 ms for SSE.
+These are individual client wall-clock samples.

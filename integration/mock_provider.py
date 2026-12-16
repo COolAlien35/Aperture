@@ -1,5 +1,6 @@
 """Deterministic provider responses for the isolated Compose network."""
 
+import asyncio
 import json
 
 from fastapi import FastAPI, HTTPException
@@ -7,10 +8,29 @@ from fastapi.responses import StreamingResponse
 
 app = FastAPI()
 calls = {"stream": 0, "json": 0}
+response_gate: asyncio.Event | None = None
 
 
 @app.get("/calls")
 async def counts():
+    return calls
+
+
+@app.put("/response-gate")
+async def pause_responses():
+    global response_gate
+    if response_gate is not None:
+        raise HTTPException(409, "Response gate already active")
+    response_gate = asyncio.Event()
+    return calls
+
+
+@app.delete("/response-gate")
+async def release_responses():
+    global response_gate
+    if response_gate is not None:
+        response_gate.set()
+        response_gate = None
     return calls
 
 
@@ -20,6 +40,9 @@ async def messages(body: dict):
     calls["stream" if stream else "json"] += 1
     if body.get("model") != "claude-sonnet-4-6" or body.get("max_tokens") != 10:
         raise HTTPException(400, "Unexpected translated request")
+    gate = response_gate
+    if gate is not None:
+        await asyncio.wait_for(gate.wait(), timeout=30)
     if not stream:
         return {
             "content": [{"type": "text", "text": "fixture"}],
