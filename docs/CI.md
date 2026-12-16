@@ -3,13 +3,14 @@
 [CI](../.github/workflows/ci.yml) runs on pull requests to main, pushes to main
 and codex branches, and manual dispatch. New runs cancel older runs for the same
 ref or pull request. Each job has read-only repository access, a timeout and
-pinned action revisions. No deployment credentials or Docker services are needed.
+pinned action revisions. No deployment credentials are needed. Only the hosted integration job in CI requires Docker.
 
 | Check | Local command | What blocks success |
 |---|---|---|
 | Python services | `make bootstrap && make test-python-ci` | Ruff lint and formatting, mypy errors, missing Redis executable, pytest errors including empty collection, or coverage below either floor |
 | React dashboard | `npm --prefix dashboard ci && make test-frontend` | Lockfile install, lint, strict TypeScript errors, Node tests or Vite build failure |
 | Prometheus and Grafana | `make test-alerts test-dashboards` | Invalid alert rules, mismatched alert fixtures or dashboard query failures |
+| Isolated settlement integration | [Hosted Compose stack](INTEGRATION.md) | Readiness failures, provider count, billing, trace, replay, offset or audit mismatches |
 
 Use the Python version in `.python-version`, Node 22.17.1 and promtool 3.5.0.
 The monitoring targets use the Python environment from bootstrap or a virtual
@@ -48,9 +49,9 @@ when installation or lint prevents report creation.
 Weekly Dependabot checks cover Actions, npm and pip. For Python input changes,
 regenerate the affected universal locks with the uv commands in the lock headers
 and review the diff. Branch protection is a separate repository setting. Require
-all three job names on main after verifying them on a pull request.
+all four job names on main after verifying them on a pull request.
 
 The [security checks](SECURITY_SCANS.md) run separately for repository history,
 dependency audits, CodeQL analysis, CycloneDX inventories and the runtime image. Review and require those jobs as well.
 
-Remaining gates include full-stack container checks and real Kafka and DynamoDB Local integration on a separate host.
+Remaining gates include crash recovery, concurrent admissions and managed-service integration.
