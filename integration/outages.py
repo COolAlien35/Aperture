@@ -79,7 +79,12 @@ async def kafka_offline():
     async with httpx.AsyncClient(timeout=12) as http:
         before = (await http.get(MOCK + "/calls")).json()
         for gateway, token in zip(GATEWAYS, tokens):
-            (await chat(http, gateway, token)).raise_for_status()
+            response = await chat(http, gateway, token)
+            assert response.status_code == 200, (
+                gateway,
+                response.status_code,
+                response.json().get("detail"),
+            )
         for gateway, token in zip(GATEWAYS, tokens):
             blocked = await chat(http, gateway, token)
             assert blocked.status_code == 503, blocked.status_code
