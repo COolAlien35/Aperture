@@ -10,7 +10,7 @@ pinned action revisions. No deployment credentials are needed. Only the hosted i
 | Python services | `make bootstrap && make test-python-ci` | Ruff lint and formatting, mypy errors, missing Redis executable, pytest errors including empty collection, or coverage below either floor |
 | React dashboard | `npm --prefix dashboard ci && make test-frontend` | Lockfile install, lint, strict TypeScript errors, Node tests or Vite build failure |
 | Prometheus and Grafana | `make test-alerts test-dashboards` | Invalid alert rules, mismatched alert fixtures or dashboard query failures |
-| Isolated settlement integration | [Hosted Compose stack](INTEGRATION.md) | Readiness failures, provider count, billing, trace, replay, offset or audit mismatches |
+| Isolated settlement integration | [Hosted Compose stack](INTEGRATION.md) | Redis outage behavior, readiness, provider count, billing, trace, replay, worker restart, offset or audit mismatches |
 
 Use the Python version in `.python-version`, Node 22.17.1 and promtool 3.5.0.
 The monitoring targets use the Python environment from bootstrap or a virtual
@@ -54,4 +54,4 @@ all four job names on main after verifying them on a pull request.
 The [security checks](SECURITY_SCANS.md) run separately for repository history,
 dependency audits, CodeQL analysis, CycloneDX inventories and the runtime image. Review and require those jobs as well.
 
-Remaining gates include crash recovery, concurrent admissions and managed-service integration.
+Remaining gates include broker outages, concurrent admissions and managed-service integration.

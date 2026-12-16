@@ -34,7 +34,32 @@ container status and selected diagnostic fields for seven days. On failure,
 inspect the first failing step and the job artifact. The cleanup step runs
 even after a failed assertion and removes the project's containers and volumes.
 
-This exercise covers a single broker, DynamoDB Local and synthetic provider usage.
-A duplicate publication after a successful commit tests idempotency. Crash timing,
-unpriced replay, multi-worker contention, dependency outages, managed AWS behavior
-and real provider billing still need separate evidence.
+## Dependency and recovery drills
+
+Before the normal requests, CI stops Redis and uses a disposable authenticated
+key. Liveness must return 200 while readiness and chat return 503. The probe
+checks that no hold was created and the mock received no calls. CI restores
+Redis and recreates the gateway to reload the Lua budget script. The normal
+settlement checks then verify that dispatch works again.
+
+After the ledger audit, the [recovery probe](../integration/recovery.py) runs
+a separate reporting fixture on a single-partition topic and a dedicated
+consumer group. Its three processes run the application consumer code. Only
+the second worker wraps the projection handler, exiting immediately after
+it returns successfully. No production image or application configuration
+includes this fault injection.
+
+| Stage | Required evidence |
+|---|---|
+| Failed transaction | A temporary legacy marker causes DynamoDB Local to reject the transaction. The worker exits with the expected cancellation, the group has no committed offset and no reporting rows exist. |
+| Interrupted worker | The probe removes the marker and restarts consumption. After the write, the worker exits before the offset commit. One priced row and one charge exist, with no committed offset. |
+| Normal restart | Kafka redelivers the record. The consumer commits offset 1 and the replay marker prevents another charge. |
+| Unpriced event | At committed offset 2 the second row is pending and has no price. |
+| Unpriced replay | At committed offset 3 the totals remain two requests, 26 tokens, one pending request and 41 nano-USD. |
+
+The worker checks are in `recovery.log` and the Redis check is in `redis.log`.
+The recovery fixture uses synthetic usage events independently of the gateway
+ledger. Its 41 nano-USD charge is separate from the two gateway charges above.
+The test demonstrates recovery after an explicit restart. Automated restart
+policies, concurrent worker contention, broker outages, managed AWS behavior and
+real provider billing still need separate evidence.
