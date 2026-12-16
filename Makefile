@@ -4,8 +4,10 @@ bootstrap:
 	uv venv --allow-existing --python 3.11.15 .venv
 	uv pip sync --python .venv/bin/python requirements-test.lock
 
+PYTEST_ARGS := -q --import-mode=importlib tests test_gateway.py test_reconciliation.py
+
 test-unit:
-	.venv/bin/python -m pytest -q --import-mode=importlib tests test_gateway.py test_reconciliation.py
+	.venv/bin/python -m pytest $(PYTEST_ARGS)
 
 check-compose:
 	docker compose config --quiet
@@ -19,3 +21,23 @@ test-alerts:
 .PHONY: test-dashboards
 test-dashboards:
 	.venv/bin/python scripts/test_dashboard_queries.py "$(PROMTOOL)"
+
+PYTHON_SERVICES := gateway consumer relay reconciliation
+.PHONY: lint-python test-python-ci test-frontend
+lint-python:
+	.venv/bin/ruff check --no-cache --select E9,F $(PYTHON_SERVICES)
+	.venv/bin/ruff check --no-cache --select E9,F63,F7,F82 scripts tests test_gateway.py test_reconciliation.py
+	.venv/bin/ruff format --no-cache --check $(PYTHON_SERVICES)
+
+test-python-ci: lint-python
+	redis-server --version
+	mkdir -p .reports
+	.venv/bin/python -m coverage run --branch --source=gateway,consumer,relay,reconciliation -m pytest $(PYTEST_ARGS) --junitxml=.reports/junit.xml
+	.venv/bin/python -m coverage xml -o .reports/coverage.xml
+	.venv/bin/python -m coverage report --precision=2 --fail-under=80
+	.venv/bin/python -m coverage report --precision=2 --include='gateway/budget/*,gateway/auth/*,gateway/middleware/*,consumer/handler.py' --fail-under=90
+
+test-frontend:
+	npm --prefix dashboard run lint
+	npm --prefix dashboard test
+	npm --prefix dashboard run build

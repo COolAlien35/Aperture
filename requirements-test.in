@@ -1,2 +1,5 @@
 -r requirements.txt
 moto[dynamodb]==5.1.17
+
+ruff==0.14.10
+coverage==7.13.1

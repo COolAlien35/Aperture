@@ -36,6 +36,8 @@ click==8.5.1
     # via uvicorn
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
+coverage==7.13.1
+    # via -r requirements-test.in
 cryptography==51.0.1
     # via moto
 docker==7.2.0
@@ -155,6 +157,8 @@ requests==2.34.2
     #   tiktoken
 responses==0.26.3
     # via moto
+ruff==0.14.10
+    # via -r requirements-test.in
 s3transfer==0.19.4
     # via boto3
 six==1.17.0
