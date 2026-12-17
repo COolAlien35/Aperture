@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P10 complete.
-- **Last verified implementation** · `main@15a7eb3` after [PR #41](https://github.com/COolAlien35/Aperture/pull/41).
-- **Next item** · P11.01, implement or scope the versioned semantic cache and measure it against the exact-cache baseline.
+- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete.
+- **Last verified implementation** · `main@4c2c85f` after [PR #43](https://github.com/COolAlien35/Aperture/pull/43).
+- **Next item** · P11.02, independently review the glossary equivalence labels and run a representative cost comparison.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -264,15 +264,18 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P05, P06. **Spec** · §§7.1, 11 CACHE-01–03, 13. **Gate** · G5.
 
-- [ ] P11.01 Implement and validate the planned versioned embedding model and compatible vector index against an exact similarity baseline, or document an approved scope change. The existing ten-concept glossary is a narrow baseline.
-  - [ ] P11.01.1 Confirm isolation by tenant and compatible request attributes, sensitive/time-dependent exclusion, opt-out, TTL, eviction, stampede fencing and audit behavior.
-  - [ ] P11.01.2 Validate timeout/outage and corrupt-cache behavior. Confirm a safe uncached path still enforces auth, rate and budget controls.
+- [x] P11.01 Implement and validate the planned versioned embedding model and compatible vector index against an exact similarity baseline, or document an approved scope change. The existing ten-concept glossary is a narrow baseline.
+  - [x] P11.01.1 Confirm isolation by tenant and compatible request attributes, sensitive/time-dependent exclusion, opt-out, TTL, eviction, stampede fencing and audit behavior.
+  - [x] P11.01.2 Validate timeout/outage and corrupt-cache behavior. Confirm a safe uncached path still enforces auth, rate and budget controls.
 - [ ] P11.02 Build a human-reviewed corpus with separate tuning and evaluation splits and hard negatives.
   - [ ] P11.02.1 Set the precision acceptance threshold before measuring. Report sample size, exact and semantic hit rates, precision, false hits, coverage and latency across thresholds.
   - [ ] P11.02.2 Run a matched uncached baseline and publish provider call reduction and net cost including matching/embedding and infrastructure. Verify zero cross-tenant or incompatible hits in the test suite.
 - [ ] **Close P11** when the agreed quality threshold and isolation tests pass and measurements with methodology, cost and limitations are published.
 
-**Phase note** · The glossary evaluation is a starting point. Record the selected design, labeled corpus and matched results here.
+**Phase note** · 2026-12-17, the gateway uses the 20-concept `glossary-en-v2` local embedding and a bounded Redis index with up to five independently expiring phrasings per compatible group. The unit suite compares the sparse matcher with exhaustive dense cosine and exercises cache isolation and safe bypass. All 372 local Python tests and 27 PR checks passed. GitHub recorded no independent reviewer approval. [PR #43](https://github.com/COolAlien35/Aperture/pull/43) · [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/49984826316) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/49984826260)
+
+- **P11.02 preliminary evidence** · At 0.94, the 36-pair synthetic evaluation observed 6 exact hits, 10 semantic hits and zero false hits. Each hosted mode replayed 72 requests. The provider received 72 uncached, 66 exact-mode and 56 semantic-mode calls. Every cache hit had a zero-cost audit. [Methodology and measurements](CACHE_EVALUATION.md)
+- **P11.02 remaining evidence** · Independently review the corpus labels, measure latency across thresholds and calculate net savings on a representative workload with managed infrastructure and actual provider prices.
 
 ## P12 — Validate instrumentation, alerts and shutdown
 
