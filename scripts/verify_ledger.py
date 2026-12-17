@@ -5,11 +5,39 @@ import os
 import re
 from collections import Counter, defaultdict
 from decimal import Decimal
+from pathlib import Path
 
 import boto3
 
 
-def audit(rows, team, month, limit, expected_attempts=None):
+def compare_dispatches(attempts, journal, issues):
+    dispatched = {}
+    for entry in journal:
+        if not isinstance(entry, dict):
+            issues["invalid_dispatch_record"] += 1
+            continue
+        identity = entry.get("attempt_id")
+        if not isinstance(identity, str) or not identity:
+            issues["invalid_dispatch_identity"] += 1
+            continue
+        if identity in dispatched:
+            issues["duplicate_dispatch"] += 1
+            continue
+        dispatched[identity] = entry
+
+    for identity, entry in dispatched.items():
+        attempt = attempts.get(identity)
+        if attempt is None:
+            issues["missing_attempt"] += 1
+        elif any(attempt.get(field) != entry.get(field) for field in (
+            "provider", "model", "input_tokens", "output_tokens", "cost_nano",
+        )):
+            issues["dispatch_mismatch"] += 1
+    for identity in attempts.keys() - dispatched.keys():
+        issues["missing_dispatch"] += 1
+
+
+def audit(rows, team, month, limit, expected_attempts=None, dispatch_journal=None):
     records = {}
     usage = defaultdict(list)
     issues = Counter()
@@ -31,6 +59,8 @@ def audit(rows, team, month, limit, expected_attempts=None):
 
     if expected_attempts is not None and len(attempts) != expected_attempts:
         issues["attempt_count"] += 1
+    if dispatch_journal is not None:
+        compare_dispatches(attempts, dispatch_journal, issues)
     reserved = settled = tokens = charges = 0
     pending = Counter()
     for identity, row in attempts.items():
@@ -118,6 +148,8 @@ def audit(rows, team, month, limit, expected_attempts=None):
     if (spend.get("total_requests", 0) != charges or spend.get("total_tokens", 0) != tokens
             or spend.get("total_spend_usd", 0) != Decimal(settled).scaleb(-9)):
         issues["reporting_totals"] += 1
+    if spend.get("pending_requests", 0) != 0:
+        issues["stale_pending_count"] += 1
     return dict(month=month, attempts=len(attempts), settled_attempts=charges,
                 reserved_nano=int(reserved), settled_nano=int(settled + opening_settled),
                 opening_settled_nano=int(opening_settled), limit_nano=limit,
@@ -147,6 +179,7 @@ def main():
     parser.add_argument("--month", required=True)
     parser.add_argument("--limit-nano", type=int, required=True)
     parser.add_argument("--expected-attempts", type=int)
+    parser.add_argument("--dispatch-journal", type=Path, help="Independent mock provider JSON journal")
     args = parser.parse_args()
     if args.expected_attempts is not None and args.expected_attempts < 0:
         parser.error("Expected a nonnegative attempt count")
@@ -155,9 +188,12 @@ def main():
     db = boto3.resource("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
     table = db.Table(os.getenv("DYNAMODB_TABLE", "aperture_data"))
     try:
+        journal = json.loads(args.dispatch_journal.read_text()) if args.dispatch_journal else None
+        if args.dispatch_journal and not isinstance(journal, list):
+            raise ValueError("The dispatch journal must be a JSON array")
         result = audit(read_rows(table, args.team), args.team, args.month,
-                       args.limit_nano, args.expected_attempts)
-    except (KeyError, TypeError, ValueError, ArithmeticError):
+                       args.limit_nano, args.expected_attempts, journal)
+    except (OSError, KeyError, TypeError, ValueError, ArithmeticError):
         result = {"passed": False, "issues": {"invalid_record": 1}}
     print(json.dumps(result, sort_keys=True))
     return int(not result["passed"])

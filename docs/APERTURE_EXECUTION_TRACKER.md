@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P06 complete. P07 is in progress on `codex/p07-attempt-identity` from `4d313e9`.
-- **Last verified implementation** · `main@28e7720` after [PR #31](https://github.com/COolAlien35/Aperture/pull/31).
-- **Next item** · Verify P07.01.1 and P07.01.3 in [PR #33](https://github.com/COolAlien35/Aperture/pull/33). Then tackle the indexed relay backlog and delivery retry bounds in P07.01.4.
+- **Date and state** · 2026-12-17, P00–P06 complete. P07.01.1 through P07.01.3 are verified. P07.01.4 and P07.02 are in review.
+- **Last verified implementation** · `main@2651d7f` after [PR #33](https://github.com/COolAlien35/Aperture/pull/33).
+- **Next item** · Verify hosted evidence for the [indexed relay](https://github.com/COolAlien35/Aperture/pull/34), late pricing and the dispatch-journal audit. Rehearse the consumer cutover and rollback before closing P07.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -188,9 +188,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Depends on** · P02. **Spec** · §§2, 5–6, 11 BUD-04/EVENT-01–04. **Gates** · G3, G4. **Priority** · P0.
 
 - [ ] P07.01 Version request, attempt and event identity.
-  - [ ] P07.01.1 Give each authorized billable attempt an independent hold. Persist provider, model, price version and outcome.
+  - [x] P07.01.1 Give each authorized billable attempt an independent hold. Persist provider, model, price version and outcome.
   - [x] P07.01.2 Document client retry semantics. If supporting the optional Idempotency-Key, test simultaneous retries, tenant scope, payload conflicts, retention and stream replay policy. Always enforce internal attempt and settlement idempotency.
-  - [ ] P07.01.3 Define versioned event fields and transitions. Distinguish request, attempt and immutable event IDs, currency, amount, pricing version, status, timestamps and trace context. Validate older fixtures and detect same-ID payload conflicts.
+  - [x] P07.01.3 Define versioned event fields and transitions. Distinguish request, attempt and immutable event IDs, currency, amount, pricing version, status, timestamps and trace context. Validate older fixtures and detect same-ID payload conflicts.
   - [ ] P07.01.4 Commit settlement and outbox atomically. Fence expired relay leases, require broker acknowledgement before delivery marking, and bound retries. Test an indexed, paginated backlog with concurrent workers and verify no hot-path full-table scans.
 - [ ] P07.02 Apply late pricing and replay safely.
   - [ ] P07.02.1 Atomically apply pending-to-priced updates exactly once to reporting. Verify out-of-order updates, conflicting event payloads and duplicate messages.
@@ -200,9 +200,10 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Phase note** · Record the schema/version decision, compatibility rehearsal and audit here.
 
-- **P07.01.1 / P07.01.2** · The gateway assigns a distinct attempt ID at admission and retains the logical request ID in the ledger and reporting. A local regression admitted two attempts under one request with different providers and price snapshots, settled both, replayed each and reconciled 77 nano-USD. `make test-python-ci` passed 325 tests, with 91.26% billing/access coverage. `make test-frontend` passed. The API documents that a client retry is a new submission and SSE cannot be replayed. Legacy event readers and rollout order are documented in the [settlement relay ADR](adr/004-settlement-relay.md). Review and hosted evidence pending.
-- **P07.01.3** · Version 1 settlement events carry request, attempt and event IDs, provider and price version, USD nano-units, usage source, reservation month, settlement timestamp and trace context. The consumer validates explicit versions before projection and preserves the replay digest of historical payloads. [Event contract](adr/002-consumer-projection.md)
+- **P07.01.1 / P07.01.2** · The gateway assigns a distinct attempt ID at admission and retains the logical request ID in the ledger and reporting. The local two-attempt regression reconciled 77 nano-USD. Hosted integration verified separate IDs through concurrent gateway calls, SSE, replay and rollover. The API documents that a client retry is a new submission and SSE cannot be replayed. [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49969867549) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49969867658)
+- **P07.01.3** · Version 1 settlement events carry request, attempt and event IDs, provider and price version, USD nano-units, usage source, reservation month, settlement timestamp and trace context. The consumer validates explicit versions before projection and preserves the replay digest of historical payloads. [Event contract](adr/002-consumer-projection.md) · [Merged PR #33](https://github.com/COolAlien35/Aperture/pull/33)
 - **P07.01.4** · `codex/p07-indexed-relay` uses the existing DynamoDB GSI to page due settlements, fences the sent mark with an unexpired lease and pauses delivery after 12 unconfirmed sends. Local regressions exercise concurrent workers, pagination, expiration, legacy indexing and resumption with the same event ID. [Upgrade and recovery](adr/004-settlement-relay.md#upgrade-and-recovery)
+- **P07.02.1–P07.02.3** · The late-pricing branch adds the reporting transition, verifies identical and out-of-order replay, and checks a historical marker digest. Hosted fixtures also exercise 100 duplicate historical messages and compare the independent mock provider journal to the ledger. The fixture injects missing-attempt, duplicate-usage, conflicting-charge and stale-pending-count discrepancies. The older-consumer cutover and rollback remain open. [Ledger audit](LEDGER_AUDIT.md)
 
 ## P08 — Quarantine poison messages and protect replay
 

@@ -3,13 +3,24 @@
 import asyncio
 import json
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 app = FastAPI()
 calls = {"stream": 0, "json": 0}
 response_gate: asyncio.Event | None = None
 stream_state = {"active": 0, "unfinished": 0, "fallback_calls": 0}
+journal = []
+
+
+@app.get("/attempts")
+async def dispatch_journal():
+    return journal
+
+
+def completed_charge(entry):
+    # This tariff belongs to the mock provider. It does not read gateway prices or the ledger.
+    entry.update(input_tokens=10, output_tokens=3, cost_nano=10 * 2 + 3 * 7)
 
 
 @app.get("/calls")
@@ -47,7 +58,7 @@ async def release_responses():
 
 
 @app.post("/v1/messages")
-async def messages(body: dict):
+async def messages(body: dict, request: Request):
     stream = body.get("stream", False)
     calls["stream" if stream else "json"] += 1
     if (
@@ -55,10 +66,17 @@ async def messages(body: dict):
         or body.get("max_tokens") != 10
     ):
         raise HTTPException(400, "Unexpected translated request")
+    entry = {
+        "attempt_id": request.headers.get("X-Integration-Attempt-ID"),
+        "provider": "anthropic",
+        "model": body["model"],
+    }
+    journal.append(entry)
     gate = response_gate
     if not stream:
         if gate is not None:
             await asyncio.wait_for(gate.wait(), timeout=30)
+        completed_charge(entry)
         return {
             "content": [{"type": "text", "text": "fixture"}],
             "stop_reason": "end_turn",
@@ -97,6 +115,8 @@ async def messages(body: dict):
                     yield frame[:9]
                     await asyncio.sleep(0.02)
                     frame = frame[9:]
+                if kind == "message_stop":
+                    completed_charge(entry)
                 yield frame
                 if kind == "content_block_delta":
                     if mode == "p03-idle":

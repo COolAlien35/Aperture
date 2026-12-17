@@ -33,6 +33,19 @@ def test_projection_and_replay(cost):
         project(client, "table", event.model_copy(update={"model": "different"}))
 
 
+def test_replays_marker_written_before_versioned_events():
+    client = MagicMock()
+    client.transact_write_items.side_effect = ClientError(
+        {"Error": {"Code": "TransactionCanceledException"}}, "TransactWriteItems",
+    )
+    client.get_item.return_value = {"Item": {
+        # Recorded using the unversioned model and consumer at 4d313e9.
+        "digest": {"S": "d039190bbf8e50d40574ac2d36229df4564ddfe2afb2767632c74b44967dd552"}
+    }}
+    project(client, "table", usage(None))
+    assert client.get_item.call_args.kwargs["Key"]["SK"] == {"S": "PROCESSED#r"}
+
+
 @pytest.mark.asyncio
 async def test_failed_projection_leaves_offset_uncommitted(monkeypatch):
     kafka = AsyncMock()

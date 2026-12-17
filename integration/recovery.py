@@ -204,6 +204,12 @@ async def drill():
                 print(
                     "Unpriced replay committed offset 3: two rows, one pending, 41 nano-USD"
                 )
+                duplicates = await asyncio.gather(*(
+                    publish(priced) for priced in (True, False) * 50
+                ))
+                await wait_offset(admin, proc, max(duplicates) + 1)
+                check_projection(list(read_rows(table, TEAM)), True)
+                print("100 historical replays preserved the original markers and totals")
                 await check_late_pricing(table, producer, admin, proc)
             finally:
                 if proc.returncode is None:

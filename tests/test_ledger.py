@@ -691,6 +691,17 @@ async def test_independent_ledger_audit(ledger):
     assert missing["issues"] == {"attempt_count": 1}
     assert check(40)["issues"]["limit_exceeded"] == 1
     rows = list(read_rows(table, hold.team))
+    dispatch = [{
+        "attempt_id": "r", "provider": "mock", "model": "text",
+        "input_tokens": 10, "output_tokens": 3, "cost_nano": 41,
+    }]
+    assert audit(rows, hold.team, hold.month, 270, dispatch_journal=dispatch)["passed"]
+    no_attempt = [row for row in rows if row["SK"] != "ATTEMPT#r"]
+    assert audit(no_attempt, hold.team, hold.month, 270, dispatch_journal=dispatch)["issues"]["missing_attempt"] == 1
+    conflicting = [dict(dispatch[0], cost_nano=42)]
+    assert audit(rows, hold.team, hold.month, 270, dispatch_journal=conflicting)["issues"]["dispatch_mismatch"] == 1
+    stale = [dict(row, pending_requests=1) if row["SK"] == "SPEND#" + hold.month else row for row in rows]
+    assert audit(stale, hold.team, hold.month, 270)["issues"] == {"stale_pending_count": 1}
     usage = next(row for row in rows if row["SK"].startswith("USAGE#"))
     table.put_item(Item=dict(usage, SK=usage["SK"] + "-duplicate"))
     assert check()["issues"]["duplicate_usage"] == 1
