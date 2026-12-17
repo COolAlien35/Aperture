@@ -5,6 +5,9 @@ services:
   dashboard:
     image: mirror.gcr.io/library/nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
     networks: [default, browser]
+    depends_on:
+      gateway:
+        condition: service_healthy
     ports: ["127.0.0.1::8080"]
     volumes:
       - ../dashboard/dist:/usr/share/nginx/html:ro

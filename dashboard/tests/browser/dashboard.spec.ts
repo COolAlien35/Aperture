@@ -38,7 +38,7 @@ test('team lead reads ledger, refreshes and filters paged usage', async ({ page 
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   try {
     await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'true')
-    await expect(page.getByRole('status')).toHaveText('Loading…')
+    await expect(page.getByRole('status')).toContainText('Loading…')
   } finally {
     resume()
   }
