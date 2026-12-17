@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Lock
+from types import SimpleNamespace
 
 import boto3
 import pytest
@@ -19,7 +20,17 @@ def ledger():
             TableName="ledger", BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": "PK", "KeyType": "HASH"},
                        {"AttributeName": "SK", "KeyType": "RANGE"}],
-            AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("PK", "SK")],
+            AttributeDefinitions=[
+                {"AttributeName": k, "AttributeType": "S"} for k in ("PK", "SK", "GSI1PK", "GSI1SK")
+            ],
+            GlobalSecondaryIndexes=[{
+                "IndexName": "team_id-index",
+                "KeySchema": [
+                    {"AttributeName": "GSI1PK", "KeyType": "HASH"},
+                    {"AttributeName": "GSI1SK", "KeyType": "RANGE"},
+                ],
+                "Projection": {"ProjectionType": "ALL"},
+            }],
         )
         price = Price(version="synthetic", input_nano=2, output_nano=7, max_input_tokens=100)
         hold = Hold("tenant", "r", "mock", "text", "2025-12", 10, price, "key")
@@ -251,12 +262,12 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failure", ["before_ack", "after_ack"])
-async def test_relay_recovers_without_double_counting(ledger, failure):
+async def test_relay_recovers_without_double_counting(ledger, failure, monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock
     from consumer.handler import project
     from gateway.models import UsageEvent
-    from relay.main import drain
+    from relay import main as relay
 
     client, hold = ledger
     hold.reserve(client, "ledger")
@@ -264,6 +275,8 @@ async def test_relay_recovers_without_double_counting(ledger, failure):
     key = encode(hold.key("OUTBOX#r"))
     producer = AsyncMock()
     stop = asyncio.Event()
+    now = 1000
+    monkeypatch.setattr(relay, "time", SimpleNamespace(time=lambda: now))
 
     async def publish(topic, key, value, headers):
         assert key == "tenant"
@@ -275,19 +288,147 @@ async def test_relay_recovers_without_double_counting(ledger, failure):
                                UpdateExpression="REMOVE lease_token")
 
     producer.send_and_wait.side_effect = publish
-    await drain(client, "ledger", producer, stop)
+    await relay.drain(client, "ledger", producer, stop)
     assert client.get_item(TableName="ledger", Key=key)["Item"]["state"]["S"] == "pending"
-    await drain(client, "ledger", producer, stop)
+    await relay.drain(client, "ledger", producer, stop)
     assert producer.send_and_wait.await_count == 1
-    client.update_item(TableName="ledger", Key=key, UpdateExpression="REMOVE lease_until")
-    await drain(client, "ledger", producer, stop)
+    now += relay.LEASE_SECONDS
+    await relay.drain(client, "ledger", producer, stop)
     assert client.get_item(TableName="ledger", Key=key)["Item"]["state"]["S"] == "sent"
-    await drain(client, "ledger", producer, stop)
+    await relay.drain(client, "ledger", producer, stop)
     assert producer.send_and_wait.await_count == 2
     spend = client.get_item(TableName="ledger", Key=encode(hold.key("SPEND#2025-12")))["Item"]
     assert spend["total_requests"]["N"] == "1"
     from decimal import Decimal
     assert Decimal(spend["total_spend_usd"]["N"]) == Decimal("0.000000041")
+
+
+@pytest.mark.asyncio
+async def test_relay_pages_one_index_partition_with_two_workers(ledger, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    from gateway.budget.ledger import outbox_index_keys
+    from relay import main as relay
+
+    client, template = ledger
+    table = "ledger"
+    budget_key = encode(template.key("BUDGET#" + template.month))
+    client.update_item(
+        TableName=table, Key=budget_key, UpdateExpression="SET available_nano = :limit",
+        ExpressionAttributeValues=encode({":limit": 1200}),
+    )
+    partition = outbox_index_keys(template.attempt)["GSI1PK"]
+    attempts = [str(i) for i in range(25) if outbox_index_keys(str(i))["GSI1PK"] == partition][:4]
+    assert len(attempts) == 4
+    for identity in attempts:
+        hold = replace(template, attempt=identity)
+        hold.reserve(client, table)
+        hold.settle(client, table, 10, 3)
+
+    # Moto uses shared mutable dictionaries for its in-memory table and
+    # index. Serialize calls across worker threads while preserving races
+    # between the independent query, claim and sent-mark operations.
+    lock = Lock()
+
+    def serialized(operation):
+        def call(**kwargs):
+            with lock:
+                return operation(**kwargs)
+        return call
+
+    monkeypatch.setattr(client, "update_item", serialized(client.update_item))
+    monkeypatch.setattr(client, "transact_write_items", serialized(client.transact_write_items))
+    monkeypatch.setattr(client, "scan", Mock(side_effect=AssertionError("hot-path scan")))
+    query = Mock(wraps=serialized(client.query))
+    monkeypatch.setattr(client, "query", query)
+    monkeypatch.setattr(relay, "PAGE_SIZE", 1)
+    producer = SimpleNamespace(send_and_wait=AsyncMock())
+    await asyncio.gather(
+        relay.drain(client, table, producer, asyncio.Event()),
+        relay.drain(client, table, producer, asyncio.Event()),
+    )
+    assert any("ExclusiveStartKey" in call.kwargs for call in query.call_args_list)
+    assert sorted(
+        call.kwargs["value"]["event_id"] for call in producer.send_and_wait.await_args_list
+    ) == sorted(identity + "#settled" for identity in attempts)
+    for identity in attempts:
+        row = client.get_item(TableName=table, Key=encode(template.key("OUTBOX#" + identity)))["Item"]
+        assert row["state"] == {"S": "sent"}
+        assert "GSI1PK" not in row
+
+
+@pytest.mark.asyncio
+async def test_legacy_index_and_retry_limit_preserve_the_same_event(ledger, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from relay import main as relay
+
+    client, hold = ledger
+    table = "ledger"
+    hold.reserve(client, table)
+    hold.settle(client, table, 10, 3)
+    key = encode(hold.key("OUTBOX#" + hold.attempt))
+    client.update_item(TableName=table, Key=key, UpdateExpression="REMOVE GSI1PK, GSI1SK")
+    stop = asyncio.Event()
+    producer = SimpleNamespace(send_and_wait=AsyncMock(side_effect=TimeoutError))
+    now = 1000
+    monkeypatch.setattr(relay, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(relay, "MAX_DELIVERIES", 2)
+
+    await relay.drain(client, table, producer, stop)
+    producer.send_and_wait.assert_not_awaited()
+    assert relay.index_legacy(client, table) == 1
+    assert relay.index_legacy(client, table) == 0
+    for _ in range(4):
+        await relay.drain(client, table, producer, stop)
+        now += relay.LEASE_SECONDS
+    assert producer.send_and_wait.await_count == 2
+    blocked = client.get_item(TableName=table, Key=key)["Item"]
+    assert "delivery_blocked_at" in blocked and "GSI1PK" not in blocked
+    assert blocked["state"] == {"S": "pending"}
+    assert relay.index_legacy(client, table) == 0
+    assert client.get_item(
+        TableName=table, Key=encode(hold.key("OUTBOX_CAPACITY"))
+    )["Item"]["outstanding"] == {"N": "1"}
+
+    relay.resume_blocked(client, table, hold.team, hold.attempt)
+    producer.send_and_wait.side_effect = None
+    await relay.drain(client, table, producer, stop)
+    payloads = [call.kwargs["value"] for call in producer.send_and_wait.await_args_list]
+    assert len(payloads) == 3 and all(payload == payloads[0] for payload in payloads)
+    sent = client.get_item(TableName=table, Key=key)["Item"]
+    assert sent["state"] == {"S": "sent"}
+    assert sent["deliveries"] == {"N": "3"}
+
+
+@pytest.mark.asyncio
+async def test_relay_rejects_acknowledgement_after_the_lease_expires(ledger, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from relay import main as relay
+
+    client, hold = ledger
+    table = "ledger"
+    hold.reserve(client, table)
+    hold.settle(client, table, 10, 3)
+    key = encode(hold.key("OUTBOX#" + hold.attempt))
+    now = 1000
+    monkeypatch.setattr(relay, "time", SimpleNamespace(time=lambda: now))
+
+    async def late_ack(topic, **kwargs):
+        nonlocal now
+        now += relay.LEASE_SECONDS
+
+    producer = SimpleNamespace(send_and_wait=AsyncMock(side_effect=late_ack))
+    with pytest.raises(ClientError):
+        await relay.deliver(client, table, key, producer)
+    assert client.get_item(TableName=table, Key=key)["Item"]["state"] == {"S": "pending"}
+
+    producer.send_and_wait.side_effect = None
+    await relay.deliver(client, table, key, producer)
+    assert client.get_item(TableName=table, Key=key)["Item"]["state"] == {"S": "sent"}
 
 
 @pytest.mark.asyncio

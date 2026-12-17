@@ -1,10 +1,26 @@
 # Settlement delivery and replay
 
-Run `python -m relay.main` alongside `python -m consumer.main`. Both workers need the same DYNAMODB_ENDPOINT, DYNAMODB_TABLE, AWS region, Kafka broker and topic. Use KAFKA_BROKER and KAFKA_USAGE_TOPIC to override the defaults. The relay needs DynamoDB scan, update and delete access for the outbox and capacity transaction, as well as Kafka publish access. The gateway needs Query access on the ledger table.
+Run `python -m relay.main` alongside `python -m consumer.main`. Both workers need the same DYNAMODB_ENDPOINT, DYNAMODB_TABLE, AWS region, Kafka broker and topic. Use KAFKA_BROKER and KAFKA_USAGE_TOPIC to override the defaults. The relay needs DynamoDB Query access on `team_id-index`, update and delete access for the outbox and capacity transaction, and Kafka publish access. The gateway needs Query access on the ledger table.
 
-The gateway writes a settlement outbox row within the ledger transaction. For ledger-backed requests the relay is the sole publisher. Incomplete attempts stay held for reconciliation. The relay scans pages of 100 items and conditionally leases each pending row for 60 seconds. It waits up to 30 seconds for Kafka acknowledgement and marks the row sent only while it owns the lease. It polls again five seconds after finishing a pass.
+The same ledger transaction commits the settlement and queues its outbox
+row. Incomplete attempts stay held for reconciliation. The relay queries
+up to 100 due records per page across four queue partitions in the
+existing `team_id-index`. Pending work enters the queue partition when
+settlement commits and leaves after acknowledgement or retry exhaustion.
+Polling resumes five seconds after each pass.
 
-A worker failure after acknowledgement can cause redelivery. A tenant and attempt marker protects the reporting transaction against identical replay. Reporting uses the reservation month and integer nano-USD cost. The full-table scan is suitable for small test environments. An indexed pending queue and retry alarms remain necessary for scale.
+The relay conditionally claims each row for 60 seconds and waits up to 30
+seconds for Kafka acknowledgement. Only the current holder of an
+unexpired lease may mark it sent. An expired lease makes the row eligible
+for another worker. The attempt marker protects the consumer against a
+redelivery after a worker fails between acknowledgement and the sent mark.
+
+After 12 unconfirmed deliveries in a retry cycle, the relay parks the
+record and logs that delivery paused. The record retains its original
+event ID, settlement, age marker and outstanding slot. After restoring
+the dependency and reviewing the record, run
+`python -m relay.main --resume-blocked TEAM ATTEMPT` to requeue the same
+event. The ledger audit reports parked records as `delivery_blocked`.
 
 ## Attempt identity
 
@@ -63,6 +79,16 @@ gateway. No historical records need rewriting. To roll back the gateway,
 keep the updated workers to settle and replay newer attempts. Rolling
 back the workers is safe only if their input can no longer contain events
 or holds using separate IDs, including events retained for replay.
+
+For indexed delivery, stop the older relay and replace any gateway or
+reconciliation writers that still create unindexed outbox records.
+Then run `python -m relay.main --index-legacy` before starting the
+updated relay. This one-off, repeatable maintenance command needs
+DynamoDB Scan and UpdateItem access. It indexes pending records while
+preserving their identity, delivery history, lease and audit evidence.
+If rollback restores an older writer while the indexed relay remains
+active, rerun the repair after that writer is stopped to recover rows
+settled during rollback.
 
 During a broker outage, watch pending age and the tenant's outstanding
 count. Resume the broker and relay, verify consumer lag drains and reconcile
