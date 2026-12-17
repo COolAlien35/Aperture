@@ -184,3 +184,7 @@ vite.config.ts.timestamp-*
 crash*.log
 .terraformrc
 terraform.rc
+*.tfbackend
+*.tfbackend.json
+*.tfplan.json
+*.tfstate.d/

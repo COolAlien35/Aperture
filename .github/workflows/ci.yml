@@ -407,14 +407,18 @@ jobs:
           echo '0dbe3fcc268eb670801af6a6456799d1ae26e72e73797f6c6167e18aafd1fd9a  terraform.zip' | sha256sum --check
           unzip -q terraform.zip terraform
       - name: Validate without a backend and plan against mock AWS
-        working-directory: infra/terraform
         run: |
-          "$RUNNER_TEMP/terraform" init -backend=false -input=false -lockfile=readonly
-          "$RUNNER_TEMP/terraform" validate -no-color
-          "$RUNNER_TEMP/terraform" test -no-color
+          cmp infra/bootstrap/.terraform.lock.hcl infra/terraform/.terraform.lock.hcl
+          export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for root in infra/bootstrap infra/terraform; do
+            "$RUNNER_TEMP/terraform" -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            "$RUNNER_TEMP/terraform" -chdir="$root" validate -no-color
+            "$RUNNER_TEMP/terraform" -chdir="$root" test -no-color
+          done
       - name: Check Terraform formatting
         if: always()
-        working-directory: infra/terraform
+        working-directory: infra
         run: '"$RUNNER_TEMP/terraform" fmt -recursive -check -diff'
 
   required:
