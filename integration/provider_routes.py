@@ -84,12 +84,18 @@ async def verify(http, redis, table, month):
         assert (await chat(http, gateway, peer, **body("p09-unavailable"))).status_code == 503
     assert snapshot(table, TEAM, month) == balance == (CAP - 4 * 270 - 149, 4 * 270, 149)
 
+    journal_response = await http.get(MOCK + "/attempts")
+    journal_response.raise_for_status()
+    observed = journal_response.json()
     async with asyncio.timeout(30):
         while True:
             rows = list(read_rows(table, TEAM))
             # The four uncertain upstream outcomes deliberately retain holds.
             attempts = [row for row in rows if row["SK"].startswith("ATTEMPT#")]
-            if len([row for row in rows if row["SK"].startswith("USAGE#")]) == 4:
+            ids = {row["attempt"] for row in attempts}
+            journal = [entry for entry in observed if entry["attempt_id"] in ids]
+            report = audit(rows, TEAM, month, CAP, expected_attempts=8, dispatch_journal=journal)
+            if report["issues"] == {} and report["pending"] == {"held": 4}:
                 break
             await asyncio.sleep(0.25)
     assert len(attempts) == 8
@@ -98,11 +104,6 @@ async def verify(http, redis, table, month):
     fallback_rows = [row for row in attempts if row["provider"] == "openai"]
     assert len(fallback_rows) == 3
     assert all(row["held_nano"] == 320 and row["price"]["version"] == "fallback-fixture" for row in fallback_rows)
-    observed = (await http.get(MOCK + "/attempts")).json()
-    ids = {row["attempt"] for row in attempts}
-    journal = [entry for entry in observed if entry["attempt_id"] in ids]
-    report = audit(rows, TEAM, month, CAP, expected_attempts=8, dispatch_journal=journal)
-    assert report["issues"] == {} and report["pending"] == {"held": 4}, report
     print("Provider route audit", json.dumps(report, sort_keys=True))
 
 
