@@ -5,6 +5,8 @@ on:
     branches: [main, "codex/**"]
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -12,9 +14,14 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+# Cancel obsolete PR and feature runs. Keep each main, queue and manual run independent.
 concurrency:
-  group: security-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/') && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/')) }}
 
 jobs:
   secrets:
@@ -169,3 +176,20 @@ jobs:
           path: .reports/image/
           include-hidden-files: true
           retention-days: 14
+
+  required:
+    name: Aperture Security gate
+    needs: [secrets, python, frontend, codeql, sbom, image]
+    if: always()
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every expected dependency to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            (keys == (["secrets", "python", "frontend", "codeql", "sbom", "image"] | sort)) and
+            all(.[]; .result == "success")
+          ' <<< "$RESULTS" > /dev/null

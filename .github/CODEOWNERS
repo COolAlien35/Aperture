@@ -1,0 +1,17 @@
+# Route accounting, access controls, infrastructure and CI to the repository owner.
+# Add independent maintainers with write access before requiring owner-authored PRs.
+/.github/            @COolAlien35
+/gateway/            @COolAlien35
+/consumer/           @COolAlien35
+/relay/              @COolAlien35
+/reconciliation/     @COolAlien35
+/scripts/            @COolAlien35
+/infra/              @COolAlien35
+/monitoring/         @COolAlien35
+/integration/        @COolAlien35
+/Dockerfile          @COolAlien35
+/.dockerignore       @COolAlien35
+/docker-compose.yml  @COolAlien35
+/Makefile            @COolAlien35
+/requirements*       @COolAlien35
+/dashboard/          @COolAlien35
