@@ -4,7 +4,7 @@ POST /v1/chat/completions accepts a bearer-authenticated JSON object with a mode
 
 The gateway accepts a single completion per request. Specify at most one of max_tokens and max_completion_tokens. Explicit limits range from 1 through 4096. Temperature and top_p range from 0 through 1. Stop accepts a nonempty string or one to four nonempty strings. Stream takes a JSON boolean.
 
-Unsupported fields, tool calls, multimodal inputs and structured-output requests return HTTP 400 before budget reservation. When the primary circuit routes to the nonstreaming fallback, streaming requests receive HTTP 503 with code streaming_unavailable before reservation. Provider contract verification currently uses mocked HTTP responses.
+Unsupported fields, tool calls, multimodal inputs and structured-output requests return HTTP 400 before budget reservation. Both providers support JSON and SSE for the supported OpenAI aliases. OpenAI fallback is selected before any provider dispatch when the resolved Anthropic circuit is open and the configured fallback is compatible. Direct Claude models have no OpenAI fallback. With no eligible stream route, the gateway returns HTTP 503 before reserving funds.
 
 ## Request IDs and retries
 
@@ -39,7 +39,16 @@ A 403 indicates insufficient privileges. A 404 means the attempt is unavailable 
 
 Both provider adapters share a 120-second provider I/O deadline per dispatch. A connection timeout before HTTP transmission can trigger two additional connection attempts with randomized backoff. Reads, writes, provider HTTP responses and partial streams never trigger an automatic replay.
 
+An eligible provider 429 or 503 can provide `Retry-After` as seconds or an HTTP date. The gateway bounds the hint to 300 seconds and applies it to the shared provider/model circuit cooldown. JSON errors include the normalized hint. The gateway does not retry the billed call.
+
 After SSE starts, a timeout produces an error chunk with code provider_timeout. Malformed JSON, an upstream error event or a missing terminal event produces stream_interrupted. The final [DONE] marker closes the stream even after an error. Check the error chunk and finish reason before treating the response as successful. Unconfirmed usage remains held for reconciliation.
+
+The OpenAI adapter requests the provider's usage frame on SSE. A complete
+stream releases the finish reason and confirmed usage after the upstream
+`[DONE]`. The original hold stays available for reconciliation when
+authoritative usage is missing. The contract tests use the
+[OpenAI Python SDK](https://github.com/openai/openai-python/tree/v2.15.0)
+against both mock provider transports.
 
 ## Response limits and slow clients
 

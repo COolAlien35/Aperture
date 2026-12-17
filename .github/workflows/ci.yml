@@ -166,6 +166,9 @@ jobs:
       - name: Verify gateway permissions, tenant boundaries, and revocation
         shell: bash
         run: timeout 75 docker compose run --rm --no-deps probe python -m permissions | tee .reports/integration/permissions.log
+      - name: Verify provider failover and recovery probe fencing across gateway replicas
+        shell: bash
+        run: timeout 90 docker compose run --rm --no-deps probe python -m provider_routes | tee .reports/integration/provider-routes.log
       - name: Verify Kafka outage, bounded admission and relay crash recovery
         shell: bash
         env:

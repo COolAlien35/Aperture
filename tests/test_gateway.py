@@ -292,9 +292,9 @@ def test_unsupported_options_return_400_before_reservation(options):
 
 
 def test_unavailable_stream_returns_503_without_reserving_or_dispatching():
-    with patch("gateway.main.acquire", return_value=None), patch(
+    with patch("gateway.routing.circuit_breaker.OPENAI_API_KEY", ""), patch("gateway.main.acquire", return_value=None), patch(
         "gateway.main.budget_check_middleware", new_callable=AsyncMock
-    ) as reserve, patch("gateway.main.call_openai_fallback") as fallback:
+    ) as reserve, patch("gateway.main.call_openai_streaming") as fallback:
         response = client.post("/v1/chat/completions", json={
             "model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}], "stream": True,
         })

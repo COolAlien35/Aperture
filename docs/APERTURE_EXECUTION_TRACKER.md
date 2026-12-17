@@ -64,7 +64,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - **Date and state** · 2026-12-17, P00–P08 complete.
 - **Last verified implementation** · `main@c23cc08` after [PR #37](https://github.com/COolAlien35/Aperture/pull/37).
-- **Next item** · P09.01, exercise the OpenAI SDK against the mock Anthropic and OpenAI adapters and verify the JSON/SSE contract.
+- **Next item** · Verify P09 on `codex/p09-provider-contracts`, including the OpenAI SDK JSON/SSE contract and the hosted provider failover drill.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -236,6 +236,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [ ] **Close P09** when the dual-provider contract and cross-replica fault matrix pass. Keep credentialed provider smoke as P15 evidence.
 
 **Phase note** · Record tested models/options, retry classification and cross-replica CI results here.
+
+- **P09.01 / P09.02** · SDK tests check both provider adapters, text roles and aliases, usage, finish reasons and unsupported options. The gateway selects the OpenAI fallback before dispatch and preserves uncertain holds after a partial stream. The hosted drill exercises two gateway replicas, shared cooldown and an expired recovery probe. [Chat API](API.md)
 
 ## P10 — Prove clean-clone setup and dashboard workflows
 

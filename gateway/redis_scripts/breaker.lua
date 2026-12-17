@@ -6,6 +6,8 @@ local now = clock[1] * 1000 + math.floor(clock[2] / 1000)
 local epoch = redis.call('HGET', key, 'epoch')
 local until_ms = tonumber(redis.call('HGET', key, 'until_ms') or '0')
 local probe = redis.call('HGET', key, 'probe')
+local retry_ms = tonumber(ARGV[6]) or 0
+local cooldown_ms = math.max(tonumber(ARGV[4]), retry_ms)
 
 if action == 'acquire' then
     if until_ms > now then return 'blocked' end
@@ -26,7 +28,7 @@ if probe then
     if action == 'success' then
         redis.call('DEL', key)
     else
-        local cooldown = action == 'release' and 0 or tonumber(ARGV[4])
+        local cooldown = action == 'release' and 0 or cooldown_ms
         redis.call('HSET', key, 'until_ms', now + cooldown)
     end
     return 1
@@ -38,8 +40,8 @@ if action == 'failure' then
     if now - start >= tonumber(ARGV[3]) then
         redis.call('HSET', key, 'start', now, 'failures', 0)
     end
-    if redis.call('HINCRBY', key, 'failures', 1) >= 3 then
-        redis.call('HSET', key, 'until_ms', now + tonumber(ARGV[4]))
+    if redis.call('HINCRBY', key, 'failures', 1) >= 3 or retry_ms > 0 then
+        redis.call('HSET', key, 'until_ms', now + cooldown_ms)
     end
 end
 return 1

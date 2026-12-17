@@ -17,6 +17,7 @@ from gateway.middleware import budget
 from gateway.routing import circuit_breaker, deadline, limits, streaming
 
 streaming.ANTHROPIC_API_URL = "http://mock:8080/v1/messages"
+circuit_breaker.OPENAI_API_URL = "http://mock:8080/v1/chat/completions"
 reserve = Hold.reserve
 mark_dispatch = Hold.mark_dispatch
 check_budget = gateway.budget_check_middleware

@@ -23,6 +23,7 @@ from typing import Any
 
 import httpx
 from gateway.routing import deadline, limits
+from gateway.routing.shared import retry_headers
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -232,6 +233,7 @@ async def call_openai_fallback(
                 return JSONResponse(
                     content=response_data,
                     status_code=response.status_code,
+                    headers=retry_headers(response, response.status_code),
                 )
 
             from gateway.budget.ledger import settle_usage
