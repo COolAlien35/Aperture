@@ -22,7 +22,7 @@ resource "aws_elasticache_parameter_group" "cache" {
 
 resource "aws_elasticache_user" "service" {
   for_each      = local.cache_acl
-  engine        = "VALKEY"
+  engine        = "valkey"
   user_id       = "aperture-staging-${each.key}"
   user_name     = "aperture-staging-${each.key}"
   access_string = each.value

@@ -1,7 +1,7 @@
 # Aperture staging foundation
 
 This directory defines the first P14 staging resources. It is for validation
-and mock plans only. Remote state, runtime dependencies and service deployment
+and mock plans only. Remote state, cloud client integration and service deployment
 are unfinished. Do not run a live apply from this checkout.
 
 ## Validation
@@ -52,9 +52,9 @@ route. Tasks must keep public IP assignment off when services are added.
 
 The ALB returns 404 for other hosts. Its Fargate target group uses IP targets,
 `/health/ready` and the [160-second drain and idle assumptions](../../docs/INTEGRATION.md#gateway-shutdown-p1203).
-The SG rules permit connections. P14.01.2 and P14.01.5 must configure and
-test encryption, client authentication, broker replication and reconnection.
-No workload is attached to these subnets yet.
+The security groups permit these connections. P14.01.5 must implement IAM
+client authentication and reconnect handling. P15 must verify encryption,
+replication and access from live tasks. No workloads are deployed.
 
 ## Dashboard and identities
 
@@ -73,10 +73,73 @@ Each service gets a separate task role and execution role scoped by account
 and region in the ECS trust policy. Only gateway and reconciliation execution
 roles can retrieve their respective injected secret ARNs. Terraform provisions
 empty secret containers. Populate and rotate values separately. No secret
-values belong in inputs, state or CI logs. Application roles remain without
-data permissions until the table and broker ARNs exist. Bind minimal table,
-index, topic and group permissions there. Scope log delivery and image pulls
+values belong in inputs, state or CI logs. Application roles now reference the
+ledger, cache users, usage and quarantine topics and consumer group by ARN.
+The normal relay role excludes the legacy migration scan. Scope log delivery and image pulls
 when creating the task definitions. Never attach the deployment role to tasks.
+
+## Managed data and monitoring
+
+### Ledger
+
+The Standard table uses string PK/SK and the existing ALL projection on
+GSI1PK/GSI1SK for the team index. Both use provisioned capacity. Supply
+`capacity.available_reads` and `capacity.available_writes` from a reviewed
+account inventory after deducting all existing allocations. Each must cover
+the sum of its table and index inputs. The tests use 6 + 4 units per direction
+as synthetic inputs only. Terraform does not discover free-tier eligibility
+or consumption. Recheck the allowance before apply. Account for transactional
+writes, projection amplification, scan cost and outbox index load during P15.
+
+Server-side encryption and deletion protection are enabled. TTL is omitted
+to preserve accounting and replay records. No paid PITR or additional backups
+are enabled. Require a reviewed recovery plan and cost approval before storing
+non-disposable data. P17 needs a separately authorized restore source.
+
+### Valkey
+
+The private Valkey 8 replication group uses two nodes in distinct zones,
+TLS, encryption at rest and failover. No snapshots are scheduled. Admission
+keys cannot be evicted to accommodate optional cache entries. Both share the
+same memory ceiling, so disable optional caching under pressure. Rebuild
+mirrors from the ledger after loss. The gateway uses explicit Lua and data
+commands. Reconciliation can only read budget limit keys. Use separate
+[short-lived IAM credentials](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/auth-iam.html)
+for those users. The reserved REDIS_URL entry must contain no password.
+P14.01.5 must add verified TLS, token refresh and reconnect tests before use.
+
+### Kafka
+
+The staging choice is [MSK Provisioned 3.9.x](https://docs.aws.amazon.com/msk/latest/developerguide/supported-kafka-versions.html)
+for explicit broker configuration. Budget for two kafka.m5.large brokers,
+20 GiB each, traffic and logs even during idle periods. Compare against
+serverless cluster hours, partitions, storage and metered throughput using
+the approved region, quotas and workload before provisioning. This is a
+provisional design, not a cost estimate.
+
+MSK uses private IAM listeners, encrypted broker traffic and service-managed
+storage encryption. Two in-sync replicas are required for acknowledged
+writes. Losing a broker can stop publication. Preserve the outbox while the
+broker recovers. The relay can write only the usage topic and the consumer
+can read that topic, manage its own group and write the DLQ. Neither has
+topic administration rights.
+
+Auto-creation is disabled. The `topic_specification` output describes the
+required three partitions, replication factor two, seven-day usage retention
+and fourteen-day quarantine retention. An approved private initializer must
+create and verify both topics before workers start. Never use the single
+replica local defaults. Staging still needs IAM signing and refresh, replay,
+rebalance and broker recovery tests.
+
+### Monitoring
+
+Broker logs have fourteen-day retention. Supply `alarm_topic_arn` for an
+existing staging SNS topic in the approved account and region. Verify its
+publish and encryption policies and use an approved isolated receiver.
+Seven alarms cover table and index throttling, each cache node and
+[offline Kafka partitions](https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html).
+Follow the [staging incident procedures](../../docs/ALERTS.md#staging-ledger)
+and test both alarm and recovery delivery in P15.
 
 ## Approval and cost boundary
 

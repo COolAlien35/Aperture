@@ -126,3 +126,34 @@ Check the source position and failure category, then follow the
 [quarantine and replay runbook](KAFKA_QUARANTINE.md). Retained envelopes
 remain visible after a successful replay until broker retention deletes
 them. Use the incident record to track which coordinates were reviewed.
+
+## Staging ledger
+
+CloudWatch alarms on any read or write throttle event in one minute,
+separately for the table and the team index. Check consumed units and the
+affected partition keys without exporting tenant identifiers. Pause synthetic
+traffic and reduce reconciliation or relay concurrency before changing capacity.
+Check the total approved read and write allowances including the index.
+Confirm outbox drain and reconcile held attempts after recovery.
+
+## Staging cache
+
+Each Valkey node alarms at 80% memory usage for three consecutive minutes.
+Check both nodes, replica lag, expiring cache volume and failed writes.
+Disable optional cache traffic first. Preserve admission keys and holds.
+Do not flush the replication group or enable eviction to clear the alarm.
+Verify reconnect, script loading and budget admission after recovery.
+
+## Staging broker
+
+One offline partition in any minute triggers the cluster alarm. Inspect
+partition leaders, in-sync replicas and broker logs. A single broker loss
+can also block new writes with both replicas required even when leaders are
+available. Check the relay backlog and oldest pending age. Stop load before
+the admission cap, restore replication and verify delivery and offsets.
+Do not lower minimum ISR or force an unclean election to resume writes.
+
+All seven staging alarms send alarm and recovery transitions to an approved
+same-account SNS topic. P15 must verify the topic policy, confirmed test
+subscription and actual delivery. Missing cache or broker data warrants a
+telemetry check. Missing throttle series alone cannot establish ledger health.
