@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P08 complete.
-- **Last verified implementation** · `main@c23cc08` after [PR #37](https://github.com/COolAlien35/Aperture/pull/37).
-- **Next item** · Verify P09 on `codex/p09-provider-contracts`, including the OpenAI SDK JSON/SSE contract and the hosted provider failover drill.
+- **Date and state** · 2026-12-17, P00–P09 complete.
+- **Last verified implementation** · `main@a8eaab2` after [PR #39](https://github.com/COolAlien35/Aperture/pull/39).
+- **Next item** · P10.01.1, verify the pinned toolchain, local bindings and repeatable mock setup from a clean checkout.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -228,16 +228,18 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P03, P06, P07. **Spec** · §§4.2, 11 API-01–02/ROUTE-01–03. **Gates** · G1, G3, G8.
 
-- [ ] P09.01 Verify OpenAI SDK calls against mock OpenAI and Anthropic adapters in JSON and SSE. Check role mapping, aliases, finish reason, usage, unsupported options and error translation.
-- [ ] P09.02 Prove multi-replica breaker and failover behavior.
-  - [ ] P09.02.1 Test transient vs permanent errors, Retry-After, deadline/jitter, bounded attempts and all-providers-down behavior.
-  - [ ] P09.02.2 Verify one half-open probe across replicas, stale lease fencing and safe shared-state loss.
-  - [ ] P09.02.3 Verify fallback authorization and a separate provider-specific durable hold. Preserve uncertain outcomes.
-- [ ] **Close P09** when the dual-provider contract and cross-replica fault matrix pass. Keep credentialed provider smoke as P15 evidence.
+- [x] P09.01 Verify OpenAI SDK calls against mock OpenAI and Anthropic adapters in JSON and SSE. Check role mapping, aliases, finish reason, usage, unsupported options and error translation.
+- [x] P09.02 Prove multi-replica breaker and failover behavior.
+  - [x] P09.02.1 Test transient vs permanent errors, Retry-After, deadline/jitter, bounded attempts and all-providers-down behavior.
+  - [x] P09.02.2 Verify one half-open probe across replicas, stale lease fencing and safe shared-state loss.
+  - [x] P09.02.3 Verify fallback authorization and a separate provider-specific durable hold. Preserve uncertain outcomes.
+- [x] **Close P09** when the dual-provider contract and cross-replica fault matrix pass. Keep credentialed provider smoke as P15 evidence.
 
-**Phase note** · Record tested models/options, retry classification and cross-replica CI results here.
+**Phase note** · 2026-12-17, [PR #39](https://github.com/COolAlien35/Aperture/pull/39) adds OpenAI SSE fallback when routing selects it before dispatch.
 
-- **P09.01 / P09.02** · SDK tests check both provider adapters, text roles and aliases, usage, finish reasons and unsupported options. The gateway selects the OpenAI fallback before dispatch and preserves uncertain holds after a partial stream. The hosted drill exercises two gateway replicas, shared cooldown and an expired recovery probe. [Chat API](API.md)
+- **P09.01** · The official OpenAI Python SDK exercised JSON and SSE through both mock adapters. Tests verified the `gpt-4o` alias, system and developer role translation, terminal usage, unsupported options and partial-stream errors. [SDK contract tests](../tests/test_provider_contract.py) · [Chat API](API.md)
+- **P09.02.1–P09.02.2** · Permanent upstream 400 responses left the breaker failure count clear. A 429 with a 45-second Retry-After opened the shared cooldown. The hosted drill verified one probe across two gateways, rejected an expired probe's completion and returned 503 without reserving when both routes were unavailable. Local regressions exercised shared Redis loss and bounded connection retry backoff. [Hosted drill](https://github.com/COolAlien35/Aperture/actions/runs/49977509491/job/154050563308) · [Breaker policy](adr/007-shared-breakers.md)
+- **P09.02.3 / closeout** · Denied fallback made zero new holds. The independent provider journal and ledger audit reconciled eight attempts, with 149 nano-USD settled across four attempts and 1,080 nano-USD reserved across four intentionally uncertain attempts. It reported zero discrepancies. Local CI passed 369 tests with 91.80% billing/access coverage. GitHub recorded no independent reviewer approval. [PR CI](https://github.com/COolAlien35/Aperture/actions/runs/49977509491) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49978447174) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49978447153)
 
 ## P10 — Prove clean-clone setup and dashboard workflows
 
