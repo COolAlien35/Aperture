@@ -1,6 +1,7 @@
 """Durable attempt holds. All ledger amounts are integer nano-USD."""
 
 import asyncio
+import hashlib
 from typing import Any, Protocol
 import json
 import os
@@ -25,6 +26,17 @@ class LedgerClient(Protocol):
 
 OUTBOX_CAPACITY = "OUTBOX_CAPACITY"
 OUTBOX_AGE_PREFIX = "OUTBOX_AGE#"
+OUTBOX_INDEX = "team_id-index"
+OUTBOX_INDEX_PARTITIONS = tuple(f"OUTBOX_PENDING#{shard}" for shard in range(4))
+
+
+def outbox_due_key(epoch: int) -> str:
+    return f"PENDING#{epoch:020d}"
+
+
+def outbox_index_keys(attempt: str) -> dict[str, str]:
+    shard = hashlib.sha256(attempt.encode()).digest()[0] % len(OUTBOX_INDEX_PARTITIONS)
+    return {"GSI1PK": OUTBOX_INDEX_PARTITIONS[shard], "GSI1SK": outbox_due_key(0)}
 
 
 def outbox_limit(name, default):
@@ -402,6 +414,7 @@ class Hold:
             "Item": encode(
                 {
                     **self.key("OUTBOX#" + self.attempt),
+                    **outbox_index_keys(self.attempt),
                     **({"traceparent": self.traceparent} if self.traceparent else {}),
                     **({"request_id": self.request_id} if self.request_id else {}),
                     "event_id": self.attempt + "#settled",

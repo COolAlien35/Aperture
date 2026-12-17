@@ -101,10 +101,9 @@ async def kafka_offline():
     rows = list(read_rows(table, KAFKA_TEAM))
     assert sum(row["SK"].startswith("ATTEMPT#") for row in rows) == 2
     assert not any(row["SK"].startswith(("USAGE#", "PROCESSED#")) for row in rows)
-    assert [row["state"] for row in outbox_rows(table, KAFKA_TEAM)] == [
-        "pending",
-        "pending",
-    ]
+    outbox = outbox_rows(table, KAFKA_TEAM)
+    assert [row["state"] for row in outbox] == ["pending", "pending"]
+    assert all(row["GSI1PK"] in relay.OUTBOX_INDEX_PARTITIONS for row in outbox)
     capacity(table, KAFKA_TEAM, 2, 2)
     print(
         "Kafka stopped: two durably settled pending events, two blocked requests, capacity 2"
@@ -146,6 +145,7 @@ async def kafka_recovered():
     budget = 4 * HOLD
     result = await wait_audit(table, KAFKA_TEAM, month, budget, 2)
     rows = outbox_rows(table, KAFKA_TEAM)
+    assert all("GSI1PK" not in row and "GSI1SK" not in row for row in rows)
     assert sorted(row["deliveries"] for row in rows) == [1, 2]
     expected = {row["event_id"]: int(row["deliveries"]) for row in rows}
     admin = AIOKafkaAdminClient(bootstrap_servers=KAFKA_BROKER)

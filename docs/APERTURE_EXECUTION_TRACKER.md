@@ -202,6 +202,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - **P07.01.1 / P07.01.2** · The gateway assigns a distinct attempt ID at admission and retains the logical request ID in the ledger and reporting. A local regression admitted two attempts under one request with different providers and price snapshots, settled both, replayed each and reconciled 77 nano-USD. `make test-python-ci` passed 325 tests, with 91.26% billing/access coverage. `make test-frontend` passed. The API documents that a client retry is a new submission and SSE cannot be replayed. Legacy event readers and rollout order are documented in the [settlement relay ADR](adr/004-settlement-relay.md). Review and hosted evidence pending.
 - **P07.01.3** · Version 1 settlement events carry request, attempt and event IDs, provider and price version, USD nano-units, usage source, reservation month, settlement timestamp and trace context. The consumer validates explicit versions before projection and preserves the replay digest of historical payloads. [Event contract](adr/002-consumer-projection.md)
+- **P07.01.4** · `codex/p07-indexed-relay` uses the existing DynamoDB GSI to page due settlements, fences the sent mark with an unexpired lease and pauses delivery after 12 unconfirmed sends. Local regressions exercise concurrent workers, pagination, expiration, legacy indexing and resumption with the same event ID. [Upgrade and recovery](adr/004-settlement-relay.md#upgrade-and-recovery)
 
 ## P08 — Quarantine poison messages and protect replay
 

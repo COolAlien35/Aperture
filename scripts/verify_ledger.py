@@ -74,6 +74,8 @@ def audit(rows, team, month, limit, expected_attempts=None):
                 issues["outbox_mismatch"] += 1
             if outbox.get("state") == "pending":
                 pending["delivery"] += 1
+                if outbox.get("delivery_blocked_at") is not None:
+                    pending["delivery_blocked"] += 1
             elif outbox.get("state") != "sent":
                 issues["outbox_state"] += 1
             if outbox.get("usage_source") == "admin":
