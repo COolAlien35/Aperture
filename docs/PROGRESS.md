@@ -2,6 +2,8 @@
 
 Updated 17 December 2026 for the codex/consumer-recovery branch. This branch includes the Phase 2 and Phase 3 work. The [baseline](BASELINE.md) records the four original upstream branches and their relationship to main.
 
+For current phase status, use the [execution tracker](APERTURE_EXECUTION_TRACKER.md). The results below describe the historical baseline.
+
 **276 local Python tests passed** with one Starlette TestClient deprecation warning. Run `make bootstrap` and `make test-unit` from the repository root with uv installed. The suite includes both root test files. The new ledger tests use Moto to emulate DynamoDB and mock Redis and provider calls. All release gates G0–G11 remain open.
 
 **Next priority** is testing concurrent requests against a shared spending limit in the [hosted integration stack](INTEGRATION.md). [Ledger configuration and failure behavior](adr/003-durable-holds.md) describe the current assumptions.
