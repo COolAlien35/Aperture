@@ -1,8 +1,7 @@
 # Create empty containers only. Populate values outside Terraform.
 locals {
   injected_secrets = {
-    gateway        = toset(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "APERTURE_OPS_TOKEN", "APERTURE_CACHE_SECRET", "REDIS_URL"])
-    reconciliation = toset(["REDIS_URL"])
+    gateway = toset(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "APERTURE_OPS_TOKEN", "APERTURE_CACHE_SECRET"])
   }
   task_trust = jsonencode({
     Version = "2012-10-17"

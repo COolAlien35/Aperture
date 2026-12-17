@@ -11,6 +11,8 @@ import uuid
 from decimal import Decimal
 
 import boto3
+from gateway.cloud import dynamo_options
+from consumer.kafka import connection_options
 from aiokafka import AIOKafkaProducer
 from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
@@ -299,7 +301,7 @@ async def main():
     maintenance.add_argument("--resume-blocked", nargs=2, metavar=("TEAM", "ATTEMPT"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    client = boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
+    client = boto3.client("dynamodb", **dynamo_options())
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     if args.index_legacy:
         logger.info("Indexed %d pending settlements", index_legacy(client, table))
@@ -312,7 +314,7 @@ async def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
     async with AIOKafkaProducer(
-        bootstrap_servers=KAFKA_BROKER,
+        **connection_options(KAFKA_BROKER),
         acks="all",
         enable_idempotence=True,
         key_serializer=lambda key: key.encode(),

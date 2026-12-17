@@ -8,6 +8,7 @@ import os
 from functools import lru_cache
 
 import boto3
+from gateway.cloud import dynamo_options
 from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 
@@ -20,7 +21,7 @@ class ProjectionConflict(ValueError):
 
 @lru_cache(maxsize=1)
 def _client():
-    return boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
+    return boto3.client("dynamodb", **dynamo_options())
 
 
 def _values(mapping):

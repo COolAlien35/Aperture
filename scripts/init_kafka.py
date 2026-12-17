@@ -18,6 +18,7 @@ import sys
 import logging
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 from aiokafka.errors import TopicAlreadyExistsError
+from gateway.cloud import staging
 from consumer.kafka import connection_options
 from consumer.quarantine import QUARANTINE_RETENTION_MS, quarantine_topic
 
@@ -43,6 +44,8 @@ async def create_usage_topic(
     timestamp_type: str = "CreateTime",
 ) -> bool:
     """Create the aperture usage events topic if it does not already exist."""
+    if staging():
+        raise ValueError("Topic initialization requires a local environment")
     print("=" * 65)
     print("  Aperture Kafka Topic Provisioning — Person C")
     print(f"  Broker: {broker}")

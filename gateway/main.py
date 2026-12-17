@@ -32,6 +32,7 @@ import boto3
 from botocore.config import Config
 from contextlib import asynccontextmanager
 
+from gateway.cloud import cache_options, dynamo_options
 from gateway.telemetry import operation, trace
 from gateway.observability import ChatMetrics, router as ops_router
 from gateway.auth.rbac import can_access_model
@@ -67,26 +68,19 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize Redis connection pool
-    redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
-    app.state.redis = redis.from_url(redis_url, decode_responses=True)
+    dynamo = dynamo_options(gateway=True)
+    redis_url, options = cache_options("gateway")
     app.state.chat_limits = AdmissionLimits.from_env()
-    app.state.chat_admission = ChatAdmission(app.state.redis, app.state.chat_limits)
-
-    # Initialize DynamoDB client (Team C dependency)
-    dynamodb_endpoint = os.getenv(
-        "DYNAMODB_ENDPOINT", os.getenv("DYNAMODB_URL", "http://localhost:8001")
-    )
     app.state.dynamo = boto3.client(
         "dynamodb",
-        endpoint_url=dynamodb_endpoint,
-        region_name="us-east-1",
-        aws_access_key_id="DUMMYIDEXAMPLE",
-        aws_secret_access_key="DUMMYEXAMPLEKEY",
+        **dynamo,
         config=Config(
             connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 2}
         ),
     )
+
+    app.state.redis = redis.from_url(redis_url, decode_responses=True, **options)
+    app.state.chat_admission = ChatAdmission(app.state.redis, app.state.chat_limits)
 
     # Readiness and admission can load the script when Redis becomes reachable.
     app.state.budget_script_sha = BUDGET_SCRIPT_SHA

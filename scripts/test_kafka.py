@@ -14,6 +14,7 @@ Run from project root:
 """
 
 import asyncio
+import os
 import json
 import sys
 import uuid
@@ -45,6 +46,10 @@ def make_event(suffix: str = "") -> dict:
 
 
 async def run_tests():
+    if os.getenv("APERTURE_ENV", "local") != "local" or any(
+        os.getenv(k) for k in ("ECS_CONTAINER_METADATA_URI", "ECS_CONTAINER_METADATA_URI_V4")
+    ):
+        raise ValueError("This script requires a local environment")
     print(DIVIDER)
     print("  Aperture Kafka End-to-End Smoke Test — Person C")
     print(f"  Broker: {KAFKA_BROKER}   Topic: {TOPIC}")

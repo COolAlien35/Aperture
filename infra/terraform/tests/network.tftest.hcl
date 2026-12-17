@@ -61,9 +61,9 @@ run "isolated_network" {
   assert {
     condition = (
       length(aws_iam_role.task) == 4 && length(aws_iam_role.execution) == 4 &&
-      length(aws_secretsmanager_secret.runtime) == 5 &&
-      toset(keys(aws_iam_role_policy.inject)) == toset(["gateway", "reconciliation"]) &&
-      local.injected_secrets.reconciliation == toset(["REDIS_URL"]) &&
+      length(aws_secretsmanager_secret.runtime) == 4 &&
+      toset(keys(aws_iam_role_policy.inject)) == toset(["gateway"]) &&
+      !contains(local.injected_secrets.gateway, "REDIS_URL") &&
       jsondecode(local.task_trust).Statement[0].Condition.StringEquals["aws:SourceAccount"] == var.staging.account_id
     )
     error_message = "Execution role or application secret boundaries changed."

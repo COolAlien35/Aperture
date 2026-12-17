@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P14.01.4 bootstrap code verified on codex/p14-state-bootstrap (Codex, stacked on db49088). No AWS state created or migrated.
-- **Last verified implementation** · [22 hosted mock plans](https://github.com/COolAlien35/Aperture/actions/runs/50146301060/job/154632193202) on `ca0b86f` including separate state storage, access controls, zone-local routes and service ledger policies.
-- **Next item** · P14.01.5 cloud client configuration, credential handling, TLS and IAM token refresh. Live bootstrap requires the approved administrator target.
+- **Date and state** · 2026-12-18, P14.01.5 on codex/p14-cloud-clients (Codex, stacked on b6bdb32). No AWS changes.
+- **Last verified implementation** · 442 local tests passed, including 16 cloud client cases. Live IAM, network and failover checks remain in P15.
+- **Next item** · P14.02.1 IaC scanning, OIDC trust and deployment controls. Live bootstrap requires the approved administrator target.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -329,7 +329,7 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
   - [x] P14.01.2 Define DynamoDB Standard with provisioned capacity within the account’s available free-tier allocation, including indexes, alongside the DynamoDB schema and encryption, Redis or Valkey persistence/eviction settings, MSK durability/TLS/IAM, retention and CloudWatch tooling. Check the cost of any added backup features before enabling them.
   - [x] P14.01.3 Define independent ECS gateway, relay, consumer and reconciliation services/tasks. Configure at least two gateway tasks, bounded scaling, health/drain settings, and environment-specific defaults.
   - [ ] P14.01.4 Pin Terraform and providers, commit the lockfile and bootstrap private encrypted, versioned and locked remote state separately. Test environment validation, two-AZ routing, DNS/certificate inputs and service-specific permissions. Keep state and saved plans private.
-  - [ ] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
+  - [x] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
 - [ ] P14.02 Implement trusted image/deployment workflows and infrastructure checks.
   - [ ] P14.02.1 Run Terraform fmt/validate, IaC scan and actionlint. Review protected state, least-privilege GitHub OIDC trust, immutable ECR image/SBOM/provenance, serialized deployments and rollback inputs.
   - [ ] P14.02.2 Document cost estimate, allowed resources/tags, migration order, safe cleanup and rollback. Prepare a reviewed plan for the approved account/region when access is available.
@@ -344,6 +344,8 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
 **P14.01.3** · 2026-12-18 · Codex · [Fargate services](../infra/terraform/README.md#fargate-services) define four task families, execution permissions, private networking, bounded scaling, rolling rollback and service floor alarms. Local Python suite passed 423 tests. Hosted plan fixtures include image-free bootstrap, private services, tag rejection and empty price rejection. P15 must prove placement, workload health, scaling and rollback on the deployed digest.
 
 **P14.01.4** · 2026-12-18 · Codex · [Bootstrap and migration runbook](../infra/bootstrap/README.md). Both roots validate with matched provider locks. Three bootstrap and nineteen staging mock plans passed on `ca0b86f`. Local Python suite passed 426 tests. State uses a separate versioned S3 bucket and native lock file. Keep this item open until an approved administrator provisions the backend and verifies live access, versioning and concurrent writer exclusion. No AWS plan, migration or apply occurred.
+
+P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connection IAM signing for Valkey, and shared MSK IAM token refresh for relay and consumer. See [runtime settings](../infra/terraform/README.md#kafka) and [controlled fixtures](../tests/test_cloud_clients.py). Compose keeps its local defaults. Private topic provisioning still requires a separate authorized operator.
 
 ## P15 — Deploy and verify AWS staging
 

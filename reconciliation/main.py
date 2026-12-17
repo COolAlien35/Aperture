@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from threading import Event
 
 import boto3
+from gateway.cloud import cache_options, dynamo_options
 import redis
 from boto3.dynamodb.types import TypeDeserializer
 
@@ -124,10 +125,11 @@ def main():
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    client = boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
+    client = boto3.client("dynamodb", **dynamo_options())
     table = os.getenv("DYNAMODB_TABLE", "aperture_data")
     if args.inspect_team:
-        with redis.from_url(os.environ["REDIS_URL"]) as cache:
+        url, options = cache_options("reconciliation")
+        with redis.from_url(url, **options) as cache:
             result = inspect_month(
                 client,
                 cache,

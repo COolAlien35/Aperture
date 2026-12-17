@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 
 import boto3
+from gateway.cloud import dynamo_options
 from aiokafka import AIOKafkaConsumer, TopicPartition
 from botocore.config import Config
 from prometheus_client import CollectorRegistry, Gauge, write_to_textfile
@@ -56,7 +57,7 @@ def ledger_snapshot(client, table, now):
 
 def read_ledger():
     config = Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 2})
-    with boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"), config=config) as db:
+    with boto3.client("dynamodb", **dynamo_options(), config=config) as db:
         return ledger_snapshot(db, os.getenv("DYNAMODB_TABLE", "aperture_data"),
                                datetime.now(timezone.utc))
 

@@ -88,6 +88,7 @@ TABLE_NAME = os.getenv("DYNAMODB_TABLE", "aperture_data")
 # ─── Client ────────────────────────────────────────────────────────────────
 def get_dynamodb_client():
     """Return a boto3 DynamoDB resource pointed at DynamoDB Local."""
+    require_local_seed_endpoint()
     return boto3.resource(
         "dynamodb",
         endpoint_url=DYNAMODB_ENDPOINT,
@@ -177,6 +178,10 @@ def create_table(dynamodb) -> None:
 
 # ─── Seed Data ─────────────────────────────────────────────────────────────
 def require_local_seed_endpoint():
+    if os.getenv("APERTURE_ENV", "local") != "local" or any(
+        os.getenv(k) for k in ("ECS_CONTAINER_METADATA_URI", "ECS_CONTAINER_METADATA_URI_V4")
+    ):
+        raise ValueError("This script requires a local environment")
     endpoint = urlsplit(DYNAMODB_ENDPOINT)
     if (
         endpoint.scheme != "http"

@@ -52,7 +52,7 @@ route. Fargate services disable public IP assignment.
 
 The ALB returns 404 for other hosts. Its Fargate target group uses IP targets,
 `/health/ready` and the [160-second drain and idle assumptions](../../docs/INTEGRATION.md#gateway-shutdown-p1203).
-The security groups permit these connections. P14.01.5 must implement IAM
+The security groups permit these connections. Controlled fixtures exercise IAM
 client authentication and reconnect handling. P15 must verify encryption,
 replication and access from live tasks. No workloads are deployed.
 
@@ -69,8 +69,8 @@ authorization and query parameters and replaces the viewer host. Caching is
 disabled. The gateway CORS setting uses the exact CloudFront origin. Verify authentication, logout and cross-tenant isolation in staging.
 
 Each service gets a separate task role and execution role scoped by account
-and region in the ECS trust policy. Only gateway and reconciliation execution
-roles can retrieve their respective injected secret ARNs. Terraform provisions
+and region in the ECS trust policy. Only the gateway execution
+role can retrieve its four injected secrets. Terraform provisions
 empty secret containers. Populate and rotate values separately. No secret
 values belong in inputs, state or CI logs. Application roles now reference the
 ledger, cache users, usage and quarantine topics and consumer group by ARN.
@@ -104,8 +104,14 @@ same memory ceiling, so disable optional caching under pressure. Rebuild
 mirrors from the ledger after loss. The gateway uses explicit Lua and data
 commands. Reconciliation can only read budget limit keys. Use separate
 [short-lived IAM credentials](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/auth-iam.html)
-for those users. The reserved REDIS_URL entry must contain no password.
-P14.01.5 must add verified TLS, token refresh and reconnect tests before use.
+for those users. Terraform supplies APERTURE_CACHE_HOST, APERTURE_CACHE_GROUP
+and APERTURE_CACHE_USER. Each connection signs a fresh token using the task
+role and verifies the server certificate and hostname. Never inject REDIS_URL.
+
+Set APERTURE_ENV=staging and AWS_DEFAULT_REGION for all tasks. The SDK
+resolves credentials at runtime. The ledger must be aperture-staging-ledger.
+Remove local endpoint overrides, static credentials, debug flags and seed
+settings. Run the demo initializers only in local mode.
 
 ### Kafka
 
@@ -121,7 +127,9 @@ storage encryption. Two in-sync replicas are required for acknowledged
 writes. Losing a broker can stop publication. Preserve the outbox while the
 broker recovers. The relay can write only the usage topic and the consumer
 can read that topic, manage its own group and write the DLQ. Neither has
-topic administration rights.
+topic administration rights. Set KAFKA_BROKER to the regional IAM bootstrap
+list on port 9098 with SASL_SSL and OAUTHBEARER. The shared client renews
+tokens on authentication when less than a minute of validity remains.
 
 Auto-creation is disabled. The `topic_specification` output describes the
 required three partitions, replication factor two, seven-day usage retention
@@ -146,7 +154,7 @@ The required `runtime` input controls task creation. Explicit `null` is
 for **initial bootstrap only**. It creates no tasks but still plans the
 billable network, data services, registry and cluster. Changing an existing
 deployment to null would remove its services. Never use that as rollback.
-Before enabling workloads, finish P14.01.5 cloud clients, populate secrets,
+Before enabling workloads, populate secrets,
 initialize topics and verify the signed Linux amd64 image and price catalog.
 Supply a reviewed manifest digest and versioned integer nano-USD rates with
 maximum input token counts. The mock test prices are synthetic.

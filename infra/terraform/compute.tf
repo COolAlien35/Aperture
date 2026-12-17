@@ -111,6 +111,7 @@ locals {
     AWS_DEFAULT_REGION = var.staging.region
     DYNAMODB_TABLE     = aws_dynamodb_table.ledger.name
     }, local.service_env[name], contains(keys(local.cache_acl), name) ? {
+    APERTURE_CACHE_HOST  = aws_elasticache_replication_group.cache.primary_endpoint_address
     APERTURE_CACHE_USER  = aws_elasticache_user.service[name].user_name
     APERTURE_CACHE_GROUP = aws_elasticache_replication_group.cache.replication_group_id
   } : {}) }
