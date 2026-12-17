@@ -35,10 +35,21 @@ run "isolated_network" {
       aws_lb_listener.https.default_action[0].type == "fixed-response" &&
       aws_lb_target_group.gateway.target_type == "ip" &&
       aws_lb_target_group.gateway.health_check[0].path == "/health/ready" &&
-      aws_lb_target_group.gateway.deregistration_delay == 160 && aws_lb.gateway.idle_timeout == 160 &&
+      aws_lb_target_group.gateway.deregistration_delay == "160" && aws_lb.gateway.idle_timeout == 160 &&
       aws_lb.gateway.drop_invalid_header_fields && !aws_route53_record.gateway.allow_overwrite
     )
     error_message = "HTTPS, readiness, DNS collision or stream drain contract changed."
+  }
+
+  assert {
+    condition = (
+      length(aws_iam_role.task) == 4 && length(aws_iam_role.execution) == 4 &&
+      length(aws_secretsmanager_secret.runtime) == 5 &&
+      toset(keys(aws_iam_role_policy.inject)) == toset(["gateway", "reconciliation"]) &&
+      local.injected_secrets.reconciliation == toset(["REDIS_URL"]) &&
+      jsondecode(local.task_trust).Statement[0].Condition.StringEquals["aws:SourceAccount"] == var.staging.account_id
+    )
+    error_message = "Execution role or application secret boundaries changed."
   }
 
   assert {
