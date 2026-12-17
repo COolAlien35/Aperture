@@ -1,0 +1,22 @@
+# Test-only loopback destinations. Unexpected severity must fail the drill.
+route:
+  receiver: unmatched
+  group_by: [alertname]
+  group_wait: 1s
+  group_interval: 2s
+  repeat_interval: 1h
+  routes:
+    - receiver: on-call
+      matchers: ['severity="critical"']
+    - receiver: operations
+      matchers: ['severity="warning"']
+receivers:
+  - name: unmatched
+    webhook_configs:
+      - {url: 'http://127.0.0.1:19094/unmatched', send_resolved: true}
+  - name: on-call
+    webhook_configs:
+      - {url: 'http://127.0.0.1:19094/on-call', send_resolved: true}
+  - name: operations
+    webhook_configs:
+      - {url: 'http://127.0.0.1:19094/operations', send_resolved: true}

@@ -155,6 +155,16 @@ jobs:
       - name: Evaluate alert fixtures and dashboard queries
         run: make test-alerts test-dashboards PROMTOOL="$RUNNER_TEMP/promtool"
 
+      - name: Verify alert routing and resolution on loopback
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/alertmanager.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/prometheus/alertmanager/releases/download/v0.35.1/alertmanager-0.35.1.linux-amd64.tar.gz -o "$archive"
+          echo "626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069  $archive" | sha256sum --check
+          tar -C "$RUNNER_TEMP" -xzf "$archive" --strip-components=1 alertmanager-0.35.1.linux-amd64/alertmanager
+          timeout 90 .venv/bin/python scripts/test_alert_delivery.py "$RUNNER_TEMP/alertmanager"
+
   integration:
     name: Isolated settlement integration
     runs-on: ubuntu-24.04
