@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P12.02 hosted checks verified on codex/p12-dashboard-rendering (Codex, stacked on fa82186).
-- **Last verified implementation** · `0bc2588` · [Dashboard and alert verification](https://github.com/COolAlien35/Aperture/actions/runs/50086086757/job/154419819816).
-- **Next item** · P12.03 shutdown and bounded drain. P11.02 still needs independent review and representative costs. P15 requires authorized staging evidence.
+- **Date and state** · 2026-12-17, P12.03 hosted drill verified on codex/p12-gateway-drain (Codex, stacked on 3a238a0). P12 needs review, merge and base verification.
+- **Last verified implementation** · `48b5156` · [Hosted shutdown job](https://github.com/COolAlien35/Aperture/actions/runs/50093558769/job/154445933710).
+- **Next item** · P13 workflow governance. P11.02 still needs independent review and representative costs. P15 requires authorized staging evidence.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -285,14 +285,16 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [x] P12.02 Validate dashboard rendering and operational thresholds.
   - [x] P12.02.1 Include gateway, provider, cache, ledger, outbox, Kafka, DLQ, infrastructure and cost signals. Define reporting lag and reconciliation objectives.
   - [x] P12.02.2 Link alarms to runbooks and test notification routing with an isolated receiver. Hosted results below. Staging delivery tracked in P15.02.2.
-- [ ] P12.03 Test readiness on SIGTERM, bounded stream drain, pool closure and persisted uncertain attempts. Document shutdown and ALB timing assumptions.
+- [x] P12.03 Test readiness on SIGTERM, bounded stream drain, pool closure and persisted uncertain attempts. Document shutdown and ALB timing assumptions.
 - [ ] **Close P12** when hosted instrumentation, alert rules, dashboards and shutdown checks pass and the staging verification cases are recorded for P15.
 
-**Phase note** · 2026-12-17 · P12.01 · Codex · [Hosted OTLP verification](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235) passed on `d125384`. JSON and SSE produced two sampled roots, two relay publications and three consumer projections including replay. The [fixture](INTEGRATION.md#settlement-trace-verification-p1201) checks log correlation and metric labels with worker root sampling disabled. Local `make test-python-ci` passed 375 tests including three verifier regressions. P15 must repeat with a deployed collector. P12.03 remains open.
+**Phase note** · 2026-12-17 · P12.01 · Codex · [Hosted OTLP verification](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235) passed on `d125384`. JSON and SSE produced two sampled roots, two relay publications and three consumer projections including replay. The [fixture](INTEGRATION.md#settlement-trace-verification-p1201) checks log correlation and metric labels with worker root sampling disabled. Local `make test-python-ci` passed 375 tests including three verifier regressions. P15 must repeat with a deployed collector.
 
 **P12.02.2** · 2026-12-17 · Codex · [Hosted routing drill](https://github.com/COolAlien35/Aperture/actions/runs/50083398628/job/154409897104) at `1b27a9b` verified six critical and four warning alerts, each firing and resolving with its runbook. Local `make test-python-ci` passed 377 tests. The [test configuration](ALERTS.md#hosted-notification-drill) has no external recipients. New alarms must pass the same drill.
 
 **P12.02.1 and P12.02** · 2026-12-17 · Codex · [Hosted monitoring](https://github.com/COolAlien35/Aperture/actions/runs/50086086757/job/154419819816) at `0bc2588` passed 81 query cases, alert fixtures, loopback routing and Chromium rendering of 37 panels. Local `make test-python-ci` passed 378 tests. [Reporting and reconciliation objectives](GRAFANA.md#operating-objectives) are initial targets. P15 must validate deployed sources, managed infrastructure, AWS costs and redacted staging screenshots. The new settled spend gauge reuses the existing scan. No migration is needed. Revert collector and panel changes together.
+
+**P12.03** · 2026-12-17 · Codex · [Hosted SIGTERM drill](https://github.com/COolAlien35/Aperture/actions/runs/50093558769/job/154445933710) at `48b5156` exited in 15.18 seconds. Readiness and admission returned 503 while liveness returned 200. One stream settled, one retained a recoverable hold and shared clients closed. Local `make test-python-ci` passed 381 tests. The separate demo job hit a registry timeout fetching Redis. [Timing and staging checks](INTEGRATION.md#gateway-shutdown-p1203) cover P15. Roll back using the previous gateway image. No schema changes.
 
 ## P13 — Enforce repository governance and CI
 

@@ -105,3 +105,43 @@ worker sampling and OTLP export before inspecting the failing parent edge.
 Reverting the CI overlay and verification step removes the drill without
 changing production services or stored events. P15 still needs a deployed
 collector and a staging verification of sampling, access and retention.
+
+## Gateway shutdown (P12.03)
+
+The production image runs `python -m gateway.server` as a single Uvicorn
+process. The development Compose reload command bypasses this entry point.
+Test deployment shutdown using the image command. Do not turn on reload.
+
+| Time after SIGTERM | Expected behavior |
+|---|---|
+| Immediately | Stop admitting new HTTP work. Readiness and chat return 503 with a three-second retry hint. Liveness stays 200 while the listener is available. |
+| About 3 seconds | Stop listening. Existing requests have another 12 seconds to finish. |
+| About 15 seconds | Cancel remaining requests. Give their cleanup handlers up to two seconds to finish before closing shared clients. |
+| During lifespan shutdown | Allow up to two seconds for Redis closure. Always attempt DynamoDB closure even if Redis fails. |
+
+These are application timers. A blocked event loop, synchronous SDK work or
+exporter flushing can extend process exit. The orchestrator must enforce its
+own deadline. Each provider request owns its HTTP client. Cancellation can
+leave an SSE response without a terminal frame. Never infer zero cost from
+a missing frame or automatically replay an interrupted provider request.
+Use the stored dispatch intent, attempt and reservation to [recover the
+hold](adr/005-hold-recovery.md). Reconcile against provider evidence before
+releasing funds. A hard kill cannot depend on lifespan cleanup.
+
+For staging, start with a 30-second task stop timeout, a 160-second ALB
+deregistration delay and a 160-second idle timeout. These are proposed
+settings. Start target deregistration before terminating a task so normal
+requests can use their 150-second application budget. Route readiness probes
+to `/health/ready`. The three-second listener window helps late callers but
+cannot guarantee that a load balancer observes an unhealthy probe. Keep a
+second healthy task available. In P15 measure target removal, last admitted
+request, first 503, final SSE frame, process exit and durable accounting
+during scale-in. Adjust the timers from those observations.
+
+The hosted `shutdown-probe` starts the production server with the synthetic
+provider adapter in a child process. It sends SIGTERM after text arrives on
+two separate streams. One receives final usage and must settle once. The
+other must stay reserved with a recovery owner and no invented token count.
+The check requires upstream and Redis lease cleanup, pool shutdown and
+process exit within 25 seconds. Only the aggregate result is retained in
+`shutdown.log`. The image smoke test separately checks idle container stop.
