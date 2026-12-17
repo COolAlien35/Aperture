@@ -17,6 +17,12 @@ def inputs():
         selector = f'job="aperture-{job}"' + ("," + labels if labels else "")
         series.append({"series": f"{metric}{{{selector}}}", "values": values})
 
+    node = 'instance="fixture"'
+    add("node_cpu_seconds_total", "0+15x10", node + ',mode="idle"', "nodes")
+    add("node_memory_MemAvailable_bytes", "25+0x10", node, "nodes")
+    add("node_memory_MemTotal_bytes", "100+0x10", node, "nodes")
+    for direction in ("receive", "transmit"):
+        add(f"node_network_{direction}_bytes_total", "0+600x10", node + ',device="eth0"', "nodes")
     add("scrape_duration_seconds", "0.1+0x10")
     add("scrape_samples_scraped", "30+0x10")
     add("up", "1+0x10")
