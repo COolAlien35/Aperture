@@ -32,6 +32,50 @@ incremental infrastructure and matching cost from avoided provider spend.
 The hosted fixture measures allocated Redis bytes and request latency.
 Managed-service cost and workload representativeness require separate evidence.
 
+## Version 2 results
+
+The tuning split has 10 pairs and the evaluation split has 36 pairs, each
+with one seed request and one query. The evaluation split contains 18
+equivalent and 18 negative pairs. The same 22 evaluation queries were
+eligible at every threshold. Hit rates below use all 72 evaluation requests.
+
+| Threshold | Tuning exact / semantic hits | Evaluation exact hits | Evaluation semantic hits | False hits | Observed precision | Equivalent coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.90 | 1 / 4 | 6 (8.3%) | 10 (13.9%) | 0 | 16/16 | 16/18 |
+| 0.94 | 1 / 4 | 6 (8.3%) | 10 (13.9%) | 0 | 16/16 | 16/18 |
+| 0.98 | 1 / 0 | 6 (8.3%) | 1 (1.4%) | 0 | 7/7 | 7/18 |
+
+The hosted replay used Ubuntu, Docker Compose, Redis, DynamoDB Local and
+the mock provider. Each mode sent 72 requests. Exact and semantic modes
+used the same gateway and policy, with semantic matching at 0.94.
+
+| Mode | Provider calls | Exact hits | Semantic hits | Settled mock cost (nano-USD) | Median (ms) | p95 (ms) | Redis cache key delta (bytes) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | 72 | 0 | 0 | 2,952 | 35.04 | 66.35 | 0 |
+| Exact | 66 | 6 | 0 | 2,706 | 39.03 | 78.66 | 23,648 |
+| Semantic | 56 | 6 | 10 | 2,296 | 33.00 | 55.15 | 21,760 |
+
+The provider journal agreed with the settled attempt counts. Every cache
+hit had a zero-cost ledger audit. The replay recorded zero false hits,
+zero cross-tenant hits and zero external embedding calls. Latencies are
+end-to-end observations from one run, including cache misses. The Redis
+column sums live cache-key allocations at the start and end of each mode.
+[Hosted integration run](https://github.com/COolAlien35/Aperture/actions/runs/49983968901/job/154071515950)
+
+Semantic mode reduced provider calls and gross mock spend by 22.2% versus
+off and 15.2% versus exact. In this fixture, it breaks even if incremental
+matching and infrastructure costs total at most 656 nano-USD over off, or
+410 nano-USD over exact, per 72 requests. To calculate deployment net
+savings, use the actual avoided provider charges and subtract incremental
+Redis, gateway compute for matching and embedding, and audit storage costs
+on a representative workload. The hosted run measured no managed-service
+charges. Hosted latency across thresholds and deployment net savings remain
+open.
+
+The default meets the observed precision target for this synthetic sample.
+Independent human review of the v2 corpus remains open. The measured corpus
+has SHA-256 `2de895b7c13cb72ae7d24c2c84fa26a5b9486b9fe4079ba07162f055fe676206`.
+
 ## Historical version 1 baseline
 
 The glossary-en-v1 matcher accepts ten computing concepts and four English question forms. A fixed sparse vector gives the concept weight 4 and the question form weight 1. Matching requires the same concept, tenant, key, role, model, policy version and generation options. Redis stores one signed candidate per compatible group. Cosine similarity is 1 for the same form or 16/17 across forms. A higher threshold trades coverage for stricter phrasing.
