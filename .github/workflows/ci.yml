@@ -226,8 +226,11 @@ jobs:
       - name: Compare uncached, exact and semantic cache workloads
         shell: bash
         run: |
-          docker compose up -d --no-build --wait --wait-timeout 90 cache-gateway
-          timeout 120 docker compose run --rm --no-deps probe python -m cache_probe | tee .reports/integration/cache-probe.log
+          for threshold in 0.94 0.90 0.98; do
+            export CACHE_THRESHOLD="$threshold"
+            docker compose up -d --no-build --wait --wait-timeout 90 cache-gateway
+            timeout 120 docker compose run --rm --no-deps probe python -m cache_probe "$threshold" | tee -a .reports/integration/cache-probe.log
+          done
       - name: Verify Kafka outage, bounded admission and relay crash recovery
         shell: bash
         env:

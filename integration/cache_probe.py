@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import sys
 from pathlib import Path
 from statistics import median, quantiles
 from time import perf_counter
@@ -21,8 +22,8 @@ GATEWAY = "http://cache-gateway:8000"
 PATH = "/v1/chat/completions"
 
 
-async def run_mode(http, store, table, month, pairs, mode):
-    team = "cache-" + mode
+async def run_mode(http, store, table, month, pairs, mode, threshold):
+    team = "cache-" + mode + "-" + threshold[-2:]
     other = team + "-other"
     seed(table, month, team, 200_000, None, key_count=1)
     seed(table, month, other, 200_000, None, key_count=1)
@@ -72,6 +73,7 @@ async def run_mode(http, store, table, month, pairs, mode):
     )
     result = {
         "mode": mode,
+        "threshold": threshold if mode == "semantic" else None,
         "requests": len(timings),
         "provider_calls": actual_calls,
         "exact_hits": kinds["exact"],
@@ -89,20 +91,22 @@ async def run_mode(http, store, table, month, pairs, mode):
 
 async def main():
     pairs = json.loads(Path("/app/glossary-v2.json").read_text())["evaluation"]
+    threshold = sys.argv[1] if len(sys.argv) > 1 else "0.94"
+    expected = {"0.90": 10, "0.94": 10, "0.98": 1}
+    modes = ("off", "exact", "semantic") if threshold == "0.94" else ("semantic",)
     table, month = fixture_scope()
     async with (
         httpx.AsyncClient(timeout=12) as http,
         Redis.from_url(os.environ["REDIS_URL"], decode_responses=True) as store,
     ):
-        results = [
-            await run_mode(http, store, table, month, pairs, mode)
-            for mode in ("off", "exact", "semantic")
-        ]
-    assert (
-        results[2]["provider_calls"]
-        < results[1]["provider_calls"]
-        < results[0]["provider_calls"]
-    )
+        for mode in modes:
+            result = await run_mode(http, store, table, month, pairs, mode, threshold)
+            assert result["requests"] == 72
+            assert result["exact_hits"] == (0 if mode == "off" else 6)
+            assert result["semantic_hits"] == (
+                expected[threshold] if mode == "semantic" else 0
+            )
+            assert result["settled_nano"] == 41 * result["provider_calls"]
 
 
 if __name__ == "__main__":
