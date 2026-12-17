@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete.
-- **Last verified implementation** · `main@4c2c85f` after [PR #43](https://github.com/COolAlien35/Aperture/pull/43).
-- **Next item** · P11.02, independently review the glossary equivalence labels and run a representative cost comparison.
+- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete. P11.02 hosted latency verified on codex/p11-threshold-latency (Codex, base 99861dc).
+- **Last verified implementation** · `f741eb5` · [CI](https://github.com/COolAlien35/Aperture/actions/runs/50079644270) · [Security](https://github.com/COolAlien35/Aperture/actions/runs/50079644313).
+- **Next item** · P12.01 hosted trace propagation. To close P11.02, independently review the glossary equivalence labels and run a representative cost comparison.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -275,7 +275,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Phase note** · 2026-12-17, the gateway uses the 20-concept `glossary-en-v2` local embedding and a bounded Redis index with up to five independently expiring phrasings per compatible group. The unit suite compares the sparse matcher with exhaustive dense cosine and exercises cache isolation and safe bypass. All 372 local Python tests and 27 PR checks passed. GitHub recorded no independent reviewer approval. [PR #43](https://github.com/COolAlien35/Aperture/pull/43) · [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/49984826316) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/49984826260)
 
 - **P11.02 preliminary evidence** · At 0.94, the 36-pair synthetic evaluation observed 6 exact hits, 10 semantic hits and zero false hits. Each hosted mode replayed 72 requests. The provider received 72 uncached, 66 exact-mode and 56 semantic-mode calls. Every cache hit had a zero-cost audit. [Methodology and measurements](CACHE_EVALUATION.md)
-- **P11.02 remaining evidence** · Independently review the corpus labels, measure latency across thresholds and calculate net savings on a representative workload with managed infrastructure and actual provider prices.
+- **P11.02 latency** · 2026-12-17, Codex verified 372 local tests and the [hosted sweep](CACHE_EVALUATION.md#hosted-threshold-sweep) at `f741eb5`. All five modes reconciled with zero false hits. Integration fixtures only. Revert the workflow and probe changes to restore single-threshold replay.
+- **P11.02 remaining evidence** · Independently review the corpus labels and calculate net savings on a representative workload with managed infrastructure and actual provider prices.
 
 ## P12 — Validate instrumentation, alerts and shutdown
 

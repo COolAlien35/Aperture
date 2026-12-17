@@ -69,25 +69,25 @@ matching and infrastructure costs total at most 656 nano-USD over off, or
 savings, use the actual avoided provider charges and subtract incremental
 Redis, gateway compute for matching and embedding, and audit storage costs
 on a representative workload. The hosted run measured no managed-service
-charges. Hosted latency across thresholds and deployment net savings remain
-open.
+charges.
 
-The default meets the observed precision target for this synthetic sample.
-Independent human review of the v2 corpus remains open. The measured corpus
-has SHA-256 `2de895b7c13cb72ae7d24c2c84fa26a5b9486b9fe4079ba07162f055fe676206`.
+## Hosted threshold sweep
 
-## Historical version 1 baseline
+[Run 50079644270](https://github.com/COolAlien35/Aperture/actions/runs/50079644270/job/154396570460)
+at `f741eb5` replayed 72 requests per row in the order shown. Each row
+used distinct tenants. Compose recreated the cache gateway when the
+threshold changed. The probe checked provider calls against settled
+attempts, fixture spend and zero-cost hit audits. No false hits occurred.
 
-The glossary-en-v1 matcher accepts ten computing concepts and four English question forms. A fixed sparse vector gives the concept weight 4 and the question form weight 1. Matching requires the same concept, tenant, key, role, model, policy version and generation options. Redis stores one signed candidate per compatible group. Cosine similarity is 1 for the same form or 16/17 across forms. A higher threshold trades coverage for stricter phrasing.
+| Mode | Calls | Exact hits | Semantic hits | Median ms | p95 ms | Mock nano-USD |
+|---|---:|---:|---:|---:|---:|---:|
+| Off | 72 | 0 | 0 | 29.96 | 42.55 | 2952 |
+| Exact | 66 | 6 | 0 | 29.68 | 84.28 | 2706 |
+| Semantic 0.94 | 56 | 6 | 10 | 28.41 | 78.14 | 2296 |
+| Semantic 0.90 | 56 | 6 | 10 | 27.46 | 33.53 | 2296 |
+| Semantic 0.98 | 65 | 6 | 1 | 26.26 | 34.01 | 2665 |
 
-## Local results
-
-Run `.venv/bin/python -m pytest tests/test_semantic_cache.py -q -s` with redis-server installed. The [synthetic corpus](../benchmarks/datasets/glossary-v1.json) has four tuning pairs and twenty evaluation pairs. Each pair starts with an empty namespace, seeds one synthetic answer, then submits a query. Redis is local. Audit writes are mocked. The evaluation used zero external provider or embedding calls.
-
-| Threshold | Eligible queries | Exact hits | Semantic hits | False hits | Hits / 40 requests |
-|---|---:|---:|---:|---:|---:|
-| 0.90 | 13/20 | 1 | 8 | 0 | 22.5% |
-| 0.94 | 13/20 | 1 | 8 | 0 | 22.5% |
-| 0.98 | 13/20 | 1 | 1 | 0 | 5% |
-
-At 0.94 the matcher accepted 9 of 10 equivalent pairs and rejected all 10 negatives. Observed precision was 9/9. The unsupported wording “Describe caching” caused the missed equivalent pair. At one simulated provider call per miss the workload would require 31 calls against 40 with caching disabled. The small synthetic sample cannot establish production savings or general-language accuracy. Independent human labels, representative workloads, latency and infrastructure cost measurements remain open.
+The 0.90 and 0.94 runs saved the same 16 calls. At 0.98 the workload
+saved seven. A single fixed-order run cannot separate threshold effects
+from warm-up and runner variability. Keep 0.94 pending independent label
+review and representative net cost measurements.
