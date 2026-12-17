@@ -64,6 +64,7 @@ services:
     environment: &gateway_env
       <<: *env
       ANTHROPIC_API_KEY: integration-only
+      OPENAI_API_KEY: integration-only
       APERTURE_CHAT_BODY_BYTES: ${APERTURE_CHAT_BODY_BYTES:-98304}
       APERTURE_CHAT_TENANT_RATE: ${APERTURE_CHAT_TENANT_RATE:-120}
       APERTURE_CHAT_KEY_RATE: ${APERTURE_CHAT_KEY_RATE:-60}
@@ -71,7 +72,7 @@ services:
       APERTURE_CHAT_KEY_ACTIVE: ${APERTURE_CHAT_KEY_ACTIVE:-4}
       APERTURE_OUTBOX_MAX_PENDING: ${APERTURE_OUTBOX_MAX_PENDING:-256}
       DASHBOARD_ORIGINS: https://dashboard.example.test
-      APERTURE_PRICES: '{"anthropic":{"claude-sonnet-4-6":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100},"claude-haiku-4":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100}}}'
+      APERTURE_PRICES: '{"anthropic":{"claude-sonnet-4-6":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100},"claude-haiku-4":{"version":"fixture","input_nano":2,"output_nano":7,"max_input_tokens":100}},"openai":{"gpt-4o":{"version":"fallback-fixture","input_nano":3,"output_nano":2,"max_input_tokens":100}}}'
     volumes: ["./gateway_app.py:/app/gateway_app.py:ro"]
     command: ["python", "-m", "uvicorn", "gateway_app:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]
     healthcheck:
@@ -115,4 +116,5 @@ services:
       - ./quarantine_probe.py:/app/quarantine_probe.py:ro
       - ./outages.py:/app/outages.py:ro
       - ./permissions.py:/app/permissions.py:ro
+      - ./provider_routes.py:/app/provider_routes.py:ro
     command: ["python", "-m", "probe", "verify"]

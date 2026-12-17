@@ -55,7 +55,8 @@ from gateway.routing.streaming import (
     call_anthropic_streaming,
 )
 from gateway.routing.circuit_breaker import call_openai_fallback
-from gateway.routing.shared import acquire
+from gateway.routing.openai_streaming import call_openai_streaming
+from gateway.routing.shared import acquire, retry_after
 from gateway.routes.governance import router as governance_router
 from gateway.routes.dashboard import router as dashboard_router
 from gateway.routes.keys import router as keys_router
@@ -368,29 +369,29 @@ async def dispatch(request, body, anthropic_payload, original_model, is_streamin
     store = getattr(request.app.state, "redis", None)
     permit = await acquire(store, "anthropic", anthropic_payload["model"])
     use_fallback = permit is None
-    if use_fallback and is_streaming:
-        return JSONResponse(
-            content={
-                "error": {
-                    "message": "Streaming provider unavailable",
-                    "type": "server_error",
-                    "code": "streaming_unavailable",
-                }
-            },
-            status_code=503,
-        )
-
     limit = anthropic_payload["max_tokens"]
     if permit is None:
         from gateway.routing.translator import MODEL_MAP
         from gateway.routing.circuit_breaker import OPENAI_API_KEY
 
         if original_model not in MODEL_MAP or not OPENAI_API_KEY:
+            if is_streaming:
+                return JSONResponse(
+                    content={
+                        "error": {
+                            "message": "Streaming provider unavailable",
+                            "type": "server_error",
+                            "code": "streaming_unavailable",
+                        }
+                    },
+                    status_code=503,
+                )
             raise HTTPException(503, "No compatible fallback available")
         permit = await acquire(store, "openai", original_model)
         if permit is None:
             raise HTTPException(503, "Providers temporarily unavailable")
-        if not body.get("max_completion_tokens"):
+        body = {name: value for name, value in body.items() if value is not None}
+        if "max_completion_tokens" not in body:
             body["max_tokens"] = limit
         request.state.billing_route = ("openai", original_model, limit)
     else:
@@ -404,6 +405,8 @@ async def dispatch(request, body, anthropic_payload, original_model, is_streamin
     request.state.provider_permit = permit
     try:
         if is_streaming:
+            if use_fallback:
+                return await call_openai_streaming(request, body)
             return await call_anthropic_streaming(
                 request, anthropic_payload, original_model
             )
@@ -413,7 +416,13 @@ async def dispatch(request, body, anthropic_payload, original_model, is_streamin
             response = await call_anthropic_non_streaming(
                 request, anthropic_payload, original_model
             )
-        await permit.finish(response.status_code)
+        retry_hint = retry_after(
+            response.headers.get("Retry-After"), response.status_code
+        )
+        if retry_hint:
+            await permit.finish(response.status_code, retry_seconds=retry_hint)
+        else:
+            await permit.finish(response.status_code)
         return response
     except Exception:
         await permit.finish(500)

@@ -26,6 +26,7 @@ from typing import AsyncGenerator
 
 import httpx
 from gateway.routing import deadline, limits
+from gateway.routing.shared import retry_after, retry_headers
 from fastapi import Request
 from fastapi.responses import StreamingResponse, JSONResponse
 
@@ -142,6 +143,7 @@ async def call_anthropic_non_streaming(
                 return JSONResponse(
                     content=error_body,
                     status_code=error_status,
+                    headers=retry_headers(response, error_status),
                 )
 
             # ── Translate successful response ──
@@ -263,6 +265,7 @@ async def call_anthropic_streaming(
         finish_reason = None
         stream_status = "partial"
         outcome = 502
+        retry_seconds = 0
         provider_input = False
         provider_output = False
 
@@ -285,6 +288,9 @@ async def call_anthropic_streaming(
                     # ── Handle non-200 responses ──
                     if response.status_code != 200:
                         outcome = response.status_code
+                        retry_seconds = retry_after(
+                            response.headers.get("Retry-After"), outcome
+                        )
                         raise httpx.RemoteProtocolError("Provider rejected stream")
 
                     # ── Process SSE events ──
@@ -434,25 +440,16 @@ async def call_anthropic_streaming(
             else:
                 code = "stream_interrupted"
             logger.warning("Provider stream failed (%s)", code)
-            chunk = {
-                "id": response_id,
-                "object": "chat.completion.chunk",
-                "model": original_model,
-                "created": int(time.time()),
-                "choices": [{"index": 0, "delta": {}, "finish_reason": "error"}],
-                "_error": {
-                    "type": "server_error",
-                    "code": code,
-                    "message": "Provider stream did not complete.",
-                },
-            }
-            yield f"data: {json.dumps(chunk)}\n\n"
+            yield stream_error(response_id, original_model, code)
             yield "data: [DONE]\n\n"
         finally:
             request.state.stream_status = stream_status
             permit = getattr(request.state, "provider_permit", None)
             if permit is not None:
-                await permit.finish(outcome)
+                if retry_seconds:
+                    await permit.finish(outcome, retry_seconds=retry_seconds)
+                else:
+                    await permit.finish(outcome)
             await _publish_event_safe(
                 request=request,
                 original_model=original_model,
@@ -468,8 +465,28 @@ async def call_anthropic_streaming(
                 ),
             )
 
+    return stream_response(request, event_generator())
+
+
+def stream_error(response_id, model, code):
+    chunk = {
+        "id": response_id,
+        "object": "chat.completion.chunk",
+        "model": model,
+        "created": int(time.time()),
+        "choices": [{"index": 0, "delta": {}, "finish_reason": "error"}],
+        "_error": {
+            "type": "server_error",
+            "code": code,
+            "message": "Provider stream did not complete.",
+        },
+    }
+    return f"data: {json.dumps(chunk)}\n\n"
+
+
+def stream_response(request, frames):
     return limits.BoundedStream(
-        event_generator(),
+        frames,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

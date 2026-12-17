@@ -2,6 +2,7 @@
 pytest>=8.0.0
 pytest-asyncio>=0.24.0
 moto[dynamodb]==5.1.17
+openai==2.15.0
 
 ruff==0.14.10
 coverage==7.13.1
