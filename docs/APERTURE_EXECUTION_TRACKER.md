@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P13.02.3 offline rehearsal on codex/p13-staging-contracts (Codex, stacked on cd485af). Protected staging is blocked.
-- **Last verified implementation** · `cd485af` passed [CI](https://github.com/COolAlien35/Aperture/actions/runs/50101211308) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50101211225). The new local staging checks are recorded under P13.
-- **Next item** · P14.01.1 staging topology and network design can proceed offline. P13 still needs administrator configuration, independent review and event testing after base integration.
+- **Date and state** · 2026-12-17, P14.01.1 network and identity foundation on codex/p14-network (Codex, stacked on ee0f8a4). No AWS resources provisioned.
+- **Last verified implementation** · `68c2a1d` · [Terraform validation and mock plans](https://github.com/COolAlien35/Aperture/actions/runs/50113370761/job/154516320187).
+- **Next item** · P14.01.2 managed data services and resource-scoped permissions. P13 still needs branch protection and staging approvals.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -337,7 +337,7 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
   - [ ] P14.02.4 Implement protected release validation before candidate selection. Dry-run a valid manifest and verify missing evidence, stale checks, mismatched digests and conflicting tags block publication.
 - [ ] **Close P14** when IaC and workflows pass PR checks and the reviewed design defines provisioning, rollback and teardown. Apply authorization is recorded in P15.
 
-**Phase note** · Record architecture ADR, Terraform/workflow PRs, cost estimate and approved-plan location here.
+**Phase note** · 2026-12-17 · P14.01.1 and P14.01.4 · Codex · [Network design and boundaries](../infra/terraform/README.md). Hosted Terraform validation passed with mocked AWS on `68c2a1d`. Five Node fixtures exercise dashboard path handling. The branch defines two-zone routes, security groups, HTTPS ingress, CloudFront with private S3, empty secret containers and distinct task identities. Leave P14.01.1 open for scoped runtime policies against P14.01.2–3 ARNs. Remote state bootstrap, IaC scanning, cost approval, real TLS and connectivity tests remain open. No live plan or apply.
 
 ## P15 — Deploy and verify AWS staging
 

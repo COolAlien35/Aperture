@@ -8,6 +8,7 @@ pinned action revisions. The hosted integration and browser jobs use disposable 
 
 | Check | Local command | What blocks success |
 |---|---|---|
+| Terraform network | [Infrastructure checks](../infra/terraform/README.md) | Invalid formatting, validation errors, failed mock plans or dashboard path regressions |
 | Workflow lint | actionlint v1.7.12 | Workflow syntax, expressions and embedded shell checks |
 | Python services | `make bootstrap && make test-python-ci` | Ruff lint and formatting, mypy errors, missing Redis executable, pytest errors including empty collection, or coverage below either floor |
 | React dashboard | `npm --prefix dashboard ci && make test-frontend` | Lockfile install, lint, strict TypeScript errors, Node tests or Vite build failure |
@@ -69,7 +70,7 @@ The two gate jobs report check results. An administrator must enforce them.
 
 | Required GitHub Actions check | Dependencies |
 |---|---|
-| Aperture CI gate | Python services, React dashboard, Dashboard browser and clean demo, Prometheus and Grafana, Isolated settlement integration, Workflow lint |
+| Aperture CI gate | Python services, React dashboard, Dashboard browser and clean demo, Prometheus and Grafana, Isolated settlement integration, Workflow lint, Terraform network |
 | Aperture Security gate | Repository secret scan, Python audit, Dashboard dependency audit, CodeQL, Dependency inventories, Runtime image |
 
 Both gates run after dependency failures without checkout or token permissions.
