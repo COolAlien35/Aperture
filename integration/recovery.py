@@ -108,6 +108,57 @@ def check_projection(rows, with_pending):
             assert row["pricing_status"] == "pending" and "actual_cost_usd" not in row
 
 
+async def check_late_pricing(table, producer, admin, proc):
+    team = TEAM + "-late-pricing"
+
+    async def publish(attempt, priced):
+        payload = UsageEvent(
+            schema_version=1,
+            request_id="request-" + attempt,
+            attempt_id=attempt,
+            event_id=attempt + ("#settled" if priced else "#pending"),
+            team_id=team,
+            key_id="fixture",
+            provider="mock",
+            model="fixture",
+            price_version="synthetic",
+            currency="USD",
+            reservation_month=MONTH,
+            timestamp=MONTH + ("-02T00:00:00Z" if priced else "-01T00:00:00Z"),
+            status="success" if priced else "pending",
+            usage_source="provider" if priced else "unknown",
+            prompt_tokens=10 if priced else 0,
+            completion_tokens=3 if priced else 0,
+            cost_nano=41 if priced else None,
+        ).model_dump_json().encode()
+        record = await producer.send_and_wait(TOPIC, payload, key=team.encode(), partition=0)
+        await wait_offset(admin, proc, record.offset + 1)
+
+    await publish("pending-first", False)
+    await publish("pending-first", False)
+    pending = table.get_item(
+        Key={"PK": "TEAM#" + team, "SK": "SPEND#" + MONTH}, ConsistentRead=True,
+    )["Item"]
+    assert pending["total_requests"] == pending["pending_requests"] == 1
+    assert "total_spend_usd" not in pending
+    for attempt, priced in [
+        ("pending-first", True), ("pending-first", True),
+        ("priced-first", True), ("priced-first", False), ("priced-first", False),
+    ]:
+        await publish(attempt, priced)
+
+    rows = list(read_rows(table, team))
+    usage = [row for row in rows if row["SK"].startswith("USAGE#")]
+    spend, = [row for row in rows if row["SK"] == "SPEND#" + MONTH]
+    assert {row["attempt_id"] for row in usage} == {"pending-first", "priced-first"}
+    assert len(usage) == 2 and all(row["pricing_status"] == "priced" for row in usage)
+    assert spend["total_requests"] == 2 and spend["pending_requests"] == 0
+    assert spend["total_tokens"] == 26
+    assert spend["total_spend_usd"] == Decimal("0.000000082")
+    assert not any(row["SK"].startswith("BUDGET#") for row in rows)
+    print("Late pricing reconciled both arrival orders and duplicates to 82 nano-USD")
+
+
 async def drill():
     assert await create_usage_topic(topic_name=TOPIC, num_partitions=1)
     table = get_dynamodb_client().Table(TABLE_NAME)
@@ -153,6 +204,7 @@ async def drill():
                 print(
                     "Unpriced replay committed offset 3: two rows, one pending, 41 nano-USD"
                 )
+                await check_late_pricing(table, producer, admin, proc)
             finally:
                 if proc.returncode is None:
                     proc.terminate()

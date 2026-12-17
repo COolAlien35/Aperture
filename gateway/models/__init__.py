@@ -203,23 +203,38 @@ class UsageEvent(BaseModel):
             ):
                 raise ValueError("Explicit settlement fields require schema_version")
             return self
+        pending = self.status == "pending"
         if (
             not self.attempt_id
             or self.attempt_id == self.request_id
             or not all((self.request_id, self.team_id, self.key_id, self.model))
-            or self.event_id != self.attempt_id + "#settled"
+            or self.event_id
+            != self.attempt_id + ("#pending" if pending else "#settled")
             or not self.provider
             or not self.price_version
             or not self.currency
             or not self.reservation_month
-            or self.cost_nano is None
             or min(self.prompt_tokens, self.completion_tokens) < 0
             or self.total_tokens != self.prompt_tokens + self.completion_tokens
-            or self.status != "success"
-            or self.usage_source not in ("provider", "admin")
             or datetime.fromisoformat(self.timestamp).utcoffset() is None
         ):
-            raise ValueError("Invalid version 1 settlement")
+            raise ValueError("Invalid version 1 usage event")
+        if pending:
+            if (
+                self.cost_nano is not None
+                or self.actual_cost_usd is not None
+                or self.total_tokens
+                or self.usage_source != "unknown"
+            ):
+                raise ValueError(
+                    "Pending usage cannot claim authoritative tokens or cost"
+                )
+        elif (
+            self.cost_nano is None
+            or self.status != "success"
+            or self.usage_source not in ("provider", "admin")
+        ):
+            raise ValueError("A settlement requires authoritative usage and cost")
         return self
 
     def model_post_init(self, __context: Any) -> None:
