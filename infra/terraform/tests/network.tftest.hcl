@@ -89,3 +89,22 @@ run "expired_target" {
   }
   expect_failures = [aws_vpc.staging]
 }
+
+run "private_dashboard" {
+  command = plan
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.dashboard.block_public_acls &&
+      aws_s3_bucket_public_access_block.dashboard.block_public_policy &&
+      aws_s3_bucket_public_access_block.dashboard.ignore_public_acls &&
+      aws_s3_bucket_public_access_block.dashboard.restrict_public_buckets &&
+      aws_cloudfront_origin_access_control.dashboard.signing_behavior == "always" &&
+      aws_cloudfront_distribution.dashboard.default_cache_behavior[0].viewer_protocol_policy == "https-only" &&
+      aws_cloudfront_distribution.dashboard.ordered_cache_behavior[0].path_pattern == "/api/*" &&
+      aws_cloudfront_distribution.dashboard.ordered_cache_behavior[0].viewer_protocol_policy == "https-only" &&
+      aws_cloudfront_distribution.dashboard.ordered_cache_behavior[0].cache_policy_id == data.aws_cloudfront_cache_policy.disabled.id &&
+      data.aws_cloudfront_cache_policy.disabled.name == "Managed-CachingDisabled"
+    )
+    error_message = "Dashboard origin must stay private and the API must use HTTPS with caching disabled."
+  }
+}
