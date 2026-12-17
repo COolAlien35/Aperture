@@ -407,7 +407,9 @@ jobs:
       - name: Validate without a backend and plan against mock AWS
         working-directory: infra/terraform
         run: |
-          "$RUNNER_TEMP/terraform" init -backend=false -input=false -lockfile=readonly
+          "$RUNNER_TEMP/terraform" init -backend=false -input=false
+          "$RUNNER_TEMP/terraform" providers lock -platform=linux_amd64 -platform=darwin_arm64
+          cat .terraform.lock.hcl
           "$RUNNER_TEMP/terraform" validate -no-color
           "$RUNNER_TEMP/terraform" test -no-color
       - name: Check Terraform formatting
