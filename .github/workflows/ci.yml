@@ -112,6 +112,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Build service image and start isolated dependencies
         run: |
           docker compose config --quiet
@@ -141,10 +142,15 @@ jobs:
           test "$(docker compose ps -q gateway gateway-peer)" = "$gateways"
           test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)" = "$running"
           printf 'Redis start through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/redis.log
-      - name: Verify transaction failure, post-write crash and unpriced replay
+      - name: Verify projection recovery, late pricing and consumer rollback
         shell: bash
         run: |
-          timeout 240 docker compose run --rm --no-deps probe python -m recovery | tee .reports/integration/recovery.log
+          legacy_worker=$(mktemp -d "$RUNNER_TEMP/aperture-legacy.XXXXXX")
+          git archive 2651d7fb28bc40a36a0900b2d5e62c9d8809b7b6 consumer gateway | tar -x -C "$legacy_worker"
+          chmod 755 "$legacy_worker"
+          timeout 240 docker compose run --rm --no-deps \
+            -v "$legacy_worker:/app/legacy-consumer:ro" probe python -m recovery \
+            | tee .reports/integration/recovery.log
       - name: Verify shared budgets across gateway replicas
         shell: bash
         run: |

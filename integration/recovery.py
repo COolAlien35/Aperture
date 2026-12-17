@@ -8,6 +8,7 @@ from decimal import Decimal
 from aiokafka import AIOKafkaProducer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient
 from botocore.exceptions import ClientError
+from pydantic import ValidationError
 
 from consumer import main as worker
 from gateway.models import UsageEvent
@@ -22,6 +23,8 @@ MONTH = "2026-01"
 PARTITION = TopicPartition(TOPIC, 0)
 REJECTED = 85
 INTERRUPTED = 86
+LEGACY_WORKER = "/app/legacy-consumer"
+PRICING_TEAM = TEAM + "-late-pricing"
 
 
 def event(priced):
@@ -51,19 +54,25 @@ async def crash_after_projection(message):
     os._exit(INTERRUPTED)
 
 
-async def run_worker(mode):
+async def run_worker(mode, *, legacy=False):
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
         "recovery",
         mode,
-        env={**os.environ, "KAFKA_USAGE_TOPIC": TOPIC, "KAFKA_GROUP_ID": GROUP},
+        cwd=LEGACY_WORKER if legacy else None,
+        env={
+            **os.environ,
+            "PYTHONPATH": "/app",
+            "KAFKA_USAGE_TOPIC": TOPIC,
+            "KAFKA_GROUP_ID": GROUP,
+        },
     )
     return proc
 
 
-async def expect_exit(mode, code):
-    proc = await run_worker(mode)
+async def expect_exit(mode, code, *, legacy=False):
+    proc = await run_worker(mode, legacy=legacy)
     try:
         actual = await asyncio.wait_for(proc.wait(), timeout=60)
         if actual != code:
@@ -72,6 +81,13 @@ async def expect_exit(mode, code):
         if proc.returncode is None:
             proc.kill()
             await proc.wait()
+
+
+async def stop_worker(proc):
+    if proc.returncode is None:
+        proc.terminate()
+    await asyncio.wait_for(proc.wait(), timeout=15)
+    assert proc.returncode == 0
 
 
 async def offset(admin):
@@ -87,6 +103,17 @@ async def wait_offset(admin, proc, expected):
             return
         await asyncio.sleep(0.5)
     raise TimeoutError(f"Consumer did not reach offset {expected}")
+
+
+async def wait_for_mixed_group(admin, current, previous):
+    async with asyncio.timeout(30):
+        while current.returncode is None and previous.returncode is None:
+            for response in await admin.describe_consumer_groups([GROUP]):
+                for error, group, state, _, _, members, *_ in response.groups:
+                    if not error and group == GROUP and state == "Stable" and len(members) == 2:
+                        return
+            await asyncio.sleep(0.5)
+    raise RuntimeError("A consumer exited before joining the mixed-version group")
 
 
 def check_projection(rows, with_pending):
@@ -108,36 +135,38 @@ def check_projection(rows, with_pending):
             assert row["pricing_status"] == "pending" and "actual_cost_usd" not in row
 
 
+async def publish_pricing(producer, attempt, priced):
+    payload = UsageEvent(
+        schema_version=1,
+        request_id="request-" + attempt,
+        attempt_id=attempt,
+        event_id=attempt + ("#settled" if priced else "#pending"),
+        team_id=PRICING_TEAM,
+        key_id="fixture",
+        provider="mock",
+        model="fixture",
+        price_version="synthetic",
+        currency="USD",
+        reservation_month=MONTH,
+        timestamp=MONTH + ("-02T00:00:00Z" if priced else "-01T00:00:00Z"),
+        status="success" if priced else "pending",
+        usage_source="provider" if priced else "unknown",
+        prompt_tokens=10 if priced else 0,
+        completion_tokens=3 if priced else 0,
+        cost_nano=41 if priced else None,
+    ).model_dump_json().encode()
+    record = await producer.send_and_wait(TOPIC, payload, key=PRICING_TEAM.encode(), partition=0)
+    return record.offset
+
+
 async def check_late_pricing(table, producer, admin, proc):
-    team = TEAM + "-late-pricing"
-
     async def publish(attempt, priced):
-        payload = UsageEvent(
-            schema_version=1,
-            request_id="request-" + attempt,
-            attempt_id=attempt,
-            event_id=attempt + ("#settled" if priced else "#pending"),
-            team_id=team,
-            key_id="fixture",
-            provider="mock",
-            model="fixture",
-            price_version="synthetic",
-            currency="USD",
-            reservation_month=MONTH,
-            timestamp=MONTH + ("-02T00:00:00Z" if priced else "-01T00:00:00Z"),
-            status="success" if priced else "pending",
-            usage_source="provider" if priced else "unknown",
-            prompt_tokens=10 if priced else 0,
-            completion_tokens=3 if priced else 0,
-            cost_nano=41 if priced else None,
-        ).model_dump_json().encode()
-        record = await producer.send_and_wait(TOPIC, payload, key=team.encode(), partition=0)
-        await wait_offset(admin, proc, record.offset + 1)
+        position = await publish_pricing(producer, attempt, priced)
+        await wait_offset(admin, proc, position + 1)
 
-    await publish("pending-first", False)
     await publish("pending-first", False)
     pending = table.get_item(
-        Key={"PK": "TEAM#" + team, "SK": "SPEND#" + MONTH}, ConsistentRead=True,
+        Key={"PK": "TEAM#" + PRICING_TEAM, "SK": "SPEND#" + MONTH}, ConsistentRead=True,
     )["Item"]
     assert pending["total_requests"] == pending["pending_requests"] == 1
     assert "total_spend_usd" not in pending
@@ -147,7 +176,7 @@ async def check_late_pricing(table, producer, admin, proc):
     ]:
         await publish(attempt, priced)
 
-    rows = list(read_rows(table, team))
+    rows = list(read_rows(table, PRICING_TEAM))
     usage = [row for row in rows if row["SK"].startswith("USAGE#")]
     spend, = [row for row in rows if row["SK"] == "SPEND#" + MONTH]
     assert {row["attempt_id"] for row in usage} == {"pending-first", "priced-first"}
@@ -185,7 +214,7 @@ async def drill():
             print("Rejected transaction: no projection and no committed offset")
             table.delete_item(Key=guard)
 
-            await expect_exit("crash", INTERRUPTED)
+            await expect_exit("crash", INTERRUPTED, legacy=True)
             assert await offset(admin) == -1
             check_projection(list(read_rows(table, TEAM)), False)
             print("Interrupted after transaction: one charge and no committed offset")
@@ -210,12 +239,38 @@ async def drill():
                 await wait_offset(admin, proc, max(duplicates) + 1)
                 check_projection(list(read_rows(table, TEAM)), True)
                 print("100 historical replays preserved the original markers and totals")
-                await check_late_pricing(table, producer, admin, proc)
+                previous = await run_worker("resume", legacy=True)
+                try:
+                    await wait_for_mixed_group(admin, proc, previous)
+                    mixed_offset = await publish(False)
+                    await wait_offset(admin, proc, mixed_offset + 1)
+                    check_projection(list(read_rows(table, TEAM)), True)
+                    print("Both consumer versions joined the group and replayed a compatible event")
+                finally:
+                    await stop_worker(previous)
             finally:
-                if proc.returncode is None:
-                    proc.terminate()
-                await asyncio.wait_for(proc.wait(), timeout=15)
-            assert proc.returncode == 0
+                await stop_worker(proc)
+
+            old = await run_worker("resume", legacy=True)
+            try:
+                position = await publish(True)
+                await wait_offset(admin, old, position + 1)
+                check_projection(list(read_rows(table, TEAM)), True)
+                print("Previous consumer resumed the same group and replayed without changing totals")
+            finally:
+                await stop_worker(old)
+
+            position = await publish_pricing(producer, "pending-first", False)
+            await expect_exit("reject-version", REJECTED, legacy=True)
+            assert await offset(admin) == position
+            assert not list(read_rows(table, PRICING_TEAM))
+            print("Previous consumer rejected the new transition without committing its offset")
+
+            updated = await run_worker("resume")
+            try:
+                await check_late_pricing(table, producer, admin, updated)
+            finally:
+                await stop_worker(updated)
     finally:
         await admin.close()
 
@@ -236,6 +291,10 @@ if __name__ == "__main__":
             worker.handle_event = crash_after_projection
         try:
             worker.main()
+        except ValidationError:
+            if mode == "reject-version":
+                sys.exit(REJECTED)
+            raise
         except ClientError as exc:
             if (
                 mode == "reject"
