@@ -277,3 +277,82 @@ run "reject_empty_prices" {
   }
   expect_failures = [var.runtime]
 }
+
+run "reject_invalid_hostname" {
+  command = plan
+  variables {
+    staging = merge(var.staging, { hostname = "https://api.example.com/path" })
+  }
+  expect_failures = [var.staging]
+}
+
+run "reject_foreign_zone" {
+  command = plan
+  variables {
+    staging = merge(var.staging, { zones = ["ap-south-1a", "us-east-1b"] })
+  }
+  expect_failures = [var.staging]
+}
+
+run "zonal_routes" {
+  command = plan
+
+  override_resource {
+    target          = aws_nat_gateway.tasks["ap-south-1a"]
+    override_during = plan
+    values          = { id = "nat-aaaaaaaaaaaaaaaaa" }
+  }
+  override_resource {
+    target          = aws_nat_gateway.tasks["ap-south-1b"]
+    override_during = plan
+    values          = { id = "nat-bbbbbbbbbbbbbbbbb" }
+  }
+  override_resource {
+    target          = aws_route_table.tier["tasks-ap-south-1a"]
+    override_during = plan
+    values          = { id = "rtb-aaaaaaaaaaaaaaaaa" }
+  }
+  override_resource {
+    target          = aws_route_table.tier["tasks-ap-south-1b"]
+    override_during = plan
+    values          = { id = "rtb-bbbbbbbbbbbbbbbbb" }
+  }
+  assert {
+    condition = (
+      aws_route.tasks["ap-south-1a"].nat_gateway_id == "nat-aaaaaaaaaaaaaaaaa" &&
+      aws_route.tasks["ap-south-1a"].route_table_id == "rtb-aaaaaaaaaaaaaaaaa" &&
+      aws_route.tasks["ap-south-1b"].nat_gateway_id == "nat-bbbbbbbbbbbbbbbbb" &&
+      aws_route.tasks["ap-south-1b"].route_table_id == "rtb-bbbbbbbbbbbbbbbbb"
+    )
+    error_message = "Each private task route table must use its own zone's NAT."
+  }
+}
+
+run "ledger_permissions" {
+  command = plan
+  override_resource {
+    target          = aws_dynamodb_table.ledger
+    override_during = plan
+    values          = { arn = "arn:aws:dynamodb:ap-south-1:123456789012:table/aperture-staging-ledger" }
+  }
+  assert {
+    condition = alltrue([for name, actions in {
+      gateway        = ["DescribeTable", "GetItem", "Query", "PutItem", "UpdateItem", "ConditionCheckItem"]
+      relay          = ["GetItem", "Query", "UpdateItem", "DeleteItem"]
+      consumer       = ["GetItem", "PutItem", "UpdateItem", "DeleteItem", "ConditionCheckItem"]
+      reconciliation = ["GetItem", "Query", "Scan", "PutItem", "UpdateItem"]
+      } : (
+      toset(jsondecode(aws_iam_role_policy.ledger[name].policy).Statement[0].Action) == toset([for action in actions : "dynamodb:${action}"]) &&
+      jsondecode(aws_iam_role_policy.ledger[name].policy).Statement[0].Resource == aws_dynamodb_table.ledger.arn &&
+      length(jsondecode(aws_iam_role_policy.ledger[name].policy).Statement) == (contains(["gateway", "relay"], name) ? 2 : 1)
+    )])
+    error_message = "Service-specific ledger actions, resources or statement counts changed."
+  }
+  assert {
+    condition = alltrue([for name in ["gateway", "relay"] : (
+      one(jsondecode(aws_iam_role_policy.ledger[name].policy).Statement[1].Action) == "dynamodb:Query" &&
+      jsondecode(aws_iam_role_policy.ledger[name].policy).Statement[1].Resource == "${aws_dynamodb_table.ledger.arn}/index/team_id-index"
+    )])
+    error_message = "Only Query on the team index is expected."
+  }
+}
