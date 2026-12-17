@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P09 complete.
-- **Last verified implementation** · `main@a8eaab2` after [PR #39](https://github.com/COolAlien35/Aperture/pull/39).
-- **Next item** · P10.01.1, verify the pinned toolchain, local bindings and repeatable mock setup from a clean checkout.
+- **Date and state** · 2026-12-17, P00–P10 complete.
+- **Last verified implementation** · `main@15a7eb3` after [PR #41](https://github.com/COolAlien35/Aperture/pull/41).
+- **Next item** · P11.01, implement or scope the versioned semantic cache and measure it against the exact-cache baseline.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -245,16 +245,20 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P00 for setup, P06 for role-sensitive browser tests, P09 for final API smoke. **Spec** · §§3, 7.2, 11 DASH-01, 14. **Gates** · G0–G2.
 
-- [ ] P10.01 Reproduce local mock mode from a clean checkout.
-  - [ ] P10.01.1 Validate pinned toolchains and dependencies, explicit local/test/staging configuration, readiness/liveness, loopback bindings, deterministic schema/seed and repeatable cleanup. Separate deploy configuration from local defaults.
-  - [ ] P10.01.2 Exercise setup, authenticated SDK requests, and persisted usage. Document supported platforms, equivalent Make targets, demo keys and provider feature matrix.
-- [ ] P10.02 Add a hosted browser suite with synthetic tenant fixtures.
-  - [ ] P10.02.1 Verify budget/reserved/settled/available display, freshness, pagination and usage filters. Cover loading, empty, error and basic accessibility states.
-  - [ ] P10.02.2 Verify key creation/one-time reveal, role and cap edits, revoke and cross-tenant denials. Verify clear separation of estimated cache savings and actual spend in labels.
-  - [ ] P10.02.3 Choose and document dashboard hosting and protected API origin. Exercise staging origin and browser smoke in P15.
-- [ ] **Close P10** when a clean checkout reproduces persisted mock usage and the browser suite passes for the documented roles.
+- [x] P10.01 Reproduce local mock mode from a clean checkout.
+  - [x] P10.01.1 Validate pinned toolchains and dependencies, explicit local/test/staging configuration, readiness/liveness, loopback bindings, deterministic schema/seed and repeatable cleanup. Separate deploy configuration from local defaults.
+  - [x] P10.01.2 Exercise setup, authenticated SDK requests, and persisted usage. Document supported platforms, equivalent Make targets, demo keys and provider feature matrix.
+- [x] P10.02 Add a hosted browser suite with synthetic tenant fixtures.
+  - [x] P10.02.1 Verify budget/reserved/settled/available display, freshness, pagination and usage filters. Cover loading, empty, error and basic accessibility states.
+  - [x] P10.02.2 Verify key creation/one-time reveal, role and cap edits, revoke and cross-tenant denials. Verify clear separation of estimated cache savings and actual spend in labels.
+  - [x] P10.02.3 Choose and document dashboard hosting and protected API origin. Exercise staging origin and browser smoke in P15.
+- [x] **Close P10** when a clean checkout reproduces persisted mock usage and the browser suite passes for the documented roles.
 
-**Phase note** · Record clean-clone run, browser artifacts, hosting choice and any platform limits here.
+**Phase note** · 2026-12-17, [PR #41](https://github.com/COolAlien35/Aperture/pull/41) adds the clean-checkout demo and Chromium gate.
+
+- **P10.01** · Hosted Ubuntu 24.04 amd64 built the static assets and started the mock stack from a fresh checkout. The OpenAI SDK checked liveness and readiness, then verified a 41 nano-USD charge in the tenant dashboard. The job removed the disposable containers, networks and credential file. [Demo runbook](DEMO.md) · [Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
+- **P10.02.1–P10.02.2** · Three Chromium scenarios passed. Coverage includes exact balances, loading and error feedback, filters, pagination, keyboard focus, key issuance and reveal, role and cap updates, revocation and tenant isolation. The table labels billed usage as actual charges. P11 owns cache savings measurements. [Browser evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
+- **P10.02.3 / closeout** · The runbook records same-origin HTTPS hosting through an ingress with a private gateway origin. The demo verifies the same API path on loopback. P15 owns live staging ingress and browser smoke. All 27 PR checks passed. GitHub recorded no independent reviewer approval. [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49982293059) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49982293037)
 
 ## P11 — Validate semantic cache quality and net savings
 

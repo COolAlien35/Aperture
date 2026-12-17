@@ -3,12 +3,13 @@
 [CI](../.github/workflows/ci.yml) runs on pull requests to main, pushes to main
 and codex branches, and manual dispatch. New runs cancel older runs for the same
 ref or pull request. Each job has read-only repository access, a timeout and
-pinned action revisions. No deployment credentials are needed. Only the hosted integration job in CI requires Docker.
+pinned action revisions. The hosted integration and browser jobs use disposable Docker stacks and synthetic credentials.
 
 | Check | Local command | What blocks success |
 |---|---|---|
 | Python services | `make bootstrap && make test-python-ci` | Ruff lint and formatting, mypy errors, missing Redis executable, pytest errors including empty collection, or coverage below either floor |
 | React dashboard | `npm --prefix dashboard ci && make test-frontend` | Lockfile install, lint, strict TypeScript errors, Node tests or Vite build failure |
+| Dashboard browser and clean demo | [Demo runbook](DEMO.md) | Clean Compose startup, authenticated SDK settlement, Chromium workflow or cleanup failure |
 | Prometheus and Grafana | `make test-alerts test-dashboards` | Invalid alert rules, mismatched alert fixtures or dashboard query failures |
 | Isolated settlement integration | [Hosted Compose stack](INTEGRATION.md) | Redis outage behavior, readiness, provider count, billing, trace, replay, worker restart, offset or audit mismatches |
 
