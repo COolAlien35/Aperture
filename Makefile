@@ -46,6 +46,20 @@ test-frontend:
 	npm --prefix dashboard test
 	npm --prefix dashboard run build
 
+.PHONY: demo-up demo-down demo-url demo-smoke
+demo-up:
+	npm --prefix dashboard run build
+	bash integration/demo.sh up
+
+demo-down:
+	bash integration/demo.sh down
+
+demo-url:
+	@bash integration/demo.sh url
+
+demo-smoke:
+	bash integration/demo.sh smoke
+
 GITLEAKS ?= gitleaks
 PIP_AUDIT ?= pip-audit
 .PHONY: scan-secrets audit-python audit-frontend

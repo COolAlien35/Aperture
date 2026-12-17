@@ -2,7 +2,13 @@
 
 Aperture is a work-in-progress gateway for OpenAI-style text chat requests, tenant budgets and usage reporting.
 
-See the [phase tracker](docs/PROGRESS.md) for implemented features, test results and remaining release gates. The original setup notes below predate the virtual-key migration and consumer changes.
+See the [execution tracker](docs/APERTURE_EXECUTION_TRACKER.md) for phase status and test evidence. The original setup notes below predate the virtual-key migration and consumer changes.
+
+## Local mock demo
+
+The [demo runbook](docs/DEMO.md) starts a disposable gateway, dashboard, Kafka,
+Redis, DynamoDB Local and mock providers from a clean checkout. It includes
+an authenticated SDK smoke test and cleanup.
 
 ## Quick Start
 
