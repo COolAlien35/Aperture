@@ -13,6 +13,24 @@ image. The probe creates the single-table schema and a three-partition Kafka
 topic before the workers start. It generates one disposable key in memory,
 stores its lookup ID and supplies a synthetic tenant allocation.
 
+## Fault and cleanup runs
+
+After merge, select CI on main in GitHub Actions to dispatch the full suite.
+The Wednesday 03:43 UTC schedule uses the default branch. For a deliberate
+failure, enable `exercise_cleanup` on a manual main run. Expect the job and
+CI gate to fail after smoke. Confirm that diagnostics, removal and evidence
+upload succeeded. Download `aperture-integration-<sha>` within seven days
+and verify `drill.log`, `services.log`, `diagnostics.log` and `cleanup.log`.
+Run again without the flag on the same revision to obtain passing evidence.
+The drill does not execute on PRs or non-main manual dispatches.
+
+Each run attempt has a distinct Compose project. After Compose teardown,
+the runner verifies no project containers (including stopped containers),
+networks or volumes remain. Inventory command failures also fail cleanup.
+Only successful verification writes the cleanup receipt. Do not retry
+failed assertions automatically. Use a targeted job rerun for a diagnosed
+transient registry or network failure.
+
 ## Expected evidence
 
 The fixture charges two nano-USD per input token and seven per output token.

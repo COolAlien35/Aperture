@@ -142,3 +142,34 @@ def test_security_matrix_coverage():
             "fail-fast": False,
             "matrix": {dimension: children},
         }
+
+
+@pytest.mark.parametrize(
+    "fault", ["none", "down", "inventory", "container", "network", "volume"]
+)
+def test_cleanup_surfaces_failures(tmp_path, fault):
+    """Run the workflow's shell against a stub. No daemon or host resources."""
+    config = yaml.load(
+        Path(".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    cleanup = config["jobs"]["integration"]["steps"][-2]["run"]
+    evidence = tmp_path / ".reports/integration"
+    evidence.mkdir(parents=True)
+    stub = """
+    docker() {
+        if [[ "$1" == compose ]]; then
+            [[ "$FAULT" != down ]]
+            return
+        fi
+        [[ "$FAULT" != inventory ]] || return 2
+        [[ "$*" == *"label=com.docker.compose.project=fixture"* ]] || return 3
+        if [[ "$1" == "$FAULT" ]]; then echo leftover; fi
+    }
+    """
+    result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", stub + cleanup],
+        env={"COMPOSE_PROJECT_NAME": "fixture", "FAULT": fault},
+        cwd=tmp_path,
+    )
+    assert (result.returncode == 0) == (fault == "none")
+    assert (evidence / "cleanup.log").exists() == (fault == "none")

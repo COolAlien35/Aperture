@@ -1,7 +1,7 @@
 # Continuous integration
 
 [CI](../.github/workflows/ci.yml) runs on pull requests to main, pushes to main
-and codex branches, merge queue checks and manual dispatch. Only superseded
+and codex branches, merge queue checks, manual dispatch and a Wednesday 03:43 UTC schedule after merge. Only superseded
 PR and codex branch pushes are canceled. Each main push, queue entry and
 manual run has a separate concurrency group. Each job has read-only repository access, a timeout and
 pinned action revisions. The hosted integration and browser jobs use disposable Docker stacks and synthetic credentials.
@@ -53,6 +53,14 @@ Weekly Dependabot checks cover Actions, Docker, npm and pip. For Python input
 changes, regenerate the affected universal locks with the uv commands in the
 lock headers and review the diff.
 
+## Integration scope
+
+Pull requests and non-main manual runs execute the isolated settlement and
+trace smoke checks. Main and codex pushes, merge groups, scheduled runs and
+main manual runs also execute the full [fault matrix](INTEGRATION.md).
+The normal browser, frontend, Python, monitoring and lint jobs still run
+on documentation changes. These jobs never deploy or request cloud tokens.
+
 ## Required checks and administrator handoff
 
 On 17 December 2026 GitHub reported no active rules on main and no classic
@@ -64,8 +72,9 @@ The two gate jobs report check results. An administrator must enforce them.
 | Aperture CI gate | Python services, React dashboard, Dashboard browser and clean demo, Prometheus and Grafana, Isolated settlement integration, Workflow lint |
 | Aperture Security gate | Repository secret scan, Python audit, Dashboard dependency audit, CodeQL, Dependency inventories, Runtime image |
 
-Each gate runs even after dependency failures, requires an exact job set and
-accepts only success. It has no token permissions or checkout. Both workflows
+Both gates run after dependency failures without checkout or token permissions.
+They require the exact job set and success from every active job. Security permits a skipped result
+only for the inactive CodeQL matrix selected by event and ref. Both workflows
 use Bash with pipefail and have no path exclusions. The security gate sees
 matrix results aggregated by job. Require the four child contexts below
 individually as well. The [policy tests](../tests/test_workflow_policy.py)
@@ -96,5 +105,8 @@ pins, token permissions and report retention.
    a queue is enabled. Do not use an administrator bypass for these tests.
 
 See [security checks](SECURITY_SCANS.md) for scanner policies. Only the
-CodeQL jobs request security event writes. No deployment or cloud credentials
+main publishing matrix requests security event writes. The four child
+contexts above apply to PRs and merge groups. On trusted main runs look for
+`Publish CodeQL (python)` and `Publish CodeQL (javascript-typescript)` instead
+of the two read-only CodeQL contexts. No deployment or cloud credentials
 are provisioned by these workflows.

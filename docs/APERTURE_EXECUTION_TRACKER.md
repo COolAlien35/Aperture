@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P13.01 and P13.02 in progress on codex/p13-required-checks (Codex, stacked on e034ef4). P12 still needs review and base verification.
-- **Last verified implementation** · `0670578` verified CI failure propagation and successful Security aggregation. See the P13 note.
-- **Next item** · Verify corrected checks on the candidate, finish PR and scheduled fault workflow review, then verify enforcement with a repository administrator.
+- **Date and state** · 2026-12-17, P13.02 in progress on codex/p13-workflow-boundaries (Codex, stacked on 48999cb). P12 still needs review and base verification.
+- **Last verified implementation** · `490f41e` passed the hosted fault suite and read-only Security matrix. Evidence below.
+- **Next item** · P13.02.3 staging and deployment contracts. Verify PR event behavior, protected environments and the manual failure drill after base integration.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -315,6 +315,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Phase note** · 2026-12-17 · P13.01.1, P13.01.2 and P13.02.4 · Codex · GitHub reported main unprotected and no active rules. The connected account has push access without admin permissions. GitHub returned no CODEOWNERS validation errors on `0670578`. The repository owner is the initial reviewer pending independent maintainer assignment. [Admin handoff and required checks](CI.md#required-checks-and-administrator-handoff).
 
 The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154455042624) caught two unquoted shell expansions. The [CI gate](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154460228287) failed with all five other dependencies green. The [Security gate](https://github.com/COolAlien35/Aperture/actions/runs/50096057024) passed with eight successful checks. The fix passes two quoted container IDs to Docker. Local policy tests exercise failed, canceled, missing and skipped dependencies. Branch pushes cannot demonstrate blocked merges or stale approval dismissal. Keep P13 open until ruleset and PR testing, protected environments and trusted fault runs are verified.
+
+**P13.02.1, P13.02.4–6** · 2026-12-17 · Codex · [CI](https://github.com/COolAlien35/Aperture/actions/runs/50099739352) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50099739211) passed on `490f41e`. Both read-only scans ran and publication was skipped as intended. The full feature push produced a verified cleanup receipt. Local `make test-python-ci` passed 394 tests including simulated cleanup failures. [Workflow policy](CI.md#integration-scope) retains smoke on PRs and adds weekly and manual full runs on main. GitHub still needs to exercise PR synchronization, fork, queue, main publishing and [intentional failure cleanup](INTEGRATION.md#fault-and-cleanup-runs). No staging environment or ruleset changes were made.
 
 ## P14 — Build and review AWS infrastructure as code
 
