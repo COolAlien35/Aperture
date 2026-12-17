@@ -1,6 +1,7 @@
 mock_provider "aws" {}
 
 variables {
+  alarm_topic_arn = "arn:aws:sns:ap-south-1:123456789012:aperture-staging-operations"
   capacity = {
     available_reads  = 10
     available_writes = 10
@@ -176,4 +177,29 @@ run "private_dependencies" {
     )
     error_message = "Cache or broker isolation, authentication, encryption or durability changed."
   }
+}
+
+run "data_service_alerts" {
+  command = plan
+  assert {
+    condition = (
+      length(aws_cloudwatch_metric_alarm.throttles) == 4 &&
+      aws_cloudwatch_metric_alarm.throttles["index-write"].dimensions["GlobalSecondaryIndexName"] == "team_id-index" &&
+      aws_cloudwatch_metric_alarm.throttles["table-read"].metric_name == "ReadThrottleEvents" &&
+      length(aws_cloudwatch_metric_alarm.cache_memory) == 2 &&
+      aws_cloudwatch_metric_alarm.cache_memory[0].threshold == 80 &&
+      aws_cloudwatch_metric_alarm.offline.metric_name == "OfflinePartitionsCount" &&
+      output.topic_specification.dlq.config["message.timestamp.type"] == "LogAppendTime" &&
+      output.topic_specification.usage.replication_factor == 2
+    )
+    error_message = "Expected table, index, cache and Kafka alarms and durable topic configuration."
+  }
+}
+
+run "reject_external_topic" {
+  command = plan
+  variables {
+    alarm_topic_arn = "arn:aws:sns:ap-south-1:999999999999:aperture-staging-operations"
+  }
+  expect_failures = [var.alarm_topic_arn]
 }

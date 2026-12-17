@@ -101,3 +101,19 @@ resource "aws_iam_role_policy" "broker" {
     }] : [])
   })
 }
+
+# The future private topic initializer consumes this specification. Runtime
+# tasks may neither create topics nor change retention.
+output "topic_specification" {
+  value = { for key, topic in local.topics : key => {
+    name               = topic.name
+    partitions         = 3
+    replication_factor = 2
+    config = {
+      "retention.ms"           = tostring(topic.retention_ms)
+      "cleanup.policy"         = "delete"
+      "min.insync.replicas"    = "2"
+      "message.timestamp.type" = key == "dlq" ? "LogAppendTime" : "CreateTime"
+    }
+  } }
+}
