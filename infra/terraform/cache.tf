@@ -32,7 +32,7 @@ resource "aws_elasticache_user" "service" {
 }
 
 resource "aws_elasticache_user_group" "cache" {
-  engine        = "VALKEY"
+  engine        = "valkey"
   user_group_id = "aperture-staging"
   user_ids      = [for user in aws_elasticache_user.service : user.user_id]
 }
