@@ -4,7 +4,8 @@ import math
 import os
 import re
 
-VERSION = "glossary-en-v1"
+VERSION = "glossary-en-v2"
+FORMS = ("what is", "define", "explain", "what does", "describe")
 CONCEPTS = {
     "dns": ("dns", "domain name system"),
     "tcp": ("tcp", "transmission control protocol"),
@@ -16,10 +17,20 @@ CONCEPTS = {
     "load-balancing": ("load balancing",),
     "replication": ("database replication",),
     "sharding": ("database sharding", "sharding"),
+    "tls": ("tls", "transport layer security"),
+    "ssh": ("ssh", "secure shell"),
+    "cdn": ("cdn", "content delivery network"),
+    "dhcp": ("dhcp", "dynamic host configuration protocol"),
+    "nat": ("nat", "network address translation"),
+    "json": ("json", "javascript object notation"),
+    "xml": ("xml", "extensible markup language"),
+    "sql": ("sql", "structured query language"),
+    "api": ("api", "application programming interface"),
+    "rpc": ("rpc", "remote procedure call"),
 }
 ALIASES = {alias: concept for concept, aliases in CONCEPTS.items() for alias in aliases}
 QUESTION = re.compile(
-    r"(?:please )?(what is|define|explain|what does) (?:a |an |the )?"
+    r"(?:please )?(" + "|".join(FORMS) + r") (?:a |an |the )?"
     r"([a-z ]+?)( mean)?[?.]?",
     re.ASCII,
 )
@@ -37,11 +48,20 @@ def features(text):
     return ALIASES[subject], verb
 
 
+def embedding(vector):
+    concept, form = vector
+    return {("concept", concept): 4, ("form", form): 1}
+
+
 def similarity(left, right):
-    # Cosine for sparse vectors with concept weight 4 and phrasing weight 1.
+    # Cross-concept vectors are outside the compatible candidate set.
     if not left or not right or left[0] != right[0]:
         return 0.0
-    return (16 + int(left[1] == right[1])) / 17
+    query, candidate = embedding(left), embedding(right)
+    dot = sum(
+        weight * candidate.get(coordinate, 0) for coordinate, weight in query.items()
+    )
+    return dot / 17  # Both embeddings have squared norm 17.
 
 
 def threshold():

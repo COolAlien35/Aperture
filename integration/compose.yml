@@ -84,6 +84,12 @@ services:
   gateway-peer:
     <<: *gateway
 
+  cache-gateway:
+    <<: *gateway
+    environment:
+      <<: *gateway_env
+      APERTURE_CACHE_SECRET: integration-only-cache-fixture-material
+
   stream-gateway:
     <<: *gateway
     environment:
@@ -117,4 +123,6 @@ services:
       - ./outages.py:/app/outages.py:ro
       - ./permissions.py:/app/permissions.py:ro
       - ./provider_routes.py:/app/provider_routes.py:ro
+      - ./cache_probe.py:/app/cache_probe.py:ro
+      - ../benchmarks/datasets/glossary-v2.json:/app/glossary-v2.json:ro
     command: ["python", "-m", "probe", "verify"]

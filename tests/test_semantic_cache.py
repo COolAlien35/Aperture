@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from gateway.cache import identify, lookup
+from gateway import semantic
 from gateway.models import ChatCompletionRequest
 from gateway.routing.translator import translate_request_to_anthropic
 
@@ -38,8 +39,9 @@ def test_semantic_eligibility_and_scope(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_glossary_sweep(socket_path, monkeypatch):
-    corpus = Path(__file__).parents[1] / "benchmarks/datasets/glossary-v1.json"
+@pytest.mark.parametrize("version", ["v1", "v2"])
+async def test_glossary_sweep(socket_path, monkeypatch, version):
+    corpus = Path(__file__).parents[1] / f"benchmarks/datasets/glossary-{version}.json"
     monkeypatch.setenv("APERTURE_CACHE_SECRET", "x" * 32)
     async with Redis(unix_socket_path=socket_path, decode_responses=True) as store:
         for split, pairs in json.loads(corpus.read_text()).items():
@@ -65,8 +67,61 @@ async def test_glossary_sweep(socket_path, monkeypatch):
                                 entry.save(JSONResponse({"choices": [{
                                     "finish_reason": "stop", "message": {"content": "synthetic"},
                                 }]}))
-                print(split, threshold, len(pairs), eligible, exact, semantic, wrong)
+                print(version, split, threshold, len(pairs), eligible, exact, semantic, wrong)
                 assert wrong == 0
-                assert exact == 1
-                expected = {"tuning": [1, 0], "evaluation": [8, 1]}
+                assert exact == (6 if version == "v2" and split == "evaluation" else 1)
+                expected = ({"tuning": [1, 0], "evaluation": [9, 1]} if version == "v1"
+                            else {"tuning": [4, 0], "evaluation": [10, 1]})
                 assert semantic == expected[split][int(threshold == "0.98")]
+
+
+@pytest.mark.asyncio
+async def test_bounded_index_keeps_variants_and_prefers_exact(socket_path, monkeypatch):
+    monkeypatch.setenv("APERTURE_CACHE_SECRET", "x" * 32)
+    monkeypatch.setenv("APERTURE_CACHE_TTL_SECONDS", "19")
+    monkeypatch.setenv("APERTURE_SEMANTIC_THRESHOLD", "0.98")
+    async with Redis(unix_socket_path=socket_path, decode_responses=True) as store:
+        async def ask(prompt, answer=None):
+            request, chat, payload = question(prompt)
+            request.app.state.redis = store
+            async with lookup(request, chat, payload) as (hit, entry):
+                if hit is not None:
+                    return json.loads(hit.body)
+                assert entry is not None
+                entry.save(JSONResponse({"choices": [{
+                    "finish_reason": "stop", "message": {"content": answer},
+                }]}))
+
+        assert await ask("What is DNS?", "first phrasing") is None
+        assert await ask("Define DNS.", "second phrasing") is None
+        monkeypatch.setenv("APERTURE_SEMANTIC_THRESHOLD", "0.94")
+        hit = await ask("Define DNS.")
+        assert hit["_aperture"]["cache"] == "exact"
+        assert hit["choices"][0]["message"]["content"] == "second phrasing"
+        alternate = await ask("Describe the domain name system.")
+        assert alternate["_aperture"]["cache"] == "semantic"
+
+        entry = identify(*question("Define DNS."))
+        slot = entry.prefix + str(int(entry.digest, 16) % 128) + ":semantic:define"
+        assert 0 < await store.ttl(slot) <= 19
+        await store.delete(slot)
+        monkeypatch.setenv("APERTURE_SEMANTIC_THRESHOLD", "0.98")
+        assert await ask("Define DNS.", "regenerated after eviction") is None
+
+        malformed = "{}"
+        await store.set(slot, entry.digest + entry.signature(malformed) + malformed)
+        assert await ask("Define DNS.", "repaired") is None
+        assert (await ask("Define DNS."))["choices"][0]["message"]["content"] == "repaired"
+
+
+def test_glossary_embedding_matches_exact_dense_similarity():
+    from itertools import product
+    from math import dist
+
+    vectors = list(product(semantic.CONCEPTS, semantic.FORMS))
+    coordinates = list(dict.fromkeys(coord for vector in vectors for coord in semantic.embedding(vector)))
+    dense = {vector: [semantic.embedding(vector).get(coord, 0) for coord in coordinates] for vector in vectors}
+    for left in vectors:
+        for right in vectors:
+            expected = 1 - dist(dense[left], dense[right]) ** 2 / 34 if left[0] == right[0] else 0
+            assert semantic.similarity(left, right) == pytest.approx(expected)

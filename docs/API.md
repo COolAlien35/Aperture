@@ -64,7 +64,7 @@ An eligible request returns X-Aperture-Cache with hit or miss. A hit gets a fres
 
 ## Semantic glossary cache
 
-Set X-Aperture-Cache to semantic for a single public English glossary question at temperature zero. The exact cache secret, scope, TTL, rate and opt-out rules apply. The gateway bypasses reuse for unsupported subjects, extra context, stop sequences, content blocks and streams. Example requests include “What is DNS?” and “Define the domain name system.”
+Set X-Aperture-Cache to semantic for a single public English glossary question at temperature zero. The exact cache secret, scope, rate and opt-out rules apply. The gateway bypasses reuse for unsupported subjects, extra context, stop sequences, content blocks and streams. Example requests include “What is DNS?” and “Define the domain name system.” The local v2 sparse model searches at most five compatible phrasing candidates per concept. Set APERTURE_CACHE_TTL_SECONDS to a whole number from 1 to 300. The default is 300 seconds.
 
 APERTURE_SEMANTIC_THRESHOLD defaults to 0.94. Values outside (0, 1] disable semantic lookup. A hit includes the match kind and similarity score in _aperture and the audit record. See the [evaluation](CACHE_EVALUATION.md).
 
