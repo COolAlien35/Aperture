@@ -82,3 +82,10 @@ groups:
         annotations:
           summary: Consumer commits are outside retained offsets
           runbook: docs/ALERTS.md#consumer
+      - alert: ApertureQuarantineOldRecords
+        expr: max((aperture_quarantine_oldest_seconds{job="aperture-pipeline"} > 900) and aperture:pipeline_fresh)
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: Kafka quarantine contains retained records older than fifteen minutes
+          runbook: docs/ALERTS.md#quarantine

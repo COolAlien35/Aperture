@@ -11,6 +11,8 @@ from aiokafka import AIOKafkaConsumer, TopicPartition
 from botocore.config import Config
 from prometheus_client import CollectorRegistry, Gauge, write_to_textfile
 
+from consumer.kafka import connection_options
+from consumer.quarantine import quarantine_topic
 from gateway.budget.ledger import encode
 
 
@@ -77,17 +79,42 @@ async def kafka_snapshot(reader, topic):
 
 
 async def read_kafka():
+    source = os.getenv("KAFKA_USAGE_TOPIC", "aperture.usage-events")
     reader = AIOKafkaConsumer(
-        bootstrap_servers=os.getenv("KAFKA_BROKER", "kafka:9092"),
+        **connection_options(os.getenv("KAFKA_BROKER", "kafka:9092")),
         group_id=os.getenv("KAFKA_GROUP_ID", "aperture-consumer-group"),
         enable_auto_commit=False,
     )
     try:
         async with asyncio.timeout(15):
             await reader.start()
-            return await kafka_snapshot(reader, os.getenv("KAFKA_USAGE_TOPIC", "aperture.usage-events"))
+            values = await kafka_snapshot(reader, source)
+            return values | await quarantine_snapshot(reader, quarantine_topic(source))
     finally:
         await reader.stop()
+
+
+async def quarantine_snapshot(reader, topic):
+    partitions = [TopicPartition(topic, n) for n in reader.partitions_for_topic(topic) or ()]
+    if not partitions:
+        raise ValueError("Missing quarantine partitions")
+    starts = await reader.beginning_offsets(partitions)
+    ends = await reader.end_offsets(partitions)
+    nonempty = [partition for partition in partitions if starts[partition] < ends[partition]]
+    oldest = None
+    if nonempty:
+        reader.assign(nonempty)
+        for partition in nonempty:
+            reader.seek(partition, starts[partition])
+        for partition in nonempty:
+            message = await reader.getone(partition)
+            if message.timestamp is None or message.timestamp < 0:
+                raise ValueError("Quarantine record lacks a broker timestamp")
+            oldest = message.timestamp if oldest is None else min(oldest, message.timestamp)
+    return {
+        "quarantine_retained_offsets": sum(ends[p] - starts[p] for p in nonempty),
+        "quarantine_oldest_seconds": max(0, time.time() - oldest / 1000) if oldest is not None else 0,
+    }
 
 
 async def export(path):

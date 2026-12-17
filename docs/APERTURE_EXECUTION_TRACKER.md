@@ -64,7 +64,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - **Date and state** · 2026-12-17, P00–P07 complete.
 - **Last verified implementation** · `main@764e7fb` after [PR #35](https://github.com/COolAlien35/Aperture/pull/35).
-- **Next item** · P08.01, define event error classification, quarantine retention and replay permissions. Start with a hosted malformed-event case that advances the offset only after acknowledged quarantine.
+- **Next item** · Complete hosted P08.01 verification on `codex/p08-kafka-quarantine`, including failed quarantine delivery, replay expiry and a rebalance with a durable projection awaiting its offset commit.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -218,6 +218,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [ ] **Close P08** when hosted poison/rebalance/replay evidence shows every event is delivered, pending or quarantined with a traceable outcome and no double-counted charge.
 
 **Phase note** · Record DLQ policy, replay runbook and hosted evidence here.
+
+- **P08.01** · The reporting consumer classifies raw records at their source offsets, acknowledges metadata-only quarantine before committing poison records and leaves transient projection failures pending. The replay command verifies source identity, digest and retention before publishing the original bytes and key. The collector reports oldest retained quarantine age. [Quarantine and replay runbook](KAFKA_QUARANTINE.md)
 
 ## P09 — Validate provider contracts and failover across replicas
 

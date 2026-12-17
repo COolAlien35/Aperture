@@ -82,6 +82,26 @@ async def test_partial_export_replaces_stale_data(monkeypatch, tmp_path, caplog)
 
 
 @pytest.mark.asyncio
+async def test_quarantine_snapshot_uses_oldest_retained_record_in_each_partition(monkeypatch):
+    from types import SimpleNamespace
+
+    reader = MagicMock()
+    reader.partitions_for_topic.return_value = {0, 1, 2}
+    first, second, empty = [TopicPartition("topic.dlq", n) for n in range(3)]
+    reader.beginning_offsets = AsyncMock(return_value={first: 10, second: 2, empty: 9})
+    reader.end_offsets = AsyncMock(return_value={first: 11, second: 5, empty: 9})
+    reader.getone = AsyncMock(
+        side_effect=lambda partition: SimpleNamespace(timestamp=4000 if partition == first else 1000)
+    )
+    monkeypatch.setattr(pipeline.time, "time", lambda: 10)
+    assert await pipeline.quarantine_snapshot(reader, "topic.dlq") == {
+        "quarantine_retained_offsets": 4, "quarantine_oldest_seconds": 9,
+    }
+    assert set(reader.assign.call_args.args[0]) == {first, second}
+    reader.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_failed_metadata_refresh_closes_reader(monkeypatch):
     reader = MagicMock(start=AsyncMock(), stop=AsyncMock())
     reader._client.force_metadata_update = AsyncMock(return_value=False)

@@ -98,3 +98,11 @@ record timestamps and retain redacted evidence. This drill is pending.
 Direct alerts for load balancer health, task restarts, Redis faults, DynamoDB
 throttling, audit discrepancies, DLQ depth and cloud spend require additional
 metric sources or deployment configuration. Configure them before release.
+## Quarantine
+
+`ApertureQuarantineOldRecords` fires when the oldest retained quarantine
+envelope exceeds fifteen minutes for two minutes on a fresh snapshot.
+Check the source position and failure category, then follow the
+[quarantine and replay runbook](KAFKA_QUARANTINE.md). Retained envelopes
+remain visible after a successful replay until broker retention deletes
+them. Use the incident record to track which coordinates were reviewed.

@@ -17,7 +17,7 @@ from botocore.exceptions import EndpointConnectionError
 from consumer.main import KAFKA_BROKER, KAFKA_GROUP_ID, KAFKA_TOPIC
 from gateway.auth.key_management import generate_virtual_key, lookup_id
 from scripts.init_dynamodb import TABLE_NAME, create_table, get_dynamodb_client
-from scripts.init_kafka import create_usage_topic
+from scripts.init_kafka import provision_reporting_topics
 from scripts.verify_ledger import audit, read_rows
 
 TEAM = "integration"
@@ -37,7 +37,7 @@ def initialize():
     else:
         raise RuntimeError("DynamoDB Local did not start")
     create_table(db)
-    if not asyncio.run(create_usage_topic()):
+    if not asyncio.run(provision_reporting_topics()):
         raise RuntimeError("Kafka topic initialization failed")
 
 

@@ -127,6 +127,10 @@ jobs:
         run: |
           mkdir -p .reports/integration
           timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+      - name: Verify quarantine acknowledgements, replay and rebalance
+        shell: bash
+        run: |
+          timeout 240 docker compose run --rm --no-deps probe python -m quarantine_probe | tee .reports/integration/quarantine.log
       - name: Verify Redis failure and restart with both gateways running
         shell: bash
         run: |

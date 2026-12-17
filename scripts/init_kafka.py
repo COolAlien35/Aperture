@@ -3,7 +3,7 @@ Aperture — Kafka Topic Provisioning Script
 Person C: Run this to create and configure the Kafka topics for Aperture.
 
 Usage (local):
-    python scripts/init_kafka.py
+    python -m scripts.init_kafka
 
 Topic Architecture:
   - Topic: aperture.usage-events
@@ -18,6 +18,8 @@ import sys
 import logging
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
 from aiokafka.errors import TopicAlreadyExistsError
+from consumer.kafka import connection_options
+from consumer.quarantine import QUARANTINE_RETENTION_MS, quarantine_topic
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
@@ -36,6 +38,9 @@ async def create_usage_topic(
     topic_name: str = USAGE_TOPIC_NAME,
     num_partitions: int = DEFAULT_PARTITIONS,
     replication_factor: int = DEFAULT_REPLICATION,
+    *,
+    retention_ms: str = RETENTION_MS,
+    timestamp_type: str = "CreateTime",
 ) -> bool:
     """Create the aperture usage events topic if it does not already exist."""
     print("=" * 65)
@@ -44,7 +49,7 @@ async def create_usage_topic(
     print(f"  Topic:  {topic_name}")
     print("=" * 65)
 
-    admin = AIOKafkaAdminClient(bootstrap_servers=broker)
+    admin = AIOKafkaAdminClient(**connection_options(broker))
     try:
         await admin.start()
         print("🔌  Connected to Kafka broker.")
@@ -62,8 +67,9 @@ async def create_usage_topic(
                 num_partitions=num_partitions,
                 replication_factor=replication_factor,
                 topic_configs={
-                    "retention.ms": RETENTION_MS,
+                    "retention.ms": retention_ms,
                     "cleanup.policy": "delete",
+                    "message.timestamp.type": timestamp_type,
                 },
             )
             try:
@@ -83,7 +89,7 @@ async def create_usage_topic(
             print(
                 f"    - Leader Partition 0: Node {partitions[0].get('leader') if partitions else 'N/A'}"
             )
-            print(f"    - Retention Policy:   7 days ({RETENTION_MS} ms)")
+            print(f"    - Requested retention: {retention_ms} ms")
             print(f"    - Status:             HEALTHY / READY FOR EVENTS")
 
         print("\n" + "=" * 65)
@@ -100,8 +106,15 @@ async def create_usage_topic(
         await admin.close()
 
 
+async def provision_reporting_topics(broker: str = KAFKA_BROKER) -> bool:
+    return await create_usage_topic(broker) and await create_usage_topic(
+        broker, quarantine_topic(USAGE_TOPIC_NAME),
+        retention_ms=str(QUARANTINE_RETENTION_MS), timestamp_type="LogAppendTime",
+    )
+
+
 def main():
-    success = asyncio.run(create_usage_topic())
+    success = asyncio.run(provision_reporting_topics())
     if not success:
         sys.exit(1)
 
