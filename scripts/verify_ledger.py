@@ -19,7 +19,7 @@ def audit(rows, team, month, limit, expected_attempts=None):
         if row["PK"] == tenant:
             records[sk] = row
         if sk.startswith("USAGE#") and row.get("team_id") == team:
-            usage[row.get("request_id")].append(row)
+            usage[row.get("attempt_id", row.get("request_id"))].append(row)
 
     attempts = {}
     for sk, row in records.items():
@@ -68,6 +68,8 @@ def audit(rows, team, month, limit, expected_attempts=None):
             expected = dict(team_id=team, month=month, attempt_id=identity,
                             event_id=identity + "#settled", cost_nano=cost,
                             input_tokens=inputs, output_tokens=outputs, key_id=row["key_id"])
+            if row.get("request_id"):
+                expected["request_id"] = row["request_id"]
             if any(outbox.get(k) != v for k, v in expected.items()):
                 issues["outbox_mismatch"] += 1
             if outbox.get("state") == "pending":
@@ -87,6 +89,7 @@ def audit(rows, team, month, limit, expected_attempts=None):
         for log in logs:
             if (log.get("actual_cost_usd") != Decimal(cost).scaleb(-9)
                     or log.get("event_id") != identity + "#settled"
+                    or log.get("request_id") != (row.get("request_id") or identity)
                     or log.get("PK") != "KEY#" + row["key_id"]
                     or log.get("prompt_tokens") != inputs or log.get("completion_tokens") != outputs):
                 issues["usage_mismatch"] += 1

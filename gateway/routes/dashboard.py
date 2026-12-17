@@ -92,6 +92,9 @@ async def dashboard(
             requests.append(
                 {
                     "id": row["request_id"],
+                    **(
+                        {"attempt_id": row["attempt_id"]} if "attempt_id" in row else {}
+                    ),
                     "model": row["model"],
                     "time": row["timestamp"],
                     "reporting_lag_ms": row.get("reporting_lag_ms"),

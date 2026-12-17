@@ -6,6 +6,19 @@ The gateway accepts a single completion per request. Specify at most one of max_
 
 Unsupported fields, tool calls, multimodal inputs and structured-output requests return HTTP 400 before budget reservation. When the primary circuit routes to the nonstreaming fallback, streaming requests receive HTTP 503 with code streaming_unavailable before reservation. Provider contract verification currently uses mocked HTTP responses.
 
+## Request IDs and retries
+
+`X-Request-ID` identifies one chat submission. Aperture generates a new ID
+for each submission and does not implement the `Idempotency-Key` request
+header. Resubmitting after a timeout or disconnect can dispatch another
+paid attempt, including when the first attempt remains pending. SSE
+streams cannot be resumed or replayed through the chat endpoint.
+
+Each billable dispatch has a separate attempt ID and durable hold.
+Accounting replay uses the existing attempt ID so replay cannot repeat
+a charge or call the provider. The governance dashboard keeps the
+logical request ID in `id` and includes `attempt_id` on newer usage rows.
+
 ## Usage reporting
 
 Kafka usage records carry the admission estimate when available. An unknown actual charge is JSON null, including when the provider supplied token counts. A numeric zero denotes a reported zero charge. The gateway's DynamoDB item formatter omits unknown monetary attributes. Historical numeric values retain their original representation and provenance limitations.

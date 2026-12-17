@@ -17,16 +17,30 @@ from botocore.exceptions import ClientError
 from gateway.telemetry import operation, trace, kafka_headers
 from gateway.budget.ledger import OUTBOX_CAPACITY, encode
 from gateway.events.producer import KAFKA_BROKER, KAFKA_TOPIC
-from gateway.models import UsageEvent
+from gateway.models import UsageEvent, VERSIONED_USAGE_FIELDS
 
 logger = logging.getLogger(__name__)
 LEASE_SECONDS = 60
 
 
 def payload(row):
+    request_id = row.get("request_id")
+    identity = (
+        {
+            "schema_version": 1,
+            "attempt_id": row["attempt_id"],
+            "provider": row["provider"],
+            "price_version": row["price_version"],
+            "currency": "USD",
+            "traceparent": row.get("traceparent"),
+        }
+        if request_id
+        else {}
+    )
     event = UsageEvent(
+        **identity,
         event_id=row["event_id"],
-        request_id=row["attempt_id"],
+        request_id=request_id or row["attempt_id"],
         key_id=row["key_id"],
         team_id=row["team_id"],
         model=row["model"],
@@ -39,7 +53,9 @@ def payload(row):
         actual_cost_usd=float(Decimal(row["cost_nano"]).scaleb(-9)),
         estimated_cost_usd=float(Decimal(row["held_nano"]).scaleb(-9)),
     )
-    return event.model_dump(mode="json")
+    return event.model_dump(
+        mode="json", exclude=VERSIONED_USAGE_FIELDS if not identity else None
+    )
 
 
 async def deliver(client, table, key, producer):
@@ -76,7 +92,7 @@ async def deliver(client, table, key, producer):
         "usage.publish",
         kind=trace.SpanKind.PRODUCER,
         parent=row.get("traceparent"),
-        request_id=row["attempt_id"],
+        request_id=row.get("request_id") or row["attempt_id"],
         event_id=row["event_id"],
     ):
         await asyncio.wait_for(

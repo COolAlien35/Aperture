@@ -123,7 +123,9 @@ async def verify_case(http, table, month, team, team_cap, key_cap):
         assert winner.json()["usage"]["total_tokens"] == 13
     replicas = [winner.headers["x-integration-replica"] for winner in winners]
     assert len(set(replicas)) == 2, replicas
-    assert {winner.headers["x-request-id"] for winner in winners} == set(held)
+    request_ids = {winner.headers["x-request-id"] for winner in winners}
+    assert request_ids == {row["request_id"] for row in held.values()}
+    assert request_ids.isdisjoint(held)
     assert snapshot(table, team, month) == (team_cap - 2 * CHARGE, 0, 2 * CHARGE)
     for token in (first, second):
         item = table.get_item(

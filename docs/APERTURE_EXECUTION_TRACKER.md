@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P06 complete. The permissions matrix and synthetic credential migration rehearsal passed.
+- **Date and state** · 2026-12-17, P00–P06 complete. P07 is in progress on `codex/p07-attempt-identity` from `4d313e9`.
 - **Last verified implementation** · `main@28e7720` after [PR #31](https://github.com/COolAlien35/Aperture/pull/31).
-- **Next item** · P07.01.1, give each authorized billable attempt an independent hold and persist its provider, model, price version and outcome.
+- **Next item** · Verify P07.01.1 and P07.01.3 in [PR #33](https://github.com/COolAlien35/Aperture/pull/33). Then tackle the indexed relay backlog and delivery retry bounds in P07.01.4.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -189,7 +189,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - [ ] P07.01 Version request, attempt and event identity.
   - [ ] P07.01.1 Give each authorized billable attempt an independent hold. Persist provider, model, price version and outcome.
-  - [ ] P07.01.2 Document client retry semantics. If supporting the optional Idempotency-Key, test simultaneous retries, tenant scope, payload conflicts, retention and stream replay policy. Always enforce internal attempt and settlement idempotency.
+  - [x] P07.01.2 Document client retry semantics. If supporting the optional Idempotency-Key, test simultaneous retries, tenant scope, payload conflicts, retention and stream replay policy. Always enforce internal attempt and settlement idempotency.
   - [ ] P07.01.3 Define versioned event fields and transitions. Distinguish request, attempt and immutable event IDs, currency, amount, pricing version, status, timestamps and trace context. Validate older fixtures and detect same-ID payload conflicts.
   - [ ] P07.01.4 Commit settlement and outbox atomically. Fence expired relay leases, require broker acknowledgement before delivery marking, and bound retries. Test an indexed, paginated backlog with concurrent workers and verify no hot-path full-table scans.
 - [ ] P07.02 Apply late pricing and replay safely.
@@ -199,6 +199,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [ ] **Close P07** when tests and the independent audit reconcile multiple attempts, pending counts, priced updates, and retries to single logical effects.
 
 **Phase note** · Record the schema/version decision, compatibility rehearsal and audit here.
+
+- **P07.01.1 / P07.01.2** · The gateway assigns a distinct attempt ID at admission and retains the logical request ID in the ledger and reporting. A local regression admitted two attempts under one request with different providers and price snapshots, settled both, replayed each and reconciled 77 nano-USD. `make test-python-ci` passed 325 tests, with 91.26% billing/access coverage. `make test-frontend` passed. The API documents that a client retry is a new submission and SSE cannot be replayed. Legacy event readers and rollout order are documented in the [settlement relay ADR](adr/004-settlement-relay.md). Review and hosted evidence pending.
+- **P07.01.3** · Version 1 settlement events carry request, attempt and event IDs, provider and price version, USD nano-units, usage source, reservation month, settlement timestamp and trace context. The consumer validates explicit versions before projection and preserves the replay digest of historical payloads. [Event contract](adr/002-consumer-projection.md)
 
 ## P08 — Quarantine poison messages and protect replay
 

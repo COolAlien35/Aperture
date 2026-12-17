@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from botocore.exceptions import ClientError
+from pydantic import ValidationError
 from consumer.handler import project
 from consumer.main import _consume_batch
 from gateway.models import UsageEvent
@@ -56,3 +57,34 @@ def test_reporting_lag(monkeypatch, timestamp, lag):
     project(db, "table", usage(None).model_copy(update={"timestamp": timestamp}))
     row = db.transact_write_items.call_args.kwargs["TransactItems"][2]["Put"]["Item"]
     assert row.get("reporting_lag_ms") == lag
+
+
+@pytest.mark.parametrize("invalid", [
+    {"schema_version": 2},
+    {"schema_version": True},
+    {"schema_version": 1.0},
+    {"schema_version": None},
+    {"attempt_id": None},
+    {"attempt_id": "request"},
+    {"request_id": ""},
+    {"event_id": "other#settled"},
+    {"price_version": None},
+    {"currency": "EUR"},
+    {"cost_nano": None},
+    {"prompt_tokens": -1},
+    {"total_tokens": 1},
+    {"timestamp": "2026-12-15T00:00:00"},
+    {"traceparent": "invalid"},
+    {"status": "partial"},
+])
+def test_versioned_settlement_rejects_invalid_contract(invalid):
+    event = {
+        "schema_version": 1, "request_id": "request", "attempt_id": "a",
+        "event_id": "a#settled", "provider": "anthropic", "price_version": "v1",
+        "currency": "USD", "team_id": "tenant", "key_id": "key", "model": "sonnet",
+        "cost_nano": 0, "reservation_month": "2026-11",
+        "timestamp": "2026-12-15T00:00:00Z", "usage_source": "provider",
+    }
+    assert UsageEvent.model_validate(event).cost_nano == 0
+    with pytest.raises(ValidationError):
+        UsageEvent.model_validate(event | invalid)

@@ -4,7 +4,26 @@ Run `python -m relay.main` alongside `python -m consumer.main`. Both workers nee
 
 The gateway writes a settlement outbox row within the ledger transaction. For ledger-backed requests the relay is the sole publisher. Incomplete attempts stay held for reconciliation. The relay scans pages of 100 items and conditionally leases each pending row for 60 seconds. It waits up to 30 seconds for Kafka acknowledgement and marks the row sent only while it owns the lease. It polls again five seconds after finishing a pass.
 
-A worker failure after acknowledgement can cause redelivery. The tenant and request marker protects the reporting transaction against identical replay. Reporting uses the reservation month and integer nano-USD cost. Multiple attempts per request still require a new identity scheme. The full-table scan is suitable for small test environments. An indexed pending queue and retry alarms remain necessary for scale.
+A worker failure after acknowledgement can cause redelivery. A tenant and attempt marker protects the reporting transaction against identical replay. Reporting uses the reservation month and integer nano-USD cost. The full-table scan is suitable for small test environments. An indexed pending queue and retry alarms remain necessary for scale.
+
+## Attempt identity
+
+The gateway allocates a fresh attempt ID at durable admission for the
+selected provider and persists it alongside the logical request ID, UTC
+month, provider, model and price snapshot. Each attempt independently
+reserves the team and key balances and one reporting slot. The
+`provider_outcome` field records `reserved` before dispatch intent,
+`unknown` after intent, and `usage_confirmed` when the gateway durably
+records authoritative usage. An unknown outcome retains its hold and
+recovery owner. A connection retry before HTTP request bytes are sent
+shares the original hold.
+
+The relay includes `attempt_id` and the logical `request_id` in new
+settlements. The immutable event ID stays `<attempt_id>#settled`. The
+consumer keys its reporting guard and usage row by attempt ID, with the
+original request ID as the identity for legacy events. The aggregate's
+historical `total_requests` field counts projected usage records, so two
+billable attempts on one logical request increment it twice.
 
 ## Bounded admission
 
@@ -36,6 +55,14 @@ Legacy holds and outbox entries continue through their original settlement
 and sent-mark paths. For rollback, route paid traffic through the old
 gateway only after accounting for any new tracked holds. Keep the updated
 relay and reconciliation worker running until the tracked backlog drains.
+
+For separate attempt identity, deploy the updated consumer first and
+stop older consumer instances before publishing events with both IDs.
+Then deploy the relay and reconciliation worker before deploying the
+gateway. No historical records need rewriting. To roll back the gateway,
+keep the updated workers to settle and replay newer attempts. Rolling
+back the workers is safe only if their input can no longer contain events
+or holds using separate IDs, including events retained for replay.
 
 During a broker outage, watch pending age and the tenant's outstanding
 count. Resume the broker and relay, verify consumer lag drains and reconcile
