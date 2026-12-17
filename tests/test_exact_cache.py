@@ -71,6 +71,26 @@ async def test_exact_cache_is_authorized_audited_and_scoped(socket_path, monkeyp
         assert (await api.post(path, json=body)).status_code == 503
         assert upstream.await_count == 5
 
+        # Simulate a cache-only timeout, leaving shared request admission online.
+        import asyncio
+        from fastapi import HTTPException
+        from gateway.cache import ADMIT
+
+        run = store.eval
+
+        async def slow_cache(script, *args):
+            if script == ADMIT:
+                await asyncio.sleep(1)
+            return await run(script, *args)
+
+        team = "three"
+        monkeypatch.setattr(store, "eval", slow_cache)
+        reserve.side_effect = HTTPException(402, "Team budget exceeded")
+        assert (await api.post(path, json=body)).status_code == 402
+        assert upstream.await_count == 5
+        role = "Developer"
+        assert (await api.post(path, json=body)).status_code == 403
+
 
 @pytest.mark.asyncio
 async def test_cache_owner_fencing_and_rate_limit(socket_path):
