@@ -87,6 +87,26 @@ if replay risks data loss, and reconcile missing events against the durable ledg
 Avoid arbitrary offset resets. Confirm committed positions and audit projected
 spend before closing.
 
+## Hosted notification drill
+
+The Prometheus and Grafana CI job checks alert expressions and hold times with
+promtool. A second check runs a checksum-pinned Alertmanager on loopback with
+[isolated receivers](../monitoring/alertmanager.test.yml). It injects synthetic
+alerts from each rule into the v2 alerts API, waits for firing webhooks, then
+ends the same alerts and waits for resolution. It verifies labels, annotations,
+runbook paths, status and receiver. No paging credentials are required.
+
+[Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/50083398628/job/154409897104)
+shows six critical and four warning alerts delivered and resolved at the
+on-call and operations test endpoints respectively. This checks routing
+separately from rule evaluation. The staging drill must cover the connection
+from the deployed evaluator through to an authorized test recipient.
+
+For a missing delivery, inspect the failed rule name, route matchers,
+receiver path and `send_resolved` setting. Keep both test ports (19093 and
+19094) free on the runner. Never use the loopback configuration in staging.
+Reverting this CI step has no effect on deployed alarm configuration.
+
 ## Staging drill
 
 On an isolated mock stack with a test notification receiver, record the revision,

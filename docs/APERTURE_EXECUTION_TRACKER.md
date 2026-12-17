@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete. P12.01 hosted trace check passed on codex/p12-trace-propagation (Codex, base 99861dc).
-- **Last verified implementation** · `d125384` · [Hosted trace step](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235).
-- **Next item** · P12.02 dashboard rendering and alert routing. P11.02 has [separate latency evidence](https://github.com/COolAlien35/Aperture/tree/cd73f1f) pending merge, independent label review and representative cost measurement.
+- **Date and state** · 2026-12-17, P12.02.2 hosted routing verified on codex/p12-alert-routing (Codex, stacked on P12.01 at 056b689).
+- **Last verified implementation** · `1b27a9b` · [Alertmanager job](https://github.com/COolAlien35/Aperture/actions/runs/50083398628/job/154409897104).
+- **Next item** · P12.02.1 dashboard rendering, missing signals and objectives. P11.02 still needs independent review and representative costs. P15.02.2 requires authorized staging delivery.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -284,11 +284,13 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [x] P12.01 Exercise trace propagation from gateway to relay/Kafka to consumer with a collector. Verify structured, redacted logs and bounded metric labels and sampling.
 - [ ] P12.02 Validate dashboard rendering and operational thresholds.
   - [ ] P12.02.1 Include gateway, provider, cache, ledger, outbox, Kafka, DLQ, infrastructure and cost signals. Define reporting lag and reconciliation objectives.
-  - [ ] P12.02.2 Link alarms to runbooks and test notification routing with an isolated receiver. Record hosted results and the staging notification drill in P15.
+  - [x] P12.02.2 Link alarms to runbooks and test notification routing with an isolated receiver. Hosted results below. Staging delivery tracked in P15.02.2.
 - [ ] P12.03 Test readiness on SIGTERM, bounded stream drain, pool closure and persisted uncertain attempts. Document shutdown and ALB timing assumptions.
 - [ ] **Close P12** when hosted instrumentation, alert rules, dashboards and shutdown checks pass and the staging verification cases are recorded for P15.
 
 **Phase note** · 2026-12-17 · P12.01 · Codex · [Hosted OTLP verification](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235) passed on `d125384`. JSON and SSE produced two sampled roots, two relay publications and three consumer projections including replay. The [fixture](INTEGRATION.md#settlement-trace-verification-p1201) checks log correlation and metric labels with worker root sampling disabled. Local `make test-python-ci` passed 375 tests including three verifier regressions. P15 must repeat with a deployed collector. P12.02 and P12.03 remain open.
+
+**P12.02.2** · 2026-12-17 · Codex · [Hosted routing drill](https://github.com/COolAlien35/Aperture/actions/runs/50083398628/job/154409897104) at `1b27a9b` verified six critical and four warning alerts, each firing and resolving with its runbook. Local `make test-python-ci` passed 377 tests. The [test configuration](ALERTS.md#hosted-notification-drill) has no external recipients. New alarms must pass the same drill.
 
 ## P13 — Enforce repository governance and CI
 
@@ -338,7 +340,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P15.01.3 Establish a healthy baseline deployment and save its task definitions and digest before the rollback drill. For a first deployment, use the verified healthy revision as the recovery target for a deliberately failing readiness revision.
 - [ ] P15.02 Run staging validation at the deployed digest.
   - [ ] P15.02.1 Exercise authenticated SDK JSON/SSE and persisted usage, managed DynamoDB budget contention, routing/failover, replay and dashboard login/roles. Run bounded authorized OpenAI and Anthropic smoke and reconcile real usage/prices where supported.
-  - [ ] P15.02.2 Verify traces and dashboards render, one safe alarm reaches its intended recipient, scaling/drain works within configured limits, and ALB streaming policies behave as documented.
+  - [ ] P15.02.2 Verify traces and dashboards render, the [staging notification drill](ALERTS.md#staging-drill) delivers and resolves one safe alarm with timestamps and redacted evidence, scaling/drain works within configured limits, and ALB streaming policies behave as documented.
   - [ ] P15.02.3 Exercise a bad deployment and controlled rollback to a known-good digest. Verify API, worker and ledger compatibility after rollback and record recovery time.
   - [ ] P15.02.4 Prove traffic reaches both tasks via traces. Test negative authorization, cache isolation, budget rejection, managed database conflicts, Redis recovery, broker reconnect/rebalance and outbox drain. Recheck the selected healthy candidate after drills. Separate capped live provider checks from all synthetic loads.
 - [ ] **Close P15** when approved staging has passing smoke and fault evidence, exact SHA/digest and rollback record, including the outcomes of any real-provider checks.
