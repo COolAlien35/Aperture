@@ -9,3 +9,13 @@ Supply the original monthly allocation in nano-USD from an independent policy re
 The JSON summary contains aggregate amounts, counts and issue categories. Exit zero requires matching balances, usage, markers, reporting totals and outbox records with no pending work. A nonzero result warrants investigation. Check pending holds with the recovery worker and outstanding deliveries with the relay before rerunning. The auditor never repairs records.
 
 The calculation uses stored price snapshots. It cannot verify the provider invoice or detect a wholly absent attempt without independent evidence. The count check cannot identify equal numbers of missing and extra attempts. Use a dedicated tenant and month for a controlled run. Legacy usage without a reservation month falls back to its timestamp, and historical reporting totals can trigger discrepancies.
+
+For a controlled mock run, pass `--dispatch-journal journal.json` to
+compare every durable attempt with independent provider observations.
+The journal is a JSON array restricted to the audited tenant and UTC
+reservation month. Each entry provides `attempt_id`, `provider` and
+`model`, plus `input_tokens`, `output_tokens` and `cost_nano` for a
+confirmed charge. Discrepancies identify missing or duplicate dispatches,
+missing attempts, mismatched charges or a stale pending count. The
+isolated Compose provider captures only these fields for the integration
+audit. Its journal uses the mock provider's own fixed tariff.

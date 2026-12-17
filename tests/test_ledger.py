@@ -190,6 +190,65 @@ def test_outbox_conflict_rolls_back_settlement(ledger):
     assert balance(client, hold) == {"available_nano": 0, "reserved_nano": 270}
 
 
+@pytest.mark.parametrize("order", ["pending-first", "priced-first", "same-timestamp"])
+def test_reporting_prices_attempt_once_in_either_order(ledger, order):
+    from decimal import Decimal
+
+    from boto3.dynamodb.types import TypeDeserializer
+
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+
+    client, hold = ledger
+    initial_budget = balance(client, hold)
+    contract = dict(
+        schema_version=1, request_id="client", attempt_id="attempt", key_id=hold.key_id,
+        team_id=hold.team, provider=hold.provider, model=hold.model,
+        price_version=hold.price.version, currency="USD", reservation_month=hold.month,
+    )
+    pending = UsageEvent(
+        **contract, status="pending", event_id="attempt#pending",
+        timestamp="2025-12-31T23:59:59Z",
+    )
+    priced = UsageEvent(
+        **contract, event_id="attempt#settled", cost_nano=41, usage_source="provider",
+        prompt_tokens=10, completion_tokens=3,
+        timestamp=pending.timestamp if order == "same-timestamp" else "2026-01-01T00:00:01Z",
+    )
+    first, second = (priced, pending) if order == "priced-first" else (pending, priced)
+
+    def read(suffix):
+        item = client.get_item(TableName="ledger", Key=encode(hold.key(suffix)))["Item"]
+        return {k: TypeDeserializer().deserialize(v) for k, v in item.items()}
+
+    project(client, "ledger", first)
+    project(client, "ledger", first)
+    spend = read("SPEND#" + hold.month)
+    assert spend["total_requests"] == 1
+    assert spend.get("pending_requests", 0) == int(first is pending)
+    assert spend.get("total_spend_usd", 0) == (
+        0 if first is pending else Decimal("0.000000041")
+    )
+
+    with pytest.raises((ValueError, ClientError)):
+        project(client, "ledger", second.model_copy(update={"model": "different"}))
+    project(client, "ledger", second)
+    project(client, "ledger", second)
+    project(client, "ledger", first)
+    for event in (priced, pending):
+        with pytest.raises((ValueError, ClientError)):
+            project(client, "ledger", event.model_copy(update={"timestamp": "2026-01-01T00:00:02Z"}))
+
+    spend = read("SPEND#" + hold.month)
+    assert spend["total_requests"] == 1
+    assert spend.get("pending_requests", 0) == 0
+    assert spend["total_tokens"] == 13
+    assert spend["total_spend_usd"] == Decimal("0.000000041")
+    assert balance(client, hold) == initial_budget
+    usage = [row for row in client.scan(TableName="ledger")["Items"] if row["SK"]["S"].startswith("USAGE#")]
+    assert len(usage) == 1 and usage[0]["pricing_status"] == {"S": "priced"}
+
+
 def test_role_change_between_auth_and_reservation_blocks_the_hold(ledger):
     client, hold = ledger
     authorized = replace(hold, authorized_role="Admin")
@@ -632,6 +691,17 @@ async def test_independent_ledger_audit(ledger):
     assert missing["issues"] == {"attempt_count": 1}
     assert check(40)["issues"]["limit_exceeded"] == 1
     rows = list(read_rows(table, hold.team))
+    dispatch = [{
+        "attempt_id": "r", "provider": "mock", "model": "text",
+        "input_tokens": 10, "output_tokens": 3, "cost_nano": 41,
+    }]
+    assert audit(rows, hold.team, hold.month, 270, dispatch_journal=dispatch)["passed"]
+    no_attempt = [row for row in rows if row["SK"] != "ATTEMPT#r"]
+    assert audit(no_attempt, hold.team, hold.month, 270, dispatch_journal=dispatch)["issues"]["missing_attempt"] == 1
+    conflicting = [dict(dispatch[0], cost_nano=42)]
+    assert audit(rows, hold.team, hold.month, 270, dispatch_journal=conflicting)["issues"]["dispatch_mismatch"] == 1
+    stale = [dict(row, pending_requests=1) if row["SK"] == "SPEND#" + hold.month else row for row in rows]
+    assert audit(stale, hold.team, hold.month, 270)["issues"] == {"stale_pending_count": 1}
     usage = next(row for row in rows if row["SK"].startswith("USAGE#"))
     table.put_item(Item=dict(usage, SK=usage["SK"] + "-duplicate"))
     assert check()["issues"]["duplicate_usage"] == 1

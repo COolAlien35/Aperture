@@ -249,6 +249,28 @@ async def replay(request_ids):
         await admin.close()
 
 
+def verify_audit_discrepancies(rows, month, journal):
+    usage = next(row for row in rows if row["SK"].startswith("USAGE#"))
+    fault_cases = {
+        "missing_attempt": (
+            [row for row in rows if row["SK"] != "ATTEMPT#" + journal[0]["attempt_id"]],
+            journal,
+        ),
+        "duplicate_usage": (rows + [dict(usage, SK=usage["SK"] + "-duplicate")], journal),
+        "dispatch_mismatch": (rows, [dict(journal[0], cost_nano=42), *journal[1:]]),
+        "stale_pending_count": ([
+            dict(row, pending_requests=1) if row["SK"] == "SPEND#" + month else row
+            for row in rows
+        ], journal),
+    }
+    evidence = {}
+    for discrepancy, (altered_rows, altered_journal) in fault_cases.items():
+        result = audit(altered_rows, TEAM, month, LIMIT, 2, altered_journal)
+        assert not result["passed"] and result["issues"][discrepancy] == 1, result
+        evidence[discrepancy] = result["issues"]
+    print("Ledger audit faults", json.dumps(evidence, sort_keys=True))
+
+
 async def verify():
     table = get_dynamodb_client().Table(TABLE_NAME)
     month = datetime.now(timezone.utc).strftime("%Y-%m")
@@ -268,9 +290,15 @@ async def verify():
         assert len(request_ids) == 2
         print("JSON and SSE succeeded. Budget rejection made no provider call.")
         await asyncio.wait_for(replay(request_ids), timeout=90)
+        dispatch = httpx.get("http://mock:8080/attempts")
+        dispatch.raise_for_status()
+        journal = dispatch.json()
+        assert len(journal) == 2 and all(entry["cost_nano"] == 41 for entry in journal)
         for _ in range(30):
+            ledger_rows = list(read_rows(table, TEAM))
             result = audit(
-                read_rows(table, TEAM), TEAM, month, LIMIT, expected_attempts=2
+                ledger_rows, TEAM, month, LIMIT, expected_attempts=2,
+                dispatch_journal=journal,
             )
             dashboard = http.get("/v1/governance/dashboard", params={"month": month})
             dashboard.raise_for_status()
@@ -280,6 +308,7 @@ async def verify():
             await asyncio.sleep(0.5)
         print("Ledger audit", json.dumps(result, sort_keys=True))
         assert result["passed"] and result["settled_nano"] == 82
+        verify_audit_discrepancies(ledger_rows, month, journal)
         assert dashboard.json()["budget"] == {
             "available": "229",
             "settled": "82",

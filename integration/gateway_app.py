@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from contextvars import ContextVar
 from socket import gethostname
 from datetime import datetime, timezone
 
@@ -10,6 +11,7 @@ from fastapi import Request
 from starlette.datastructures import Headers, MutableHeaders
 
 from gateway.budget.ledger import Hold
+from gateway import main as gateway
 from gateway.main import app
 from gateway.middleware import budget
 from gateway.routing import circuit_breaker, deadline, limits, streaming
@@ -17,7 +19,32 @@ from gateway.routing import circuit_breaker, deadline, limits, streaming
 streaming.ANTHROPIC_API_URL = "http://mock:8080/v1/messages"
 reserve = Hold.reserve
 mark_dispatch = Hold.mark_dispatch
+check_budget = gateway.budget_check_middleware
+provider_client = limits.provider_client
 throttled_teams = set()
+attempt_id: ContextVar[str | None] = ContextVar("fixture_attempt_id", default=None)
+
+
+async def admit_for_journal(request):
+    request = await check_budget(request)
+    attempt_id.set(request.state.budget_hold.attempt)
+    return request
+
+
+def client_for_journal(timeout):
+    client = provider_client(timeout)
+
+    async def add_attempt_id(request):
+        identity = attempt_id.get()
+        if identity and request.url.host == "mock":
+            request.headers["X-Integration-Attempt-ID"] = identity
+
+    client.event_hooks["request"].append(add_attempt_id)
+    return client
+
+
+gateway.budget_check_middleware = admit_for_journal
+limits.provider_client = client_for_journal
 
 
 def reserve_with_fixture_fault(hold, client, table, key_limit=None):
@@ -95,7 +122,11 @@ class FixtureTransport:
                 await asyncio.Event().wait()
             await send(message)
 
-        await self.app(scope, receive, instrument)
+        token = attempt_id.set(None)
+        try:
+            await self.app(scope, receive, instrument)
+        finally:
+            attempt_id.reset(token)
 
 
 stream_faults = os.getenv("APERTURE_FIXTURE_STREAM_FAULTS") == "1"

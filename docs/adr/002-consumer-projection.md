@@ -19,5 +19,19 @@ carry the relay span context.
 
 Unversioned messages retain their original format and replay digest.
 The consumer rejects invalid explicit versions and conflicting payloads
-before offset commit. Pricing corrections will require a separate event
-transition and their own immutable event IDs.
+before offset commit.
+
+A version 1 pending event uses `status: pending`, `usage_source: unknown`
+and `<attempt_id>#pending`. It has no actual cost or authoritative token
+counts. Its marker binds the request, key, provider, model, price version
+and reservation month to the eventual settlement. A matching settlement
+replaces the pending usage row, decrements the pending count and adds
+confirmed cost and tokens in one reporting transaction. A pending event
+arriving after settlement records its replay marker without changing usage
+or totals. Both transitions preserve the authoritative budget. Legacy
+events continue to project and replay with their existing contract.
+
+Upgrade all consumers before allowing version 1 pending events into the
+topic. Until that cutover, keep producers on the original settlement-only
+format. A rollback must keep consumers that understand pending events for
+as long as those events can be replayed.
