@@ -7,6 +7,7 @@ import os
 import time
 from typing import Literal
 
+from aiokafka.errors import KafkaTimeoutError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gateway.models import UsageEvent
@@ -94,7 +95,7 @@ async def quarantine(producer, topic, message, reason: Reason):
                     topic, record.model_dump_json().encode(), key=record.key
                 )
             return
-        except TimeoutError:
+        except (TimeoutError, KafkaTimeoutError):
             if attempt == DELIVERY_ATTEMPTS - 1:
                 raise
         except Exception as exc:

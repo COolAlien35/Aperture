@@ -165,7 +165,7 @@ async def consume() -> None:
     async with AIOKafkaProducer(
         **kafka,
         acks="all",
-        enable_idempotence=True,
+        request_timeout_ms=4000,
     ) as producer:
         while not shutdown_event.is_set():
             fence = AssignmentFence()

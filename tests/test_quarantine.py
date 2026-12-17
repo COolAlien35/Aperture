@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from aiokafka.errors import KafkaTimeoutError
 from botocore.exceptions import ClientError
 
 from consumer import main, quarantine, replay
@@ -65,7 +66,8 @@ async def test_commit_follows_sanitized_quarantine_ack(monkeypatch, raw, reason)
 
 
 @pytest.mark.asyncio
-async def test_unacknowledged_quarantine_and_revocation_cannot_skip_records(monkeypatch):
+@pytest.mark.parametrize("failure", [TimeoutError, KafkaTimeoutError])
+async def test_unacknowledged_quarantine_and_revocation_cannot_skip_records(monkeypatch, failure):
     consumer = AsyncMock()
     producer = AsyncMock()
     fence = main.AssignmentFence()
@@ -73,8 +75,8 @@ async def test_unacknowledged_quarantine_and_revocation_cannot_skip_records(monk
     project = AsyncMock()
     monkeypatch.setattr(main, "handle_event", project)
     consumer.getmany.return_value = {"p": [record(b"!"), record(usage_bytes(), 9)]}
-    producer.send_and_wait.side_effect = TimeoutError
-    with pytest.raises(TimeoutError):
+    producer.send_and_wait.side_effect = failure
+    with pytest.raises(failure):
         await main._consume_batch(consumer, stop, producer, TOPIC + ".dlq", fence)
     assert producer.send_and_wait.await_count == quarantine.DELIVERY_ATTEMPTS
     consumer.commit.assert_not_awaited()

@@ -72,7 +72,7 @@ async def run(partition, offset):
         async with (
             AIOKafkaConsumer(enable_auto_commit=False, **options) as reader,
             AIOKafkaProducer(
-                acks="all", enable_idempotence=True, **options
+                acks="all", request_timeout_ms=4000, **options
             ) as producer,
         ):
             return await replay(
