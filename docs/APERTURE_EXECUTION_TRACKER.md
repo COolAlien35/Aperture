@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete.
-- **Last verified implementation** · `main@4c2c85f` after [PR #43](https://github.com/COolAlien35/Aperture/pull/43).
-- **Next item** · P11.02, independently review the glossary equivalence labels and run a representative cost comparison.
+- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete. P12.01 hosted trace check passed on codex/p12-trace-propagation (Codex, base 99861dc).
+- **Last verified implementation** · `d125384` · [Hosted trace step](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235).
+- **Next item** · P12.02 dashboard rendering and alert routing. P11.02 has [separate latency evidence](https://github.com/COolAlien35/Aperture/tree/cd73f1f) pending merge, independent label review and representative cost measurement.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -281,14 +281,14 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P08, P09. **Spec** · §§8, 11 OPS-01–02, 12. **Gate** · G8.
 
-- [ ] P12.01 Exercise trace propagation from gateway to relay/Kafka to consumer with a collector. Verify structured, redacted logs and bounded metric labels and sampling.
+- [x] P12.01 Exercise trace propagation from gateway to relay/Kafka to consumer with a collector. Verify structured, redacted logs and bounded metric labels and sampling.
 - [ ] P12.02 Validate dashboard rendering and operational thresholds.
   - [ ] P12.02.1 Include gateway, provider, cache, ledger, outbox, Kafka, DLQ, infrastructure and cost signals. Define reporting lag and reconciliation objectives.
   - [ ] P12.02.2 Link alarms to runbooks and test notification routing with an isolated receiver. Record hosted results and the staging notification drill in P15.
 - [ ] P12.03 Test readiness on SIGTERM, bounded stream drain, pool closure and persisted uncertain attempts. Document shutdown and ALB timing assumptions.
 - [ ] **Close P12** when hosted instrumentation, alert rules, dashboards and shutdown checks pass and the staging verification cases are recorded for P15.
 
-**Phase note** · Record trace example, dashboard evidence, alert thresholds and drain timing here.
+**Phase note** · 2026-12-17 · P12.01 · Codex · [Hosted OTLP verification](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235) passed on `d125384`. JSON and SSE produced two sampled roots, two relay publications and three consumer projections including replay. The [fixture](INTEGRATION.md#settlement-trace-verification-p1201) checks log correlation and metric labels with worker root sampling disabled. Local `make test-python-ci` passed 375 tests including three verifier regressions. P15 must repeat with a deployed collector. P12.02 and P12.03 remain open.
 
 ## P13 — Enforce repository governance and CI
 

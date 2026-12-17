@@ -81,3 +81,27 @@ verifies the retry of the request succeeds and checks that projection
 recovers exactly once. Check `dynamo-outage.log` and `contention.log` for
 the audit and owned holds after ambiguous writes. Managed AWS throttling and
 real provider billing are covered by the staging plan.
+
+## Settlement trace verification (P12.01)
+
+Hosted CI layers `integration/trace-compose.yml` over the integration stack.
+The overlay routes OTLP/HTTP protobuf batches to a disposable FastAPI receiver
+on the private network. The gateway samples every root. Relay and consumer
+sample no independent roots, so their spans require a sampled parent.
+The ordinary integration and demo configurations keep export disabled.
+
+Immediately after the first settlement probe, the verifier correlates JSON
+operation records with exported span IDs. It requires two gateway traces
+(JSON and SSE), each with a reservation, settlement and relay publication.
+One publication has two consumer deliveries because the probe replays its
+Kafka headers. Each delivery must have a projection child. The verifier also
+checks operation fields, span attributes and gateway metric label values for
+this workload. Only the result message goes into `tracing.log`. The receiver
+keeps at most 256 span summaries in memory and discards attribute values.
+No external collector, production credentials or persistent volumes are used.
+
+To diagnose a failure, check the first settlement probe, collector readiness,
+worker sampling and OTLP export before inspecting the failing parent edge.
+Reverting the CI overlay and verification step removes the drill without
+changing production services or stored events. P15 still needs a deployed
+collector and a staging verification of sampling, access and retention.
