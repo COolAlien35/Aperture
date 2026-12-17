@@ -157,10 +157,10 @@ resource "aws_ecs_task_definition" "service" {
         awslogs-stream-prefix = each.key
       }
     }
-    }, each.key == "gateway" ? {
+    }, { for key, value in {
     healthCheck  = local.gateway_health
     portMappings = [{ containerPort = 8000, protocol = "tcp" }]
-  } : {})])
+  } : key => value if each.key == "gateway" })])
 }
 
 resource "aws_ecs_service" "service" {

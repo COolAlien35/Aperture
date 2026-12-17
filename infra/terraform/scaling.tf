@@ -68,3 +68,23 @@ resource "aws_cloudwatch_metric_alarm" "consumer" {
     Topic            = local.topics.usage.name
   }
 }
+
+resource "aws_cloudwatch_metric_alarm" "task_floor" {
+  for_each            = local.workloads
+  alarm_name          = "aperture-staging-${each.key}-below-floor"
+  alarm_description   = "ECS tasks below the service floor. See docs/ALERTS.md#staging-tasks"
+  namespace           = "ECS/ContainerInsights"
+  metric_name         = "RunningTaskCount"
+  statistic           = "Minimum"
+  period              = 60
+  evaluation_periods  = 3
+  comparison_operator = "LessThanThreshold"
+  threshold           = local.services[each.key].minimum
+  treat_missing_data  = "breaching"
+  alarm_actions       = local.operations_actions
+  ok_actions          = local.operations_actions
+  dimensions = {
+    ClusterName = aws_ecs_cluster.staging.name
+    ServiceName = aws_ecs_service.service[each.key].name
+  }
+}

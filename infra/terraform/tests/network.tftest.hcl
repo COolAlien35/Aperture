@@ -237,6 +237,9 @@ run "private_fargate" {
 
   assert {
     condition = (
+      length(aws_cloudwatch_metric_alarm.task_floor) == 4 &&
+      aws_cloudwatch_metric_alarm.task_floor["gateway"].threshold == 2 &&
+      aws_cloudwatch_metric_alarm.task_floor["consumer"].treat_missing_data == "breaching" &&
       aws_appautoscaling_target.service["gateway"].min_capacity == 2 &&
       aws_appautoscaling_target.service["gateway"].max_capacity == 4 &&
       aws_appautoscaling_target.service["consumer"].min_capacity == 1 &&
