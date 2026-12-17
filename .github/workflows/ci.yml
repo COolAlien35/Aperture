@@ -81,7 +81,6 @@ jobs:
     timeout-minutes: 12
     env:
       APERTURE_DEMO_PROJECT: aperture-demo-${{ github.run_id }}-${{ github.run_attempt }}
-      APERTURE_DEMO_KEYS: ${{ runner.temp }}/aperture-demo/keys.json
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -120,7 +119,7 @@ jobs:
         if: always()
         run: |
           make demo-down
-          test ! -e "$APERTURE_DEMO_KEYS"
+          test ! -e .reports/demo/keys.json
           test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$APERTURE_DEMO_PROJECT")"
       - name: Save sanitized browser results
         if: always()
