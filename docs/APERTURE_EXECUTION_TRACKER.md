@@ -64,7 +64,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - **Date and state** · 2026-12-17, P00–P06 complete. P07 is in progress on `codex/p07-attempt-identity` from `4d313e9`.
 - **Last verified implementation** · `main@28e7720` after [PR #31](https://github.com/COolAlien35/Aperture/pull/31).
-- **Next item** · Verify the P07.01.1 attempt identity changes in hosted integration, then finish the versioned event contract in P07.01.3.
+- **Next item** · Verify P07.01.1 and P07.01.3 in [PR #33](https://github.com/COolAlien35/Aperture/pull/33). Then tackle the indexed relay backlog and delivery retry bounds in P07.01.4.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -201,6 +201,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Phase note** · Record the schema/version decision, compatibility rehearsal and audit here.
 
 - **P07.01.1 / P07.01.2** · The gateway assigns a distinct attempt ID at admission and retains the logical request ID in the ledger and reporting. A local regression admitted two attempts under one request with different providers and price snapshots, settled both, replayed each and reconciled 77 nano-USD. `make test-python-ci` passed 325 tests, with 91.26% billing/access coverage. `make test-frontend` passed. The API documents that a client retry is a new submission and SSE cannot be replayed. Legacy event readers and rollout order are documented in the [settlement relay ADR](adr/004-settlement-relay.md). Review and hosted evidence pending.
+- **P07.01.3** · Version 1 settlement events carry request, attempt and event IDs, provider and price version, USD nano-units, usage source, reservation month, settlement timestamp and trace context. The consumer validates explicit versions before projection and preserves the replay digest of historical payloads. [Event contract](adr/002-consumer-projection.md)
 
 ## P08 — Quarantine poison messages and protect replay
 

@@ -10,7 +10,7 @@ import boto3
 from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 
-from gateway.models import UsageEvent
+from gateway.models import UsageEvent, VERSIONED_USAGE_FIELDS
 
 
 @lru_cache(maxsize=1)
@@ -39,7 +39,7 @@ def project(client, table, event):
     item["SK"] += "#" + attempt_id
     item["pricing_status"] = "priced" if "actual_cost_usd" in item else "pending"
     marker = {"PK": "TEAM#" + event.team_id, "SK": "PROCESSED#" + attempt_id}
-    optional = {"event_id", "attempt_id", "reservation_month", "cost_nano"}
+    optional = VERSIONED_USAGE_FIELDS | {"event_id", "reservation_month", "cost_nano"}
     omitted = {name for name in optional if getattr(event, name) is None}
     digest = hashlib.sha256(event.model_dump_json(exclude=omitted).encode()).hexdigest()
     guard = {

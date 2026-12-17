@@ -7,6 +7,7 @@ are a shared contract. Do NOT rename without team agreement.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import Annotated, Any, Literal
 
@@ -144,6 +145,16 @@ class GatewayError(BaseModel):
 # ──────────────────────────────────────────────
 
 
+VERSIONED_USAGE_FIELDS = {
+    "schema_version",
+    "attempt_id",
+    "provider",
+    "price_version",
+    "currency",
+    "traceparent",
+}
+
+
 class UsageEvent(BaseModel):
     """
     Kafka usage event schema — Person C contract.
@@ -171,11 +182,45 @@ class UsageEvent(BaseModel):
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None
     event_id: str | None = None
-    attempt_id: str | None = Field(default=None, min_length=1)
+    schema_version: int | None = Field(default=None, strict=True, ge=1, le=1)
+    attempt_id: NonEmptyText | None = None
+    provider: NonEmptyText | None = None
+    price_version: NonEmptyText | None = None
+    currency: Literal["USD"] | None = None
+    traceparent: str | None = Field(
+        default=None, pattern=r"^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    )
     reservation_month: str | None = Field(
         default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"
     )
     cost_nano: int | None = Field(default=None, strict=True, ge=0)
+
+    @model_validator(mode="after")
+    def check_settlement_version(self):
+        if self.schema_version is None:
+            if any(
+                getattr(self, field) is not None for field in VERSIONED_USAGE_FIELDS
+            ):
+                raise ValueError("Explicit settlement fields require schema_version")
+            return self
+        if (
+            not self.attempt_id
+            or self.attempt_id == self.request_id
+            or not all((self.request_id, self.team_id, self.key_id, self.model))
+            or self.event_id != self.attempt_id + "#settled"
+            or not self.provider
+            or not self.price_version
+            or not self.currency
+            or not self.reservation_month
+            or self.cost_nano is None
+            or min(self.prompt_tokens, self.completion_tokens) < 0
+            or self.total_tokens != self.prompt_tokens + self.completion_tokens
+            or self.status != "success"
+            or self.usage_source not in ("provider", "admin")
+            or datetime.fromisoformat(self.timestamp).utcoffset() is None
+        ):
+            raise ValueError("Invalid version 1 settlement")
+        return self
 
     def model_post_init(self, __context: Any) -> None:
         if self.total_tokens == 0 and (self.prompt_tokens or self.completion_tokens):

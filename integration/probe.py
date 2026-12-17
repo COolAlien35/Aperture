@@ -220,6 +220,14 @@ async def replay(request_ids):
         attempt_ids = {event["attempt_id"] for event in events}
         assert len(attempt_ids) == 2 and attempt_ids.isdisjoint(request_ids)
         assert all(event["event_id"] == event["attempt_id"] + "#settled" for event in events)
+        assert all(
+            event["schema_version"] == 1
+            and event["currency"] == "USD"
+            and event["provider"] == "anthropic"
+            and event["price_version"]
+            and event["traceparent"]
+            for event in events
+        )
         for record in records:
             assert record.key == TEAM.encode()
             assert dict(record.headers).get("traceparent")

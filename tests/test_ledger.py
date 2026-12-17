@@ -118,6 +118,10 @@ async def test_one_request_can_admit_and_reconcile_two_independent_attempts(ledg
         await deliver(client, table, encode(hold.key("OUTBOX#" + hold.attempt)), producer)
         producer.send_and_wait.assert_awaited_once()
         event = UsageEvent.model_validate(producer.send_and_wait.await_args.kwargs["value"])
+        assert event.schema_version == 1
+        assert event.currency == "USD"
+        assert event.provider == hold.provider
+        assert event.price_version == hold.price.version
         assert event.attempt_id == hold.attempt
         assert event.request_id == request.state.request_id
         project(client, table, event)

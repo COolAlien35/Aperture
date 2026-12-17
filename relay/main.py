@@ -17,7 +17,7 @@ from botocore.exceptions import ClientError
 from gateway.telemetry import operation, trace, kafka_headers
 from gateway.budget.ledger import OUTBOX_CAPACITY, encode
 from gateway.events.producer import KAFKA_BROKER, KAFKA_TOPIC
-from gateway.models import UsageEvent
+from gateway.models import UsageEvent, VERSIONED_USAGE_FIELDS
 
 logger = logging.getLogger(__name__)
 LEASE_SECONDS = 60
@@ -25,10 +25,22 @@ LEASE_SECONDS = 60
 
 def payload(row):
     request_id = row.get("request_id")
+    identity = (
+        {
+            "schema_version": 1,
+            "attempt_id": row["attempt_id"],
+            "provider": row["provider"],
+            "price_version": row["price_version"],
+            "currency": "USD",
+            "traceparent": row.get("traceparent"),
+        }
+        if request_id
+        else {}
+    )
     event = UsageEvent(
+        **identity,
         event_id=row["event_id"],
         request_id=request_id or row["attempt_id"],
-        attempt_id=row["attempt_id"] if request_id else None,
         key_id=row["key_id"],
         team_id=row["team_id"],
         model=row["model"],
@@ -42,7 +54,7 @@ def payload(row):
         estimated_cost_usd=float(Decimal(row["held_nano"]).scaleb(-9)),
     )
     return event.model_dump(
-        mode="json", exclude={"attempt_id"} if event.attempt_id is None else None
+        mode="json", exclude=VERSIONED_USAGE_FIELDS if not identity else None
     )
 
 
