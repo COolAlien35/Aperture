@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
-          node-version: "22.17.1"
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
       - run: npm --prefix dashboard ci
@@ -73,6 +73,61 @@ jobs:
             .reports/frontend.log
             dashboard/dist/
           include-hidden-files: true
+          retention-days: 7
+
+  browser:
+    name: Dashboard browser and clean demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      APERTURE_DEMO_PROJECT: aperture-demo-${{ github.run_id }}-${{ github.run_attempt }}
+      APERTURE_DEMO_KEYS: ${{ runner.temp }}/aperture-demo/keys.json
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.0.2
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements-test.lock
+      - name: Install locked demo tools
+        run: |
+          npm --prefix dashboard ci
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.lock
+      - name: Install Chromium and system dependencies
+        working-directory: dashboard
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Start demo and verify persisted authenticated SDK usage
+        shell: bash
+        run: |
+          mkdir -p .reports/browser
+          make demo-up
+          make demo-smoke | tee .reports/browser/sdk.log
+      - name: Run same-origin dashboard and key workflows
+        shell: bash
+        run: |
+          export APERTURE_DEMO_URL
+          APERTURE_DEMO_URL=$(make --no-print-directory demo-url)
+          npm --prefix dashboard run test:browser | tee .reports/browser/browser.jsonl
+      - name: Clean disposable demo
+        if: always()
+        run: |
+          make demo-down
+          test ! -e "$APERTURE_DEMO_KEYS"
+          test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$APERTURE_DEMO_PROJECT")"
+      - name: Save sanitized browser results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dashboard-browser-results
+          path: .reports/browser/
           retention-days: 7
 
   monitoring:

@@ -6,11 +6,15 @@ Use explicit origins such as `https://dashboard.example.com`. The deployed proxy
 
 Run `npm test` for server-rendered component checks, `npm run lint` for lint, `npm run typecheck` for strict TypeScript checks and `npm run build` for the production bundle. The React entry point, package setup, logo and metric cards come from team-c-integration at cfaa96b. The reporting view replaces the original default identity and sample-data fallback.
 
+The [demo runbook](../docs/DEMO.md) starts the same-origin dashboard and runs the hosted browser scenarios against real gateway and storage processes.
+
 ## Data contract
 
 GET /v1/governance/dashboard derives the tenant from the authenticated key. Month defaults to the current UTC month. The budget cards show the selected reservation month's ledger. Requests use the reporting timestamp and can appear in a later month. Read time indicates when the gateway queried the data. The usage index is eventually consistent. A missing budget displays an empty state. Money crosses the API as integer nano-USD strings.
 
 The team_id-index query evaluates up to 25 records per page before applying the optional exact model filter. Empty filtered pages can have a next page. Redis holds opaque cursor state for ten minutes, bound to tenant, key, month and model. Refresh returns to page one. The gateway needs access to the configured DynamoDB table and its team_id-index, plus Redis for pagination.
+
+The Actual charge column displays reported charges and pending pricing. Cache savings estimates are tracked separately in P11.
 
 ## Virtual keys
 
