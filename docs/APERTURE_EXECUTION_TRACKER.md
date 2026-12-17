@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P07 complete.
-- **Last verified implementation** · `main@764e7fb` after [PR #35](https://github.com/COolAlien35/Aperture/pull/35).
-- **Next item** · Complete hosted P08.01 verification on `codex/p08-kafka-quarantine`, including failed quarantine delivery, replay expiry and a rebalance with a durable projection awaiting its offset commit.
+- **Date and state** · 2026-12-17, P00–P08 complete.
+- **Last verified implementation** · `main@c23cc08` after [PR #37](https://github.com/COolAlien35/Aperture/pull/37).
+- **Next item** · P09.01, exercise the OpenAI SDK against the mock Anthropic and OpenAI adapters and verify the JSON/SSE contract.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -212,14 +212,17 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P04, P07. **Spec** · §§6, 11 EVENT-04–05, 12. **Gate** · G4. **Priority** · P0.
 
-- [ ] P08.01 Define version and error classification, retry limits, quarantined metadata, retention, partition key and replay permissions.
-  - [ ] P08.01.1 Exercise malformed and unknown-version events. Record sanitized metadata and advance an offset only after durable processing or acknowledged quarantine. Verify contiguous commits during rebalance.
-  - [ ] P08.01.2 Test failed quarantine delivery and operator replay with original identity. Verify safe handling of expired replay windows and alert on oldest pending/DLQ.
-- [ ] **Close P08** when hosted poison/rebalance/replay evidence shows every event is delivered, pending or quarantined with a traceable outcome and no double-counted charge.
+- [x] P08.01 Define version and error classification, retry limits, quarantined metadata, retention, partition key and replay permissions.
+  - [x] P08.01.1 Exercise malformed and unknown-version events. Record sanitized metadata and advance an offset only after durable processing or acknowledged quarantine. Verify contiguous commits during rebalance.
+  - [x] P08.01.2 Test failed quarantine delivery and operator replay with original identity. Verify safe handling of expired replay windows and alert on oldest pending/DLQ.
+- [x] **Close P08** when hosted poison/rebalance/replay evidence shows every event is delivered, pending or quarantined with a traceable outcome and no double-counted charge.
 
 **Phase note** · Record DLQ policy, replay runbook and hosted evidence here.
 
 - **P08.01** · The reporting consumer classifies raw records at their source offsets, acknowledges metadata-only quarantine before committing poison records and leaves transient projection failures pending. The replay command verifies source identity, digest and retention before publishing the original bytes and key. The collector reports oldest retained quarantine age. [Quarantine and replay runbook](KAFKA_QUARANTINE.md)
+- **P08.01.1** · Hosted Kafka kept the group at offset 1 while the quarantine topic was missing. Once the topic was available, malformed, unsupported and conflicting records produced sanitized broker-acknowledged envelopes. A real group rebalance occurred after a durable projection and before offset commit. The workers resumed from committed offsets and reached offset 9 with three projected charges totaling 123 nano-USD.
+- **P08.01.2** · The hosted operator replay refused an expired source record and republished the valid source bytes, key and partition within the replay window. Prometheus fixtures verified the retained-quarantine age alert, and local tests covered broker timeout exhaustion and revoked-offset fencing. The alert remains active while old reviewed records are retained. Hosted tests used a disposable local broker. Staging permissions remain part of P14/P15. [Hosted drill](https://github.com/COolAlien35/Aperture/actions/runs/49974772816/job/154041402646)
+- **Closeout** · The Python CI gate passed 363 tests with 91.80% billing/access coverage. GitHub recorded zero independent approvals. [Merged PR #37](https://github.com/COolAlien35/Aperture/pull/37) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49975526195) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49975526182)
 
 ## P09 — Validate provider contracts and failover across replicas
 
