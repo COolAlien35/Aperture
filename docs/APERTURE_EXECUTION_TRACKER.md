@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P12.03 hosted drill verified on codex/p12-gateway-drain (Codex, stacked on 3a238a0). P12 needs review, merge and base verification.
-- **Last verified implementation** · `48b5156` · [Hosted shutdown job](https://github.com/COolAlien35/Aperture/actions/runs/50093558769/job/154445933710).
-- **Next item** · P13 workflow governance. P11.02 still needs independent review and representative costs. P15 requires authorized staging evidence.
+- **Date and state** · 2026-12-17, P13.01 and P13.02 in progress on codex/p13-required-checks (Codex, stacked on e034ef4). P12 still needs review and base verification.
+- **Last verified implementation** · `0670578` verified CI failure propagation and successful Security aggregation. See the P13 note.
+- **Next item** · Verify corrected checks on the candidate, finish PR and scheduled fault workflow review, then verify enforcement with a repository administrator.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -312,7 +312,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P13.02.6 Wire the full hosted fault suite to trusted scheduled and manual runs. Exercise a failing scenario and verify cleanup, bounded retries and accessible evidence. Keep a fast subset on PRs.
 - [ ] **Close P13** when GitHub demonstrably enforces review and required checks and trusted/untrusted workflow boundaries are verified. Final OIDC and rollback proof is required in P15 for G7.
 
-**Phase note** · Record rule settings, admin owner and failing/passing example PRs here.
+**Phase note** · 2026-12-17 · P13.01.1, P13.01.2 and P13.02.4 · Codex · GitHub reported main unprotected and no active rules. The connected account has push access without admin permissions. GitHub returned no CODEOWNERS validation errors on `0670578`. The repository owner is the initial reviewer pending independent maintainer assignment. [Admin handoff and required checks](CI.md#required-checks-and-administrator-handoff).
+
+The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154455042624) caught two unquoted shell expansions. The [CI gate](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154460228287) failed with all five other dependencies green. The [Security gate](https://github.com/COolAlien35/Aperture/actions/runs/50096057024) passed with eight successful checks. The fix passes two quoted container IDs to Docker. Local policy tests exercise failed, canceled, missing and skipped dependencies. Branch pushes cannot demonstrate blocked merges or stale approval dismissal. Keep P13 open until ruleset and PR testing, protected environments and trusted fault runs are verified.
 
 ## P14 — Build and review AWS infrastructure as code
 

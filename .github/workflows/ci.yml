@@ -228,7 +228,9 @@ jobs:
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
           gateways=$(docker compose ps -q gateway gateway-peer)
-          running=$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)
+          mapfile -t gateway_ids <<< "$gateways"
+          test "${#gateway_ids[@]}" -eq 2
+          running=$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "${gateway_ids[@]}")
           timeout 30 docker compose run --rm --no-deps probe python -m probe redis-prepare
           docker compose stop redis
           timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
@@ -236,7 +238,7 @@ jobs:
           docker compose start redis
           timeout 75 docker compose run --rm --no-deps probe python -m probe redis-recovery | tee -a .reports/integration/redis.log
           test "$(docker compose ps -q gateway gateway-peer)" = "$gateways"
-          test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)" = "$running"
+          test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "${gateway_ids[@]}")" = "$running"
           printf 'Redis start through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/redis.log
       - name: Verify projection recovery, late pricing and consumer rollback
         shell: bash
