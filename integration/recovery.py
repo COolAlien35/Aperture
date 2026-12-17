@@ -13,7 +13,6 @@ from pydantic import ValidationError
 from consumer import main as worker
 from gateway.models import UsageEvent
 from scripts.init_dynamodb import TABLE_NAME, get_dynamodb_client
-from scripts.init_kafka import create_usage_topic
 from scripts.verify_ledger import read_rows
 
 TOPIC = "integration.recovery"
@@ -189,6 +188,10 @@ async def check_late_pricing(table, producer, admin, proc):
 
 
 async def drill():
+    # The archived worker only needs the production consumer from its own
+    # revision. Topic provisioning belongs to the current parent process.
+    from scripts.init_kafka import create_usage_topic
+
     assert await create_usage_topic(topic_name=TOPIC, num_partitions=1)
     table = get_dynamodb_client().Table(TABLE_NAME)
     admin = AIOKafkaAdminClient(bootstrap_servers=worker.KAFKA_BROKER)
