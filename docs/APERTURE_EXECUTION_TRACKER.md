@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P06 complete. P07.01.1 through P07.01.3 are verified. P07.01.4 and P07.02 are in review.
-- **Last verified implementation** · `main@2651d7f` after [PR #33](https://github.com/COolAlien35/Aperture/pull/33).
-- **Next item** · Verify hosted evidence for the [indexed relay](https://github.com/COolAlien35/Aperture/pull/34), late pricing and the dispatch-journal audit. Rehearse the consumer cutover and rollback before closing P07.
+- **Date and state** · 2026-12-17, P00–P07 complete.
+- **Last verified implementation** · `main@764e7fb` after [PR #35](https://github.com/COolAlien35/Aperture/pull/35).
+- **Next item** · P08.01, define event error classification, quarantine retention and replay permissions. Start with a hosted malformed-event case that advances the offset only after acknowledged quarantine.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -187,23 +187,26 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P02. **Spec** · §§2, 5–6, 11 BUD-04/EVENT-01–04. **Gates** · G3, G4. **Priority** · P0.
 
-- [ ] P07.01 Version request, attempt and event identity.
+- [x] P07.01 Version request, attempt and event identity.
   - [x] P07.01.1 Give each authorized billable attempt an independent hold. Persist provider, model, price version and outcome.
   - [x] P07.01.2 Document client retry semantics. If supporting the optional Idempotency-Key, test simultaneous retries, tenant scope, payload conflicts, retention and stream replay policy. Always enforce internal attempt and settlement idempotency.
   - [x] P07.01.3 Define versioned event fields and transitions. Distinguish request, attempt and immutable event IDs, currency, amount, pricing version, status, timestamps and trace context. Validate older fixtures and detect same-ID payload conflicts.
-  - [ ] P07.01.4 Commit settlement and outbox atomically. Fence expired relay leases, require broker acknowledgement before delivery marking, and bound retries. Test an indexed, paginated backlog with concurrent workers and verify no hot-path full-table scans.
-- [ ] P07.02 Apply late pricing and replay safely.
-  - [ ] P07.02.1 Atomically apply pending-to-priced updates exactly once to reporting. Verify out-of-order updates, conflicting event payloads and duplicate messages.
-  - [ ] P07.02.2 Rehearse legacy marker and event compatibility, including mixed-version consumers, rollback and large duplicate batches.
-  - [ ] P07.02.3 Keep reporting separate from budget mutations. Compare the ledger to an independent mock dispatch and charge journal by attempt ID. Inject a missing attempt, duplicate projection, conflicting payload and stale pending count separately. Each must fail the checker with a machine-readable discrepancy.
-- [ ] **Close P07** when tests and the independent audit reconcile multiple attempts, pending counts, priced updates, and retries to single logical effects.
+  - [x] P07.01.4 Commit settlement and outbox atomically. Fence expired relay leases, require broker acknowledgement before delivery marking, and bound retries. Test an indexed, paginated backlog with concurrent workers and verify no hot-path full-table scans.
+- [x] P07.02 Apply late pricing and replay safely.
+  - [x] P07.02.1 Atomically apply pending-to-priced updates exactly once to reporting. Verify out-of-order updates, conflicting event payloads and duplicate messages.
+  - [x] P07.02.2 Rehearse legacy marker and event compatibility, including mixed-version consumers, rollback and large duplicate batches.
+  - [x] P07.02.3 Keep reporting separate from budget mutations. Compare the ledger to an independent mock dispatch and charge journal by attempt ID. Inject a missing attempt, duplicate projection, conflicting payload and stale pending count separately. Each must fail the checker with a machine-readable discrepancy.
+- [x] **Close P07** when tests and the independent audit reconcile multiple attempts, pending counts, priced updates, and retries to single logical effects.
 
 **Phase note** · Record the schema/version decision, compatibility rehearsal and audit here.
 
 - **P07.01.1 / P07.01.2** · The gateway assigns a distinct attempt ID at admission and retains the logical request ID in the ledger and reporting. The local two-attempt regression reconciled 77 nano-USD. Hosted integration verified separate IDs through concurrent gateway calls, SSE, replay and rollover. The API documents that a client retry is a new submission and SSE cannot be replayed. [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49969867549) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49969867658)
 - **P07.01.3** · Version 1 settlement events carry request, attempt and event IDs, provider and price version, USD nano-units, usage source, reservation month, settlement timestamp and trace context. The consumer validates explicit versions before projection and preserves the replay digest of historical payloads. [Event contract](adr/002-consumer-projection.md) · [Merged PR #33](https://github.com/COolAlien35/Aperture/pull/33)
-- **P07.01.4** · `codex/p07-indexed-relay` uses the existing DynamoDB GSI to page due settlements, fences the sent mark with an unexpired lease and pauses delivery after 12 unconfirmed sends. Local regressions exercise concurrent workers, pagination, expiration, legacy indexing and resumption with the same event ID. [Upgrade and recovery](adr/004-settlement-relay.md#upgrade-and-recovery)
-- **P07.02.1–P07.02.3** · The late-pricing branch adds the reporting transition, verifies identical and out-of-order replay, and checks a historical marker digest. Hosted fixtures exercise 100 duplicate historical messages, run both consumer versions in one group, rehearse rollback and recovery, and compare the independent mock provider journal to the ledger. The fixture injects missing-attempt, duplicate-usage, conflicting-charge and stale-pending-count discrepancies. Hosted verification is pending. [Ledger audit](LEDGER_AUDIT.md)
+- **P07.01.4** · The relay uses the existing DynamoDB GSI to page due settlements, fences the sent mark with an unexpired lease and pauses delivery after 12 unconfirmed sends. Local regressions exercised concurrent workers, pagination, expiration, legacy indexing and resumption with the same event ID. Hosted CI verified that a post-acknowledgement crash produced three deliveries for two charges. [Merged PR #34](https://github.com/COolAlien35/Aperture/pull/34) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49970864916) · [Upgrade and recovery](adr/004-settlement-relay.md#upgrade-and-recovery)
+- **P07.02.1** · Hosted Kafka and DynamoDB Local reconciled duplicate pending and priced events in both arrival orders to two priced rows, 82 nano-USD and zero pending usage. Local regressions rejected conflicting events and verified that the authoritative budget did not change.
+- **P07.02.2** · Hosted CI replayed 100 historical messages without changing totals, ran the previous and new consumers in one group, and rolled back the worker on compatible messages. The previous worker rejected the new pending transition without committing its offset. The updated worker resumed at that offset and settled both fixtures.
+- **P07.02.3** · The mock provider's dispatch journal reconciled two attempts and 82 nano-USD independently of DynamoDB. The audit rejected a missing attempt, duplicate usage, conflicting charge and stale pending count with machine-readable discrepancies. [Hosted reporting and audit](https://github.com/COolAlien35/Aperture/actions/runs/49971060313/job/154029151081) · [Ledger audit](LEDGER_AUDIT.md)
+- **Closeout** · The Python CI gate passed 348 tests with 91.91% billing/access coverage. The gateway continues to retain ambiguous attempts as durable holds. Versioned pending messages enter through the reporting consumer, as exercised by the hosted producer fixture. GitHub recorded no independent approval on the implementation PRs. [Merged PR #35](https://github.com/COolAlien35/Aperture/pull/35) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49971706498) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49971706470)
 
 ## P08 — Quarantine poison messages and protect replay
 
