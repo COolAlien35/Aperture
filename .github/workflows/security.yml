@@ -82,15 +82,16 @@ jobs:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    if: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) }}
     permissions:
       contents: read
       actions: read
-      security-events: write
-    strategy:
+      security-events: read
+    strategy: &languages
       fail-fast: false
       matrix:
         language: [python, javascript-typescript]
-    steps:
+    steps: &analysis
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -100,13 +101,26 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: none
           queries: security-extended
-      - name: Analyze and publish results
+      - name: Analyze and enforce publication boundary
         uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
         with:
+          upload: ${{ github.job == 'publish' && 'always' || 'never' }}
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql-results
       - name: Enforce security severity threshold
         run: python3 scripts/check_codeql.py "$RUNNER_TEMP/codeql-results"
+
+  publish:
+    name: Publish CodeQL (${{ matrix.language }})
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy: *languages
+    steps: *analysis
 
   sbom:
     name: Dependency inventories
@@ -179,7 +193,7 @@ jobs:
 
   required:
     name: Aperture Security gate
-    needs: [secrets, python, frontend, codeql, sbom, image]
+    needs: [secrets, python, frontend, codeql, publish, sbom, image]
     if: always()
     permissions: {}
     runs-on: ubuntu-24.04
@@ -187,9 +201,13 @@ jobs:
     steps:
       - name: Require every expected dependency to succeed
         env:
+          PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e '
-            (keys == (["secrets", "python", "frontend", "codeql", "sbom", "image"] | sort)) and
-            all(.[]; .result == "success")
+          jq -e --arg publish "$PUBLISH" '
+            (keys == (["secrets", "python", "frontend", "codeql", "publish", "sbom", "image"] | sort)) and
+            ($publish == "true" or $publish == "false") and
+            ((if $publish == "true" then "codeql" else "publish" end) as $inactive |
+            .[$inactive].result == "skipped" and
+            all(to_entries[] | select(.key != $inactive); .value.result == "success"))
           ' <<< "$RESULTS" > /dev/null

@@ -30,11 +30,11 @@ def test_reporting_and_permissions(workflow):
         if name == "required":
             assert job["permissions"] == {}
             continue
-        if name == "codeql":
+        if name in ("codeql", "publish"):
             assert job["permissions"] == {
                 "contents": "read",
                 "actions": "read",
-                "security-events": "write",
+                "security-events": "write" if name == "publish" else "read",
             }
         else:
             assert "permissions" not in job
@@ -60,18 +60,76 @@ def test_gate_accepts_only_complete_success(workflow):
         return (
             subprocess.run(
                 ["bash", "-eo", "pipefail", "-c", step["run"]],
-                env={"RESULTS": json.dumps(results)},
+                env={"RESULTS": json.dumps(results), "PUBLISH": publish},
             ).returncode
             == 0
         )
 
-    good = {name: {"result": "success"} for name in gate["needs"]}
-    assert passes(good)
-    assert not passes({})
-    for name in good:
-        assert not passes({key: value for key, value in good.items() if key != name})
-        for status in ("failure", "cancelled", "skipped", None):
-            assert not passes({**good, name: {"result": status}})
+    for publish in ("true", "false") if "publish" in jobs else ("false",):
+        inactive = "codeql" if publish == "true" else "publish"
+        good = {
+            name: {"result": "skipped" if name == inactive else "success"}
+            for name in gate["needs"]
+        }
+        assert passes(good)
+        assert not passes({})
+        for name in good:
+            assert not passes(
+                {key: value for key, value in good.items() if key != name}
+            )
+            for status in ("success", "failure", "cancelled", "skipped", None):
+                if status != good[name]["result"]:
+                    assert not passes({**good, name: {"result": status}})
+
+
+def test_codeql_publication_boundary():
+    jobs = yaml.load(
+        Path(".github/workflows/security.yml").read_text(), Loader=yaml.BaseLoader
+    )["jobs"]
+    condition = jobs["publish"]["if"]
+    assert condition == (
+        "github.ref == 'refs/heads/main' && (github.event_name == 'push' || "
+        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+    )
+    assert jobs["codeql"]["if"] == "${{ !(" + condition + ") }}"
+    assert jobs["required"]["steps"][0]["env"]["PUBLISH"] == "${{ " + condition + " }}"
+    assert jobs["codeql"]["steps"] == jobs["publish"]["steps"]
+    assert jobs["codeql"]["strategy"] == jobs["publish"]["strategy"]
+    analyze = next(
+        step
+        for step in jobs["codeql"]["steps"]
+        if "codeql-action/analyze" in step.get("uses", "")
+    )
+    assert (
+        analyze["with"]["upload"]
+        == "${{ github.job == 'publish' && 'always' || 'never' }}"
+    )
+
+
+def test_fault_drill_preserves_smoke_and_cleanup():
+    config = yaml.load(
+        Path(".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    assert config["on"]["schedule"]
+    job = config["jobs"]["integration"]
+    assert job["env"]["FULL_FAULTS"] == (
+        "${{ github.event_name != 'pull_request' && "
+        "(github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}"
+    )
+    steps = job["steps"]
+    drill = next(
+        i for i, step in enumerate(steps) if "exercise_cleanup" in step.get("if", "")
+    )
+    assert "exit 1" in steps[drill]["run"]
+    assert all("if" not in step for step in steps[:drill])
+    assert "trace_probe" in steps[drill - 1]["run"]
+    assert len(steps[drill + 1 : -3]) >= 13
+    assert all(
+        step["if"] == "env.FULL_FAULTS == 'true'" for step in steps[drill + 1 : -3]
+    )
+    assert all(step["if"] == "always()" for step in steps[-3:])
+    assert "docker compose down --volumes" in steps[-2]["run"]
+    assert steps[-1]["with"]["if-no-files-found"] == "error"
 
 
 def test_security_matrix_coverage():
