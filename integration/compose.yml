@@ -109,7 +109,7 @@ services:
     <<: *app
     command: ["python", "-m", "consumer.main"]
 
-  probe:
+  probe: &probe
     <<: *app
     volumes:
       - ../scripts:/app/scripts:ro
@@ -117,6 +117,8 @@ services:
       - ./contention.py:/app/contention.py:ro
       - ./rollover.py:/app/rollover.py:ro
       - ./request_limits.py:/app/request_limits.py:ro
+      - ./gateway_app.py:/app/gateway_app.py:ro
+      - ./shutdown_probe.py:/app/shutdown_probe.py:ro
       - ./stream_lifecycle.py:/app/stream_lifecycle.py:ro
       - ./recovery.py:/app/recovery.py:ro
       - ./quarantine_probe.py:/app/quarantine_probe.py:ro
@@ -126,3 +128,8 @@ services:
       - ./cache_probe.py:/app/cache_probe.py:ro
       - ../benchmarks/datasets/glossary-v2.json:/app/glossary-v2.json:ro
     command: ["python", "-m", "probe", "verify"]
+
+  shutdown-probe:
+    <<: *probe
+    environment: *gateway_env
+    command: ["python", "-m", "shutdown_probe"]

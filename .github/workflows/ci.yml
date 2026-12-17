@@ -297,6 +297,10 @@ jobs:
           docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
           timeout 90 docker compose run --rm --no-deps probe python -m request_limits | tee .reports/integration/request-limits.log
       # Stream fault fixtures can open the shared provider circuit.
+      - name: Verify SIGTERM admission, stream drain and uncertain billing
+        shell: bash
+        run: |
+          timeout 90 docker compose run --rm --no-deps shutdown-probe | tee .reports/integration/shutdown.log
       - name: Verify hosted SSE lifecycle and proxy forwarding
         shell: bash
         run: |

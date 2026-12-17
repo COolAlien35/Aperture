@@ -91,10 +91,22 @@ async def lifespan(app: FastAPI):
     # Readiness and admission can load the script when Redis becomes reachable.
     app.state.budget_script_sha = BUDGET_SCRIPT_SHA
 
-    yield
-
-    # Shutdown
-    await app.state.redis.aclose()
+    app.state.active_requests = set()
+    try:
+        yield
+    finally:
+        # Uvicorn cancels over-deadline tasks before sending lifespan shutdown.
+        # Give cancellation handlers a bounded chance to release leases.
+        try:
+            if app.state.active_requests:
+                await asyncio.wait(tuple(app.state.active_requests), timeout=2)
+        finally:
+            try:
+                async with asyncio.timeout(2):
+                    await app.state.redis.aclose()
+            finally:
+                app.state.dynamo.close()
+        logger.info("Gateway dependency pools closed")
 
 
 app = FastAPI(
@@ -167,6 +179,26 @@ class RequestMetadata:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        application = scope.get("app")
+        shared = getattr(application, "state", None)
+        if getattr(shared, "draining", False) and scope["path"] != "/health/live":
+            response = JSONResponse(
+                {"status": "draining"},
+                status_code=503,
+                headers={"Retry-After": "3", "Cache-Control": "no-store"},
+            )
+            return await response(scope, receive, send)
+        active = getattr(shared, "active_requests", None)
+        task = asyncio.current_task()
+        if active is not None:
+            active.add(task)
+        try:
+            return await self.handle_http(scope, receive, send)
+        finally:
+            if active is not None:
+                active.discard(task)
+
+    async def handle_http(self, scope, receive, send):
         state = scope.setdefault("state", {})
         state["request_id"] = str(uuid.uuid4())
         state["start_time"] = time.time()
