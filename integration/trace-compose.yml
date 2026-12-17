@@ -1,0 +1,25 @@
+# Hosted fixture only. Workers must inherit the gateway's sampling decision.
+x-worker: &worker
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://collector:4318/v1/traces
+  OTEL_BSP_SCHEDULE_DELAY: "250"
+  APERTURE_TRACE_SAMPLE_RATIO: "0"
+
+services:
+  collector:
+    image: aperture-integration:local
+    pull_policy: never
+    volumes: ["./trace_probe.py:/app/trace_probe.py:ro"]
+    command: ["python", "-m", "uvicorn", "trace_probe:app", "--host", "0.0.0.0", "--port", "4318", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4318/spans', timeout=2)"]
+      interval: 2s
+      retries: 15
+  gateway:
+    environment:
+      <<: *worker
+      APERTURE_TRACE_SAMPLE_RATIO: "1"
+      APERTURE_OPS_TOKEN: integration-only-metrics-test-token
+  relay:
+    environment: *worker
+  consumer:
+    environment: *worker
