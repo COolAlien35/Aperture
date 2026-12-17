@@ -17,8 +17,8 @@ could not be checked. Both block deployment. The initial audit on 17 December
 1. An administrator enables the [main ruleset](CI.md#administrator-verification)
    and verifies blocked merges. The read-only audit checks the protected flag,
    which alone cannot prove review or required-check enforcement.
-2. Create the GitHub environment named `staging` explicitly before any job
-   references it. Require an independent reviewer and prevent self-review.
+2. Create `staging`, `staging-publish` and `staging-infra` explicitly before
+   any credentialed job references them. Require an independent reviewer and prevent self-review.
    Disable administrator bypass. Allow the branch `main` only, with no tags,
    using custom deployment branch policies. Treat an unavailable bypass
    setting as unverified. Confirm the environment and reviewer list from
@@ -37,6 +37,40 @@ The [validator](../scripts/staging_contract.py) checks consistency between
 observations. It cannot authenticate a caller or verify signatures by itself.
 Any exception must stop the operation. Never deserialize a PR artifact into
 the trusted context or accept a caller's approval flag as authorization.
+
+## P14.02.3 staging operations
+
+The [manual rehearsal](../.github/workflows/staging-rehearsal.yml) requires
+the current protected main revision in COolAlien35/Aperture. It has read-only
+repository access, no environment, no OIDC grant and no dispatch parameters.
+It runs the same synthetic tests as branch CI. The [operation contracts](../scripts/staging_operations.py)
+share the non-canceling `aperture-staging-mutations` lock and recheck the
+revision and approval inside it. Only the test adapter exists today.
+
+| Operation | Protected environment for eventual AWS use | Expected role name prefix | Rehearsed behavior |
+|---|---|---|---|
+| Build and publish | staging-publish | aperture-staging-publish- | Check tested image and evidence before requesting publisher identity. Verify matching tags without overwriting. Resolve the digest again after publication. |
+| Apply | staging-infra | aperture-staging-infra- | Lock state, verify current version and reviewed bytes, reject deletes and replacements, require a clean strict scan, then verify dependencies. |
+| Deploy | staging | aperture-staging-deploy- | Check the registered image and four task revisions. Wait for stability, compare actual release, then check JSON, SSE and persisted usage. Restore the predecessor on failure and fail the run. |
+| Rollback | staging | aperture-staging-deploy- | Require a compatible known-good release and record operator, reason and time. Restore task revisions and dashboard together, then repeat smoke checks. |
+| Cleanup | staging-infra | aperture-staging-infra- | Require separate approval, complete drain and archive, and exact disposable inventory with matching IDs and ownership. Reject mixed plans. Verify remaining resources. |
+
+The trust generator uses [GitHub environment subjects](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+with an exact repository, environment, account provider and STS audience.
+Validate the actual subject format before enabling roles. No role or permission
+policy has been installed. The execution identity must match the full reviewed
+role ARN. Approval must name the operation. A shared role for apply and cleanup
+requires separate operation approvals. The destroy confirmation format is
+`DESTROY <account> <region> aperture-staging sha256:<plan-hash>`.
+
+A future live adapter must independently read protected settings and GitHub
+approvals, verify the caller and signatures, and derive changes from the same
+locked Terraform plan bytes. Resolve untaggable children through verified
+parents. Build the disposable inventory from the approved state and live IDs,
+excluding shared and retained resources. Store the healthy predecessor and
+dashboard bytes durably before service updates. Process loss requires an
+external recovery path. Never infer a successful rollout from the rehearsal.
+The initial deployment needs a separately approved baseline.
 
 ## Credentialed workflow requirements for P14 and P15
 

@@ -7,12 +7,12 @@ import sys
 REPOSITORY = "COolAlien35/Aperture"
 
 
-def blockers(branch, environment):
+def blockers(branch, environment, name="staging"):
     problems = []
     if branch.get("name") != "main" or branch.get("protected") is not True:
         problems.append("main must have active protection")
-    if not environment or environment.get("name") != "staging":
-        return problems + ["staging environment missing or inaccessible"]
+    if not environment or environment.get("name") != name:
+        return problems + [f"{name} environment missing or inaccessible"]
     if environment.get("can_admins_bypass") is not False:
         problems.append(
             "disable administrator bypass or verify it through the administrator API"
@@ -34,19 +34,19 @@ def blockers(branch, environment):
     return problems
 
 
-def audit(get):
+def audit(get, name="staging"):
     branch = get("branches/main")
     environments = get("environments?per_page=100")["environments"]
     env = (
-        get("environments/staging")
-        if any(e["name"] == "staging" for e in environments)
+        get(f"environments/{name}")
+        if any(e["name"] == name for e in environments)
         else None
     )
-    problems = blockers(branch, env)
+    problems = blockers(branch, env, name)
     if env and (env.get("deployment_branch_policy") or {}).get(
         "custom_branch_policies"
     ):
-        rules = get("environments/staging/deployment-branch-policies?per_page=100")
+        rules = get(f"environments/{name}/deployment-branch-policies?per_page=100")
         targets = [(p["type"], p["name"]) for p in rules["branch_policies"]]
         if rules["total_count"] != 1 or targets != [("branch", "main")]:
             problems.append("allow only the main branch and no tags")
@@ -73,7 +73,11 @@ def github(path):
 
 def main():
     try:
-        issues = audit(github)
+        issues = [
+            f"{name}: {issue}"
+            for name in ("staging", "staging-publish", "staging-infra")
+            for issue in audit(github, name)
+        ]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         print(
             "Could not verify staging settings. Check GitHub read access.",

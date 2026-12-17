@@ -203,3 +203,334 @@ def test_stale_failed_and_missing_checks(rehearsal, workflow):
     del runs[workflow]
     with pytest.raises(KeyError):
         check_candidate(*rehearsal)
+
+
+@pytest.fixture
+def operations(rehearsal):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    from scripts.staging_operations import LOCK, ROLES, SERVICES, Release, trust
+
+    def fixture(operation):
+        context, target, head, candidate, files = rehearsal
+        role, environment = ROLES[operation]
+        context.update(environment=environment, operation=operation)
+        if operation == "deploy":
+            candidate["tag_digest"] = digest(files["manifest"])
+
+        def release(image, revision, dashboard):
+            return Release(
+                image,
+                digest(dashboard),
+                tuple(
+                    (
+                        service,
+                        f"arn:aws:ecs:{target.region}:{target.account}:task-definition:aperture-staging-{service}:{revision}",
+                        image,
+                    )
+                    for service in SERVICES
+                ),
+            )
+
+        old = release(candidate["rollback_ref"], 1, b"old")
+        new = release(candidate["registry_ref"], 2, files["dashboard"])
+        adapter = Mock()
+        adapter.context.return_value = context
+        adapter.lock.side_effect = lambda key: nullcontext() if key == LOCK else None
+        adapter.main_sha.return_value = head
+        adapter.trust_policy.return_value = trust(target.account, operation)
+        name = f"aperture-staging-{role}-fixture"
+        adapter.identity.return_value = dict(
+            region=target.region,
+            arn=f"arn:aws:sts::{target.account}:assumed-role/{name}/run",
+        )
+        adapter.reviewed_role.return_value = (
+            f"arn:aws:iam::{target.account}:role/{name}"
+        )
+        adapter.build_and_test.return_value = adapter.candidate.return_value = (
+            candidate,
+            files,
+        )
+        adapter.resolve.return_value = new.image
+        adapter.known_good.return_value = old
+        adapter.compatible.return_value = True
+        adapter.rollback_approval.return_value = dict(
+            release=old, approved=True, actor="operator", reason="drill"
+        )
+        adapter.prepare.return_value = new
+        adapter.current.side_effect = (
+            [old, old, new, old] if operation == "deploy" else [old]
+        )
+        adapter.stable.return_value = adapter.smoke.return_value = True
+        adapter.state_lock.return_value = nullcontext()
+        adapter.state_version.return_value = "state-1"
+        adapter.now.return_value = 101
+        plan = b"fixture-plan"
+        review = dict(
+            approved=True,
+            sha=head,
+            target=target,
+            operation=operation,
+            state_version="state-1",
+            reviewed_at=100,
+            digest=digest(plan),
+            owner="fixture",
+            expiry="2027-01-01T00:00:00Z",
+            confirmation=f"DESTROY {target.account} {target.region} aperture-staging {digest(plan)}",
+        )
+        adapter.saved_plan.return_value = review, plan
+        adapter.disposable_inventory.return_value = {"aws_lb.gateway": "id-1"}
+        adapter.changes.return_value = {
+            "aws_lb.gateway": (
+                "delete" if operation == "cleanup" else "create",
+                "id-1",
+                dict(
+                    Project="Aperture",
+                    Environment="staging",
+                    Owner="fixture",
+                    ExpiryDate=review["expiry"],
+                ),
+            )
+        }
+        adapter.strict_scan.return_value = adapter.archived_and_drained.return_value = (
+            True
+        )
+        adapter.verify_infrastructure.return_value = True
+        return adapter
+
+    return fixture
+
+
+def execute(adapter, operation):
+    from scripts.staging_operations import run
+
+    return run(adapter, operation, TARGET, HEAD)
+
+
+@pytest.mark.parametrize(
+    "operation,role",
+    [
+        ("build", "publish"),
+        ("apply", "infra"),
+        ("cleanup", "infra"),
+        ("deploy", "deploy"),
+        ("rollback", "deploy"),
+    ],
+)
+def test_operation_success(operations, operation, role):
+    adapter = operations(operation)
+    result = execute(adapter, operation)
+    adapter.identity.assert_called_once_with(role)
+    adapter.lock.assert_called_once_with("aperture-staging-mutations")
+    if operation in ("apply", "cleanup"):
+        adapter.execute_saved_plan.assert_called_once_with(b"fixture-plan")
+        assert result == digest(b"fixture-plan")
+    elif operation == "build":
+        adapter.publish.assert_called_once()
+        assert result == adapter.resolve.return_value
+    else:
+        assert (
+            result
+            == (
+                adapter.prepare.return_value
+                if operation == "deploy"
+                else adapter.known_good.return_value
+            ).image
+        )
+        assert [call.args[0] for call in adapter.smoke.call_args_list] == [
+            "json",
+            "sse",
+            "persisted_usage",
+        ]
+
+
+@pytest.mark.parametrize(
+    "operation", ["build", "apply", "deploy", "rollback", "cleanup"]
+)
+@pytest.mark.parametrize(
+    "invalid", ["ref", "subject", "audience", "region", "role", "head", "approval"]
+)
+def test_recheck_inside_lock(operations, operation, invalid):
+    adapter = operations(operation)
+    claims = adapter.trust_policy.return_value["Statement"][0]["Condition"][
+        "StringEquals"
+    ]
+    context = adapter.context.return_value
+    if invalid == "ref":
+        adapter.context.side_effect = [context, context | dict(ref="refs/tags/main")]
+    elif invalid == "subject":
+        claims["token.actions.githubusercontent.com:sub"] = (
+            "repo:COolAlien35/Aperture:*"
+        )
+    elif invalid == "audience":
+        claims["token.actions.githubusercontent.com:aud"] = "*"
+    elif invalid == "region":
+        adapter.identity.return_value["region"] = "us-east-1"
+    elif invalid == "role":
+        adapter.reviewed_role.return_value = "arn:aws:iam::123456789012:role/other"
+    elif invalid == "head":
+        adapter.main_sha.return_value = "b" * 40
+    else:
+        context["operation"] = "another"
+    with pytest.raises(ValueError):
+        execute(adapter, operation)
+    adapter.publish.assert_not_called()
+    adapter.execute_saved_plan.assert_not_called()
+    adapter.update_services.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "problem", ["changed", "expired", "state", "operation", "scan", "delete"]
+)
+def test_apply_blocks_invalid_review(operations, problem):
+    adapter = operations("apply")
+    review, plan = adapter.saved_plan.return_value
+    if problem == "changed":
+        adapter.saved_plan.return_value = review, plan + b"changed"
+    elif problem == "expired":
+        adapter.now.side_effect = [101, 3700]
+    elif problem == "state":
+        adapter.state_version.side_effect = ["state-1", "state-2"]
+    elif problem == "operation":
+        review["operation"] = "cleanup"
+    elif problem == "scan":
+        adapter.strict_scan.return_value = False
+    else:
+        adapter.changes.return_value = {"ledger": ("replace", "id", {})}
+    with pytest.raises(ValueError):
+        execute(adapter, "apply")
+    adapter.execute_saved_plan.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "problem", ["shared", "tags", "id", "confirmation", "active", "mixed"]
+)
+def test_destroy_rejections(operations, problem):
+    adapter = operations("cleanup")
+    changes = adapter.changes.return_value
+    action, identity, tags = changes["aws_lb.gateway"]
+    if problem == "shared":
+        changes["aws_s3_bucket.state"] = (action, identity, tags)
+    elif problem == "tags":
+        tags["Environment"] = "prod"
+    elif problem == "id":
+        adapter.disposable_inventory.return_value["aws_lb.gateway"] = "other"
+    elif problem == "confirmation":
+        adapter.saved_plan.return_value[0]["confirmation"] = "yes"
+    elif problem == "active":
+        adapter.archived_and_drained.return_value = False
+    else:
+        changes["aws_lb.gateway"] = ("update", identity, tags)
+    with pytest.raises(ValueError):
+        execute(adapter, "cleanup")
+    adapter.execute_saved_plan.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["smoke", "partial", "recovery"])
+def test_failed_rollout_always_fails_and_attempts_restore(operations, failure):
+    adapter = operations("deploy")
+    old = adapter.known_good.return_value
+    if failure == "partial":
+        adapter.update_services.side_effect = [RuntimeError("partial"), None]
+        adapter.current.side_effect = [old, old, old]
+    else:
+        adapter.smoke.side_effect = [True, False, failure != "recovery", True, True]
+    with pytest.raises(
+        (ValueError, RuntimeError),
+        match={"smoke": "sse", "partial": "partial", "recovery": "escalate"}[failure],
+    ):
+        execute(adapter, "deploy")
+    assert adapter.update_services.call_args.args == (old.tasks,)
+    assert adapter.restore_dashboard.call_args.args == (old.dashboard,)
+
+
+@pytest.mark.parametrize(
+    "problem", ["dashboard", "image", "revision", "missing", "tag", "schema"]
+)
+def test_deploy_rejections(operations, problem):
+    adapter = operations("deploy")
+    release = adapter.prepare.return_value
+    if problem == "dashboard":
+        release = replace(release, dashboard=digest(b"wrong"))
+    elif problem == "image":
+        release = replace(release, image=REGISTRY + "@" + digest(b"wrong"))
+    elif problem == "revision":
+        service, arn, image = release.tasks[0]
+        release = replace(
+            release,
+            tasks=((service, arn.replace(TARGET.account, "999999999999"), image),)
+            + release.tasks[1:],
+        )
+    elif problem == "missing":
+        release = replace(release, tasks=release.tasks[:-1])
+    elif problem == "tag":
+        adapter.resolve.return_value = "other"
+    else:
+        adapter.compatible.return_value = False
+    adapter.prepare.return_value = release
+    with pytest.raises(ValueError):
+        execute(adapter, "deploy")
+    adapter.update_services.assert_not_called()
+
+
+def test_publish_retry_and_bad_build_before_identity(operations):
+    adapter = operations("build")
+    candidate, files = adapter.build_and_test.return_value
+    candidate["tag_digest"] = digest(files["manifest"])
+    execute(adapter, "build")
+    adapter.publish.assert_not_called()
+    adapter.identity.reset_mock()
+    candidate["scanned_id"] = digest(b"different")
+    with pytest.raises(ValueError, match="image identity"):
+        execute(adapter, "build")
+    adapter.identity.assert_not_called()
+
+
+def test_rollback_audit_and_approval(operations):
+    adapter = operations("rollback")
+    approval = adapter.rollback_approval.return_value
+    approval["reason"] = " "
+    with pytest.raises(ValueError, match="unapproved"):
+        execute(adapter, "rollback")
+    adapter.update_services.assert_not_called()
+    approval["reason"] = "drill"
+    execute(adapter, "rollback")
+    adapter.record_rollback.assert_called_once_with(
+        adapter.known_good.return_value, "operator", 101, "drill"
+    )
+
+
+def test_rehearsal_has_no_cloud_grants():
+    from pathlib import Path
+    import yaml
+    from scripts.staging_operations import LOCK
+
+    path = Path(".github/workflows/staging-rehearsal.yml")
+    workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["concurrency"] == {"group": LOCK, "cancel-in-progress": "false"}
+    (job,) = workflow["jobs"].values()
+    assert "environment" not in job and "permissions" not in job
+    assert "secrets." not in path.read_text()
+    assert "make test-staging-contract" in job["steps"][-1]["run"]
+
+
+@pytest.mark.parametrize(
+    "operation,name",
+    [("build", "staging-publish"), ("apply", "staging-infra"), ("deploy", "staging")],
+)
+def test_exact_environment_subject_and_issuer(operation, name):
+    from scripts.staging_operations import trust
+
+    (statement,) = trust(TARGET.account, operation)["Statement"]
+    issuer = "token.actions.githubusercontent.com"
+    assert statement["Principal"] == {
+        "Federated": f"arn:aws:iam::{TARGET.account}:oidc-provider/{issuer}"
+    }
+    assert statement["Condition"] == {
+        "StringEquals": {
+            issuer + ":aud": "sts.amazonaws.com",
+            issuer + ":sub": f"repo:COolAlien35/Aperture:environment:{name}",
+        }
+    }

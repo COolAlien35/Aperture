@@ -26,7 +26,7 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def check_context(context, target, head):
+def check_context(context, target, head, *, environment="staging"):
     require(context["repository"] == REPOSITORY, "wrong repository")
     require(context["event"] == "workflow_dispatch", "manual dispatch required")
     require(
@@ -34,7 +34,7 @@ def check_context(context, target, head):
         "untrusted ref",
     )
     require(
-        context["environment"] == "staging" and context["approved"] is True,
+        context["environment"] == environment and context["approved"] is True,
         "approval required",
     )
     require(
@@ -55,13 +55,14 @@ def check_context(context, target, head):
 def check_plan(review, target, head, plan, now):
     require(review["target"] == target and review["sha"] == head, "plan scope changed")
     require(review["approved"] is True, "plan not approved")
+    require(type(now) is int and type(review["reviewed_at"]) is int, "invalid clock")
     require(0 <= now - review["reviewed_at"] < 3600, "stale plan")
     require(plan and digest(plan) == review["digest"], "plan bytes changed")
 
 
-def check_candidate(context, target, head, candidate, files):
+def check_image(context, target, head, candidate, files, *, environment):
     """Use trusted observations from the orchestrator, never assertions from a PR."""
-    registry = check_context(context, target, head)
+    registry = check_context(context, target, head, environment=environment)
     require(candidate["sha"] == head, "wrong candidate")
     for name in ("CI", "Security"):
         run = candidate["runs"][name]
@@ -107,6 +108,12 @@ def check_candidate(context, target, head, candidate, files):
         candidate["verified_subject"] == image and candidate["verified_source"] == head,
         "attestation mismatch",
     )
+    return candidate["registry_ref"]
+
+
+def check_candidate(context, target, head, candidate, files):
+    registry = check_context(context, target, head)
+    check_image(context, target, head, candidate, files, environment="staging")
     rollback = candidate["rollback_ref"]
     require(
         rollback.startswith(registry + "@")

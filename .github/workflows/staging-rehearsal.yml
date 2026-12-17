@@ -1,0 +1,40 @@
+name: Staging rehearsal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aperture-staging-mutations
+  cancel-in-progress: false
+
+jobs:
+  rehearse:
+    name: Offline staging operations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Reject unexpected repository, ref or superseded revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROTECTED: ${{ github.ref_protected }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = COolAlien35/Aperture
+          test "$GITHUB_REF" = refs/heads/main
+          test "$PROTECTED" = true
+          test "$GITHUB_SHA" = "$(gh api repos/COolAlien35/Aperture/commits/main --jq .sha)"
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - name: Rehearse publication, apply, deployment, recovery and cleanup with fixtures
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-test.lock
+          make test-staging-contract
