@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P05 complete. The hosted Redis, Kafka and DynamoDB outage drills passed.
-- **Last verified implementation** · `main@a69ee99` after [PR #29](https://github.com/COolAlien35/Aperture/pull/29).
-- **Next item** · P06.01, verify the developer, team lead and administrator permissions matrix.
+- **Date and state** · 2026-12-17, P00–P06 complete. The permissions matrix and synthetic credential migration rehearsal passed.
+- **Last verified implementation** · `main@28e7720` after [PR #31](https://github.com/COolAlien35/Aperture/pull/31).
+- **Next item** · P07.01.1, give each authorized billable attempt an independent hold and persist its provider, model, price version and outcome.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -168,15 +168,20 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · P00. **Spec** · §§4.1, 8, 11 AUTH-01–04. **Gate** · G2. **Priority** · P0.
 
-- [ ] P06.01 Complete the developer/team-lead/admin matrix for models, governance, budget changes, usage and keys.
-  - [ ] P06.01.1 Verify malformed input, disallowed models, wrong roles and cross-tenant access deny before reservation. Cover key revocation across replicas and during dependency loss.
-  - [ ] P06.01.2 Test deployed-origin configuration, trusted proxy behavior, redirect rules and session/CSRF controls where applicable. Verify log redaction and unavailable dependency behavior.
-- [ ] P06.02 Rehearse legacy-key migration and credential rotation.
-  - [ ] P06.02.1 Verify one-time secret display, versioned hash/pepper handling as applicable, revocation, rollback, and local/staging seed isolation. Use synthetic keys in tests.
-  - [ ] P06.02.2 Complete the threat model, incident and key-rotation runbooks, vulnerability exception procedure and reporting contact.
-- [ ] **Close P06** when the authorization matrix and migration rehearsal pass, security findings are resolved or approved under policy, and evidence confirms protection of tenant data and credentials.
+- [x] P06.01 Complete the developer/team-lead/admin matrix for models, governance, budget changes, usage and keys.
+  - [x] P06.01.1 Verify malformed input, disallowed models, wrong roles and cross-tenant access deny before reservation. Cover key revocation across replicas and during dependency loss.
+  - [x] P06.01.2 Test deployed-origin configuration, trusted proxy behavior, redirect rules and session/CSRF controls where applicable. Verify log redaction and unavailable dependency behavior.
+- [x] P06.02 Rehearse legacy-key migration and credential rotation.
+  - [x] P06.02.1 Verify one-time secret display, versioned hash/pepper handling as applicable, revocation, rollback, and local/staging seed isolation. Use synthetic keys in tests.
+  - [x] P06.02.2 Complete the threat model, incident and key-rotation runbooks, vulnerability exception procedure and reporting contact.
+- [x] **Close P06** when the authorization matrix and migration rehearsal pass, security findings are resolved or approved under policy, and evidence confirms protection of tenant data and credentials.
 
-**Phase note** · Record role matrix, migration evidence, findings and reviewer decisions here.
+**Phase note** · 2026-12-17, [PR #31](https://github.com/COolAlien35/Aperture/pull/31) makes budget decisions Admin-only and binds paid reservations and privileged mutations to current key authorization. Team leads retain same-tenant reporting and proposal access.
+
+- **P06.01.1** · Hosted tests exercised three roles, two tenants and two gateways. Three authorized requests settled 123 nano-USD. Invalid and expired keys, a prohibited model, malformed requests and wrong-tenant or wrong-role actions produced no holds or provider calls. The peer rejected a revoked key. The DynamoDB outage drill verified fail-closed behavior during loss and rejection after recovery. Local regressions cover role changes during a hold and revocation before a budget decision transaction. [Hosted audit](https://github.com/COolAlien35/Aperture/actions/runs/49936199669/job/153912210617)
+- **P06.01.2** · CI tested explicit dashboard origins, disallowed origins, forwarded-header handling, canonical paths, cookie-only denial and credential-free validation errors. The provider redirect regression verified one outbound request. The gateway launcher disables URL access logging. P15 covers the deployed AWS ingress. [Security guide](SECURITY.md)
+- **P06.02.1** · The synthetic rotation rehearsal rejected raw-key metadata, issued a replacement v1 credential with one-time display and revoked the previous v1 key. The table and key listing excluded active bearer tokens. Schema initialization now requires explicit local opt-in for demo seeding and rejects remote seed endpoints. [Migration rehearsal](../tests/test_key_admin.py) · [Rotation runbook](adr/001-virtual-key-lookup.md)
+- **P06.02.2 / closeout** · The security guide links the threat model, key and incident procedures, reporting contact and exception policy. The Python CI target passed 324 tests with 91.23% billing/access coverage. Security passed and the repository reported zero open code-scanning alerts at merge. GitHub records no independent reviewer approval. [PR CI](https://github.com/COolAlien35/Aperture/actions/runs/49936199669) · [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49936932834) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49936932824)
 
 ## P07 — Account for multiple attempts and pending-to-priced transitions
 
