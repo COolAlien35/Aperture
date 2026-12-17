@@ -97,6 +97,7 @@ class Hold:
     traceparent: str | None = None
     track_delivery: bool = True
     authorized_role: str | None = None
+    request_id: str | None = None
 
     @property
     def amount(self) -> int:
@@ -170,6 +171,7 @@ class Hold:
             "held_nano": self.amount,
             "created_at": now.isoformat(),
             "state": "held",
+            "provider_outcome": "reserved",
             "reservation_version": 2,
             "reason": "awaiting_provider_confirmation",
             "recovery_owner": "billing-operations",
@@ -249,7 +251,7 @@ class Hold:
         client.update_item(
             TableName=table,
             Key=encode(self.key("ATTEMPT#" + self.attempt)),
-            UpdateExpression="SET dispatch_intent_at = :now",
+            UpdateExpression="SET dispatch_intent_at = :now, provider_outcome = :unknown",
             ConditionExpression=(
                 "#state = :held AND held_nano = :amount AND attribute_not_exists(dispatch_intent_at)"
             ),
@@ -259,6 +261,7 @@ class Hold:
                     ":now": datetime.now(timezone.utc).isoformat(),
                     ":held": "held",
                     ":amount": self.amount,
+                    ":unknown": "unknown",
                 }
             ),
         )
@@ -281,7 +284,10 @@ class Hold:
         client.update_item(
             TableName=table,
             Key=encode(self.key("ATTEMPT#" + self.attempt)),
-            UpdateExpression="SET reported_input = :i, reported_output = :o, reason = :reason",
+            UpdateExpression=(
+                "SET reported_input = :i, reported_output = :o, "
+                "reason = :reason, provider_outcome = :confirmed"
+            ),
             ConditionExpression=(
                 "#s = :held AND held_nano = :amount AND #m = :month AND attribute_not_exists(over_bound_input) AND "
                 "((attribute_not_exists(reported_input) AND attribute_not_exists(reported_output)) "
@@ -296,6 +302,7 @@ class Hold:
                     ":i": inputs,
                     ":o": outputs,
                     ":reason": "settlement_pending",
+                    ":confirmed": "usage_confirmed",
                 }
             ),
         )
@@ -314,7 +321,7 @@ class Hold:
                         "UpdateExpression": (
                             "SET reason = :reason, flagged_at = :now, "
                             "over_bound_input = :inputs, over_bound_output = :outputs, "
-                            "over_bound_cost_nano = :cost"
+                            "over_bound_cost_nano = :cost, provider_outcome = :confirmed"
                         ),
                         "ConditionExpression": (
                             "#state = :held AND attribute_not_exists(reported_input) "
@@ -329,6 +336,7 @@ class Hold:
                                 ":inputs": inputs,
                                 ":outputs": outputs,
                                 ":cost": self.price.charge(inputs, outputs),
+                                ":confirmed": "usage_confirmed",
                             }
                         ),
                     }
@@ -395,6 +403,7 @@ class Hold:
                 {
                     **self.key("OUTBOX#" + self.attempt),
                     **({"traceparent": self.traceparent} if self.traceparent else {}),
+                    **({"request_id": self.request_id} if self.request_id else {}),
                     "event_id": self.attempt + "#settled",
                     "attempt_id": self.attempt,
                     "team_id": self.team,
@@ -507,6 +516,7 @@ def restore_hold(row: dict[str, Any]) -> Hold:
         row.get("traceparent"),
         row.get("track_delivery", False),
         row.get("authorized_role"),
+        row.get("request_id"),
     )
     if hold.key("ATTEMPT#" + hold.attempt) != {"PK": row["PK"], "SK": row["SK"]}:
         raise ValueError("Mismatched attempt identity")
@@ -520,7 +530,9 @@ async def settle_usage(request, inputs, outputs):
     if not isinstance(hold, Hold):
         return
     try:
-        with operation("gateway", "dynamodb.settle", request_id=hold.attempt) as record:
+        with operation(
+            "gateway", "dynamodb.settle", request_id=hold.request_id or hold.attempt
+        ) as record:
             cost = await asyncio.to_thread(
                 hold.settle,
                 request.app.state.dynamo,

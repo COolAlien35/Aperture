@@ -74,7 +74,11 @@ def check_pending(table, team, month, request_id):
     result = audit(rows, team, month, HOLD, expected_attempts=1)
     assert result["issues"] == {} and result["pending"] == {"held": 1}, result
     assert (result["reserved_nano"], result["settled_nano"]) == (HOLD, 0), result
-    hold = next(row for row in rows if row["SK"] == "ATTEMPT#" + request_id)
+    hold, = [
+        row for row in rows
+        if row["SK"].startswith("ATTEMPT#") and row.get("request_id") == request_id
+    ]
+    assert hold["attempt"] != request_id
     assert hold["dispatch_intent_at"] and hold["recovery_owner"]
     assert "reported_output" not in hold
     return result

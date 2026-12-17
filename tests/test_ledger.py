@@ -53,6 +53,87 @@ def test_exact_hold_and_retry_safe_settlement(ledger):
     assert balance(client, hold)["available_nano"] == 229
 
 
+@pytest.mark.asyncio
+async def test_one_request_can_admit_and_reconcile_two_independent_attempts(ledger, monkeypatch):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from boto3.dynamodb.types import TypeDeserializer
+
+    from consumer.handler import project
+    from gateway.budget.ledger import restore_hold
+    from gateway.middleware.budget import budget_check_middleware
+    from gateway.models import UsageEvent
+    from relay.main import deliver
+    from scripts.verify_ledger import audit
+
+    client, template = ledger
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    table = "ledger"
+    client.put_item(TableName=table, Item=encode({
+        **template.key("BUDGET#" + month), "available_nano": 600,
+    }))
+    monkeypatch.setenv("DYNAMODB_TABLE", table)
+    monkeypatch.setenv("APERTURE_PRICES", """{
+      "anthropic": {"sonnet": {"version": "a1", "input_nano": 2, "output_nano": 7, "max_input_tokens": 100}},
+      "openai": {"gpt-4": {"version": "o1", "input_nano": 3, "output_nano": 2, "max_input_tokens": 100}}
+    }""")
+    request = SimpleNamespace(
+        state=SimpleNamespace(
+            team_id=template.team, key_id=template.key_id, role="Admin",
+            request_id="client-request", billing_route=("anthropic", "sonnet", 10),
+        ),
+        app=SimpleNamespace(state=SimpleNamespace(
+            redis=AsyncMock(evalsha=AsyncMock(return_value=1)),
+            budget_script_sha="sha", dynamo=client,
+        )),
+    )
+    await budget_check_middleware(request)
+    first = request.state.budget_hold
+    request.state.billing_route = ("openai", "gpt-4", 10)
+    await budget_check_middleware(request)
+    second = request.state.budget_hold
+
+    deserialize = TypeDeserializer().deserialize
+
+    def read(suffix):
+        item = client.get_item(TableName=table, Key=encode(template.key(suffix)))["Item"]
+        return {k: deserialize(v) for k, v in item.items()}
+
+    assert len({first.attempt, second.attempt, request.state.request_id}) == 3
+    assert read("BUDGET#" + month)["reserved_nano"] == 590
+    for hold in (first, second):
+        row = read("ATTEMPT#" + hold.attempt)
+        assert row["request_id"] == request.state.request_id
+        assert row["provider_outcome"] == "unknown"
+        assert row["dispatch_intent_at"]
+        assert (row["provider"], row["model"], row["price"]["version"]) == (
+            hold.provider, hold.model, hold.price.version,
+        )
+        assert restore_hold(row) == hold
+        hold.settle(client, table, 10, 3)
+        assert read("ATTEMPT#" + hold.attempt)["provider_outcome"] == "usage_confirmed"
+        producer = SimpleNamespace(send_and_wait=AsyncMock())
+        await deliver(client, table, encode(hold.key("OUTBOX#" + hold.attempt)), producer)
+        producer.send_and_wait.assert_awaited_once()
+        event = UsageEvent.model_validate(producer.send_and_wait.await_args.kwargs["value"])
+        assert event.attempt_id == hold.attempt
+        assert event.request_id == request.state.request_id
+        project(client, table, event)
+        project(client, table, event)
+        with pytest.raises(ClientError):
+            project(client, table, event.model_copy(update={"request_id": "other-request"}))
+
+    rows = [
+        {k: deserialize(v) for k, v in item.items()}
+        for item in client.scan(TableName=table)["Items"]
+    ]
+    result = audit(rows, template.team, month, 600, expected_attempts=2)
+    assert result["passed"], result
+    assert result["settled_nano"] == 77
+
+
 @pytest.fixture
 def contention_ledger(ledger, monkeypatch):
     # Moto deep-copies mutable table dictionaries during transactions. Keep
@@ -152,8 +233,14 @@ def test_gateway_reserves_before_dispatch_and_settles(ledger, monkeypatch):
         assert result.status_code == 200
         assert api.post("/v1/chat/completions", json=payload).status_code == 402
         upstream.assert_awaited_once()
-    outbox_key = encode(hold.key("OUTBOX#" + result.headers["x-request-id"]))
-    row = client.get_item(TableName="ledger", Key=outbox_key)["Item"]
+    row, = client.query(
+        TableName="ledger",
+        KeyConditionExpression="PK = :team AND begins_with(SK, :prefix)",
+        ExpressionAttributeValues=encode({":team": "TEAM#tenant", ":prefix": "OUTBOX#"}),
+    )["Items"]
+    assert row["request_id"]["S"] == result.headers["x-request-id"]
+    assert row["attempt_id"]["S"] != result.headers["x-request-id"]
+    assert row["SK"]["S"] == "OUTBOX#" + row["attempt_id"]["S"]
     assert row["cost_nano"]["N"] == "41"
     assert len(row["traceparent"]["S"]) == 55
 

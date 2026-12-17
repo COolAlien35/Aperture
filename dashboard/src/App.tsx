@@ -15,6 +15,7 @@ type UsageReport = {
   next: string | null
   requests: Array<{
     id: string
+    attempt_id?: string
     time: string
     model: string
     status: string
@@ -129,7 +130,7 @@ export default function App() {
       <p role="status">{loading ? 'Loading…' : 'Read ' + new Date(data.read_at).toLocaleString()} · Reporting can lag behind the ledger.</p>
       {data.requests.length ? <div className="scroll"><table>
         <thead><tr>{['Time (UTC)', 'Request', 'Model', 'Outcome', 'Tokens', 'Charge', 'Reporting lag'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{data.requests.map(row => <tr key={row.id}>
+        <tbody>{data.requests.map(row => <tr key={row.attempt_id ?? row.id}>
           <td>{new Date(row.time).toISOString().slice(5,19).replace('T',' ')}</td>
           <td><code>{row.id}</code></td><td>{row.model}</td><td>{row.status}</td>
           <td>{row.tokens}</td><td>{dollars(row.cost)}</td>

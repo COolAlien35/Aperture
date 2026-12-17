@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import os
+from uuid import uuid4
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -51,7 +52,7 @@ async def budget_check_middleware(request: Request) -> Request:
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     hold = Hold(
         team,
-        request.state.request_id,
+        str(uuid4()),
         provider,
         model,
         month,
@@ -60,6 +61,7 @@ async def budget_check_middleware(request: Request) -> Request:
         request.state.key_id,
         traceparent=traceparent(),
         authorized_role=getattr(request.state, "role", None),
+        request_id=request.state.request_id,
     )
     usage_key = f"usage:{team}:{month}"
     recovered_key = f"budget:recovered:{team}:{month}"

@@ -24,9 +24,11 @@ LEASE_SECONDS = 60
 
 
 def payload(row):
+    request_id = row.get("request_id")
     event = UsageEvent(
         event_id=row["event_id"],
-        request_id=row["attempt_id"],
+        request_id=request_id or row["attempt_id"],
+        attempt_id=row["attempt_id"] if request_id else None,
         key_id=row["key_id"],
         team_id=row["team_id"],
         model=row["model"],
@@ -39,7 +41,9 @@ def payload(row):
         actual_cost_usd=float(Decimal(row["cost_nano"]).scaleb(-9)),
         estimated_cost_usd=float(Decimal(row["held_nano"]).scaleb(-9)),
     )
-    return event.model_dump(mode="json")
+    return event.model_dump(
+        mode="json", exclude={"attempt_id"} if event.attempt_id is None else None
+    )
 
 
 async def deliver(client, table, key, producer):
@@ -76,7 +80,7 @@ async def deliver(client, table, key, producer):
         "usage.publish",
         kind=trace.SpanKind.PRODUCER,
         parent=row.get("traceparent"),
-        request_id=row["attempt_id"],
+        request_id=row.get("request_id") or row["attempt_id"],
         event_id=row["event_id"],
     ):
         await asyncio.wait_for(

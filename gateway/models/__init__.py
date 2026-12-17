@@ -153,7 +153,8 @@ class UsageEvent(BaseModel):
     Per PRD and Design Decisions #7 and #8:
       - request_id generated at request start in main.py
       - Token counts normalized to OpenAI format (prompt_tokens / completion_tokens)
-      - Idempotency key for DynamoDB consumer deduplication: PROCESSED#<request_id>
+      - Reporting identity uses the attempt ID, falling back to request ID
+        for older events.
     """
 
     request_id: str
@@ -170,6 +171,7 @@ class UsageEvent(BaseModel):
     timestamp: str  # ISO 8601 UTC
     error_message: str | None = None
     event_id: str | None = None
+    attempt_id: str | None = Field(default=None, min_length=1)
     reservation_month: str | None = Field(
         default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"
     )
@@ -209,6 +211,8 @@ class UsageEvent(BaseModel):
             item["reservation_month"] = self.reservation_month
         if self.event_id:
             item["event_id"] = self.event_id
+        if self.attempt_id is not None:
+            item["attempt_id"] = self.attempt_id
         if self.error_message:
             item["error_message"] = self.error_message
         return item

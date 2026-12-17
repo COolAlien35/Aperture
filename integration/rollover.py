@@ -91,7 +91,11 @@ async def verify(http, table):
                 if result["passed"]:
                     break
                 await asyncio.sleep(0.5)
-        attempt = next(row for row in rows if row["SK"] == "ATTEMPT#" + request_id)
+        attempt, = [
+            row for row in rows
+            if row["SK"].startswith("ATTEMPT#") and row.get("request_id") == request_id
+        ]
+        assert attempt["attempt"] != request_id
         assert attempt["month"] == month
         assert result["settled_nano"] == CHARGE
         print(json.dumps({"case": "utc-rollover", "audit": result}), flush=True)

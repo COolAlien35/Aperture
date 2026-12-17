@@ -215,7 +215,11 @@ async def replay(request_ids):
             auto_offset_reset="earliest",
         ) as reader:
             records = [await reader.getone() for _ in range(2)]
-        assert {json.loads(r.value)["request_id"] for r in records} == request_ids
+        events = [json.loads(record.value) for record in records]
+        assert {event["request_id"] for event in events} == request_ids
+        attempt_ids = {event["attempt_id"] for event in events}
+        assert len(attempt_ids) == 2 and attempt_ids.isdisjoint(request_ids)
+        assert all(event["event_id"] == event["attempt_id"] + "#settled" for event in events)
         for record in records:
             assert record.key == TEAM.encode()
             assert dict(record.headers).get("traceparent")
@@ -274,6 +278,7 @@ async def verify():
             "reserved": "0",
         }
         assert len(rows) == 2 and {r["id"] for r in rows} == request_ids
+        assert len({r["attempt_id"] for r in rows}) == 2
         assert all(r["cost"] == "41" and r["tokens"] == 13 for r in rows)
         item = table.get_item(Key=key, ConsistentRead=True)["Item"]
         assert item["committed_" + month] == 82
