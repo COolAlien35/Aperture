@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P14.01.5 on codex/p14-cloud-clients (Codex, stacked on b6bdb32). No AWS changes.
-- **Last verified implementation** · 442 local tests passed, including 16 cloud client cases. Live IAM, network and failover checks remain in P15.
-- **Next item** · P14.02.1 IaC scanning, OIDC trust and deployment controls. Live bootstrap requires the approved administrator target.
+- **Date and state** · 2026-12-18, P14.02.1 on codex/p14-iac-review (Codex, stacked on d2c8a25). No AWS changes.
+- **Review** · [Infrastructure findings and release controls](STAGING.md#p14021-infrastructure-and-release-review). Nine deployment blockers remain. GitHub protection and staging approval are unverified.
+- **Next item** · P14.02.2 cost model, allowed resources, migration, recovery and teardown. Live planning requires the approved target.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -331,7 +331,7 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
   - [ ] P14.01.4 Pin Terraform and providers, commit the lockfile and bootstrap private encrypted, versioned and locked remote state separately. Test environment validation, two-AZ routing, DNS/certificate inputs and service-specific permissions. Keep state and saved plans private.
   - [x] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
 - [ ] P14.02 Implement trusted image/deployment workflows and infrastructure checks.
-  - [ ] P14.02.1 Run Terraform fmt/validate, IaC scan and actionlint. Review protected state, least-privilege GitHub OIDC trust, immutable ECR image/SBOM/provenance, serialized deployments and rollback inputs.
+  - [x] P14.02.1 Run Terraform fmt/validate, IaC scan and actionlint. Review protected state, least-privilege GitHub OIDC trust, immutable ECR image/SBOM/provenance, serialized deployments and rollback inputs.
   - [ ] P14.02.2 Document cost estimate, allowed resources/tags, migration order, safe cleanup and rollback. Prepare a reviewed plan for the approved account/region when access is available.
   - [ ] P14.02.3 Implement the trusted build, apply, deployment, rollback and cleanup contracts above. Separate infrastructure and deployment roles, scope OIDC to approved repository/environment, and test rejection of untrusted refs, stale plans, wrong targets and digest mismatches in dry runs.
   - [ ] P14.02.4 Implement protected release validation before candidate selection. Dry-run a valid manifest and verify missing evidence, stale checks, mismatched digests and conflicting tags block publication.

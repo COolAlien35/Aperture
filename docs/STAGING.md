@@ -63,3 +63,59 @@ The offline contract accepts a previously verified rollback image in the same
 repository. It does not implement the first deployment, AWS identity checks,
 Terraform locking, cryptographic verification, ECS operations or live smoke.
 Those require the reviewed P14 implementation and P15 staging authorization.
+
+## P14.02.1 infrastructure and release review
+
+On 18 December 2026 the read-only audit still reported unprotected main
+and a missing or inaccessible staging environment. Block AWS writes until
+an administrator verifies both controls. Neither PR workflow grants OIDC.
+
+### Infrastructure findings
+
+The required Terraform job checks formatting, validates both roots without
+a backend, runs mock plans and evaluates [Trivy reports](../scripts/check_iac.py).
+Workflow lint runs separately. CI uses the same verified Trivy archive as
+the image job and its embedded Terraform checks. Review both pins together.
+
+[The first scan](https://github.com/COolAlien35/Aperture/actions/runs/50155170312/job/154663010930)
+identified nine high or critical deployment blockers. The [branch baseline](../infra/trivy-baseline.json)
+records severity, rule, resource, source filename and SHA-256 within each root.
+The branch check rejects additions, changed source bytes and stale entries.
+Remove resolved entries after reviewing the scan. Never refresh hashes automatically.
+Low and medium findings remain visible in job logs.
+
+| Finding | Required review before deployment |
+|---|---|
+| AWS-0104, four task groups | TCP 443 can reach any IPv4 destination through NAT. Evaluate private AWS endpoints for workers and restricted provider egress for the gateway. Test image pulls, logs and API reachability before removing routes. |
+| AWS-0053, public ALB | Confirm the public API requirement and restrict direct origin access if only CloudFront should reach it. The listener uses TLS and a default rejection response. |
+| AWS-0011, CloudFront | Evaluate WAF rules, rate limits, logging and cost. Application admission alone leaves the edge exposed. |
+| AWS-0132, two S3 buckets | State uses SSE-S3 and dashboard storage relies on bucket defaults. Review customer-managed keys, backend access and CloudFront origin decryption before changing encryption. |
+| AWS-0179, MSK | Terraform specifies transport encryption and relies on service defaults at rest. Verify the effective key and decide whether to require a dedicated key. |
+
+For deployment run the same two scans from a trusted checkout and execute
+`python3 scripts/check_iac.py "$RUNNER_TEMP"` without a baseline. It rejects
+every high or critical finding. This remains a prerequisite for the future
+apply workflow. A successful branch check never authorizes provisioning.
+
+### Trust and rollback review
+
+* The bootstrap bucket restricts object access to the infrastructure role,
+  denies state deletion and permits lock deletion separately. Verify bucket
+  ownership, versioning, state serial and the exact backend account before use.
+  Keep publisher and deployment roles away from state and saved plans.
+* Require exact OIDC audience `sts.amazonaws.com` and subject
+  `repo:COolAlien35/Aperture:environment:staging` for the proposed protected
+  environment. That subject alone cannot distinguish jobs or branches.
+  Enforce main-only protection and independent review. Isolate role assumption
+  by protected workflow identity or separate protected environments before
+  enabling credentials. Publisher writes only the runtime repository.
+  Deployment passes only the approved task roles and updates staging services.
+* ECR tags are immutable and task definitions use digests. Separate CI and
+  Security builds leave the identity of the deployed image unproven. Require
+  one tested and scanned config, signed SBOM and provenance tied to its
+  manifest, and independent verification of the builder and revision.
+* Use one non-canceling staging lock across apply, deployment, rollback and
+  cleanup. Recheck target and approval inside the lock. Capture the healthy
+  task revisions, image digest and dashboard checksum together before updating.
+  The ECS circuit breaker cannot restore dashboard bytes or reverse state
+  changes. Exercise these controls in P14.02.3–4 before any live rollout.
