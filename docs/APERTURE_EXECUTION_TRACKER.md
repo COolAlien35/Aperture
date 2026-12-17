@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P14.02.1 on codex/p14-iac-review (Codex, stacked on d2c8a25). No AWS changes.
-- **Review** · [Infrastructure findings and release controls](STAGING.md#p14021-infrastructure-and-release-review). Nine deployment blockers remain. GitHub protection and staging approval are unverified.
-- **Next item** · P14.02.2 cost model, allowed resources, migration, recovery and teardown. Live planning requires the approved target.
+- **Date and state** · 2026-12-18, P14.02.2 offline review on codex/p14-staging-plan (Codex, stacked on df3302d). No AWS changes.
+- **Review** · [Cost scenarios and migration plan](STAGING_PLAN.md). Account, region, ceiling, calculator export, quota checks and reviewed live plan remain pending alongside the nine scan blockers and GitHub protections.
+- **Next item** · P14.02.3 trusted workflow contracts and rejection tests. Keep credentialed operations disabled pending approvals.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -332,7 +332,8 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
   - [x] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
 - [ ] P14.02 Implement trusted image/deployment workflows and infrastructure checks.
   - [x] P14.02.1 Run Terraform fmt/validate, IaC scan and actionlint. Review protected state, least-privilege GitHub OIDC trust, immutable ECR image/SBOM/provenance, serialized deployments and rollback inputs.
-  - [ ] P14.02.2 Document cost estimate, allowed resources/tags, migration order, safe cleanup and rollback. Prepare a reviewed plan for the approved account/region when access is available.
+  - [x] P14.02.2 Document [cost estimate, allowed resources/tags, migration order, safe cleanup and rollback](STAGING_PLAN.md).
+  - [ ] P14.02.2 Live review · Validate the calculator estimate and quotas and prepare a reviewed saved plan for the approved account, region and budget when access is available.
   - [ ] P14.02.3 Implement the trusted build, apply, deployment, rollback and cleanup contracts above. Separate infrastructure and deployment roles, scope OIDC to approved repository/environment, and test rejection of untrusted refs, stale plans, wrong targets and digest mismatches in dry runs.
   - [ ] P14.02.4 Implement protected release validation before candidate selection. Dry-run a valid manifest and verify missing evidence, stale checks, mismatched digests and conflicting tags block publication.
 - [ ] **Close P14** when IaC and workflows pass PR checks and the reviewed design defines provisioning, rollback and teardown. Apply authorization is recorded in P15.

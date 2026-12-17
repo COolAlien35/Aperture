@@ -120,7 +120,7 @@ for explicit broker configuration. Budget for two kafka.m5.large brokers,
 20 GiB each, traffic and logs even during idle periods. Compare against
 serverless cluster hours, partitions, storage and metered throughput using
 the approved region, quotas and workload before provisioning. This is a
-provisional design, not a cost estimate.
+provisional design. See the [Mumbai cost comparison](../../docs/STAGING_PLAN.md#cost-scenarios).
 
 MSK uses private IAM listeners, encrypted broker traffic and service-managed
 storage encryption. Two in-sync replicas are required for acknowledged
@@ -193,6 +193,8 @@ the failed rollout marked failed. Retire retained revisions separately
 after rollback and retention approval.
 
 ## Approval and cost boundary
+
+Use the [staging change plan](../../docs/STAGING_PLAN.md) for cost scenarios, resource limits, migration and teardown.
 
 Two NAT gateways, public IPv4 allocation, the ALB, CloudFront, S3 storage,
 Secrets Manager and traffic incur costs if deployed. Obtain a region-specific
