@@ -1,6 +1,14 @@
 mock_provider "aws" {}
 
 variables {
+  capacity = {
+    available_reads  = 10
+    available_writes = 10
+    table_reads      = 6
+    table_writes     = 6
+    index_reads      = 4
+    index_writes     = 4
+  }
   staging = {
     account_id      = "123456789012"
     region          = "ap-south-1"
@@ -106,5 +114,66 @@ run "private_dashboard" {
       data.aws_cloudfront_cache_policy.disabled.name == "Managed-CachingDisabled"
     )
     error_message = "Dashboard origin must stay private and the API must use HTTPS with caching disabled."
+  }
+}
+
+run "ledger_capacity" {
+  command = plan
+  assert {
+    condition = (
+      aws_dynamodb_table.ledger.billing_mode == "PROVISIONED" &&
+      aws_dynamodb_table.ledger.table_class == "STANDARD" &&
+      aws_dynamodb_table.ledger.deletion_protection_enabled &&
+      aws_dynamodb_table.ledger.server_side_encryption[0].enabled &&
+      !aws_dynamodb_table.ledger.point_in_time_recovery[0].enabled &&
+      aws_dynamodb_table.ledger.hash_key == "PK" && aws_dynamodb_table.ledger.range_key == "SK" &&
+      one(aws_dynamodb_table.ledger.global_secondary_index).name == "team_id-index" &&
+      one(aws_dynamodb_table.ledger.global_secondary_index).hash_key == "GSI1PK" &&
+      one(aws_dynamodb_table.ledger.global_secondary_index).range_key == "GSI1SK" &&
+      one(aws_dynamodb_table.ledger.global_secondary_index).projection_type == "ALL" &&
+      aws_dynamodb_table.ledger.read_capacity + one(aws_dynamodb_table.ledger.global_secondary_index).read_capacity == 10 &&
+      aws_dynamodb_table.ledger.write_capacity + one(aws_dynamodb_table.ledger.global_secondary_index).write_capacity == 10
+    )
+    error_message = "Ledger and team index must match the application schema and share the approved allocation."
+  }
+}
+
+run "excess_index_reads" {
+  command = plan
+  variables {
+    capacity = merge(var.capacity, { index_reads = 5 })
+  }
+  expect_failures = [var.capacity]
+}
+
+run "excess_table_writes" {
+  command = plan
+  variables {
+    capacity = merge(var.capacity, { table_writes = 7 })
+  }
+  expect_failures = [var.capacity]
+}
+
+run "private_dependencies" {
+  command = plan
+  assert {
+    condition = (
+      aws_elasticache_replication_group.cache.multi_az_enabled &&
+      aws_elasticache_replication_group.cache.automatic_failover_enabled &&
+      aws_elasticache_replication_group.cache.at_rest_encryption_enabled &&
+      aws_elasticache_replication_group.cache.transit_encryption_mode == "required" &&
+      one(aws_elasticache_parameter_group.cache.parameter).value == "noeviction" &&
+      toset(keys(aws_iam_role_policy.cache)) == toset(["gateway", "reconciliation"]) &&
+      toset(keys(aws_iam_role_policy.broker)) == toset(["relay", "consumer"]) &&
+      aws_msk_cluster.broker.number_of_broker_nodes == 2 &&
+      aws_msk_cluster.broker.broker_node_group_info[0].connectivity_info[0].public_access[0].type == "DISABLED" &&
+      aws_msk_cluster.broker.client_authentication[0].sasl[0].iam &&
+      !aws_msk_cluster.broker.client_authentication[0].unauthenticated &&
+      aws_msk_cluster.broker.encryption_info[0].encryption_in_transit[0].client_broker == "TLS" &&
+      aws_msk_cluster.broker.encryption_info[0].encryption_in_transit[0].in_cluster &&
+      strcontains(aws_msk_configuration.broker.server_properties, "min.insync.replicas=2") &&
+      local.topics.dlq.retention_ms == 2 * local.topics.usage.retention_ms
+    )
+    error_message = "Cache or broker isolation, authentication, encryption or durability changed."
   }
 }
