@@ -9,10 +9,9 @@ import time
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer, TopicPartition
 from aiokafka.admin import AIOKafkaAdminClient
-from aiokafka.errors import KafkaTimeoutError
 
 from consumer import main as worker
-from consumer.quarantine import InvalidUsage, QuarantineRecord, QUARANTINE_RETENTION_MS, REPLAY_WINDOW_MS
+from consumer.quarantine import InvalidUsage, QuarantineRecord, QuarantineUnavailable, QUARANTINE_RETENTION_MS, REPLAY_WINDOW_MS
 from consumer.replay import record_at, replay
 from gateway.models import UsageEvent
 from recovery import stop_worker
@@ -173,7 +172,7 @@ def run_worker(mode):
         worker.handle_event = hold_commit
     try:
         worker.main()
-    except (TimeoutError, KafkaTimeoutError):
+    except QuarantineUnavailable:
         if mode == "missing-dlq":
             raise SystemExit(87) from None
         raise

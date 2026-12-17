@@ -34,6 +34,10 @@ class InvalidUsage(ValueError):
         super().__init__(reason)
 
 
+class QuarantineUnavailable(RuntimeError):
+    """The broker did not confirm the required quarantine entry."""
+
+
 def decode_usage(raw: bytes | None) -> UsageEvent:
     if raw is None:
         raise InvalidUsage("malformed")
@@ -95,10 +99,12 @@ async def quarantine(producer, topic, message, reason: Reason):
                     topic, record.model_dump_json().encode(), key=record.key
                 )
             return
-        except (TimeoutError, KafkaTimeoutError):
-            if attempt == DELIVERY_ATTEMPTS - 1:
-                raise
         except Exception as exc:
-            if not getattr(exc, "retriable", False) or attempt == DELIVERY_ATTEMPTS - 1:
-                raise
+            retryable = isinstance(exc, (TimeoutError, KafkaTimeoutError)) or getattr(
+                exc, "retriable", False
+            )
+            if not retryable or attempt == DELIVERY_ATTEMPTS - 1:
+                raise QuarantineUnavailable(
+                    f"Kafka did not acknowledge quarantine ({type(exc).__name__})"
+                ) from None
         await asyncio.sleep(0.1 * 2**attempt)
