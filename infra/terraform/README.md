@@ -41,7 +41,7 @@ gateway. Each task subnet routes outbound traffic through its own zone's NAT.
 S3 and DynamoDB use gateway endpoints. Private task HTTPS egress permits
 provider APIs, ECR, logs and Secrets Manager. The TCP 443 rule does not
 filter destinations by hostname. Data subnets have no default internet
-route. Tasks must keep public IP assignment off when services are added.
+route. Fargate services disable public IP assignment.
 
 | Source | Destination | TCP | Purpose |
 |---|---|---:|---|
@@ -66,8 +66,7 @@ the versioned build, then switch the entry document. Preserve its previous
 version for rollback. The distribution strips the leading `/api` before
 forwarding to the API hostname over HTTPS. The origin request policy forwards
 authorization and query parameters and replaces the viewer host. Caching is
-disabled. Configure the exact dashboard origin for gateway CORS when creating
-tasks. Verify authentication, logout and cross-tenant isolation in staging.
+disabled. The gateway CORS setting uses the exact CloudFront origin. Verify authentication, logout and cross-tenant isolation in staging.
 
 Each service gets a separate task role and execution role scoped by account
 and region in the ECS trust policy. Only gateway and reconciliation execution
@@ -75,8 +74,8 @@ roles can retrieve their respective injected secret ARNs. Terraform provisions
 empty secret containers. Populate and rotate values separately. No secret
 values belong in inputs, state or CI logs. Application roles now reference the
 ledger, cache users, usage and quarantine topics and consumer group by ARN.
-The normal relay role excludes the legacy migration scan. Scope log delivery and image pulls
-when creating the task definitions. Never attach the deployment role to tasks.
+The normal relay role excludes the legacy migration scan. Each execution role can pull from the shared runtime repository and write
+only to its service log group. ECR token retrieval requires a wildcard resource. Never attach the deployment role to tasks.
 
 ## Managed data and monitoring
 
@@ -140,6 +139,50 @@ Seven alarms cover table and index throttling, each cache node and
 [offline Kafka partitions](https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html).
 Follow the [staging incident procedures](../../docs/ALERTS.md#staging-ledger)
 and test both alarm and recovery delivery in P15.
+
+## Fargate services
+
+The required `runtime` input controls task creation. Explicit `null` is
+for **initial bootstrap only**. It creates no tasks but still plans the
+billable network, data services, registry and cluster. Changing an existing
+deployment to null would remove its services. Never use that as rollback.
+Before enabling workloads, finish P14.01.5 cloud clients, populate secrets,
+initialize topics and verify the signed Linux amd64 image and price catalog.
+Supply a reviewed manifest digest and versioned integer nano-USD rates with
+maximum input token counts. The mock test prices are synthetic.
+
+| Service | Python module | vCPU | Memory MiB | Desired range |
+|---|---|---:|---:|---:|
+| Gateway | gateway.server | 1 | 2048 | 2–4 |
+| Relay | relay.main | 0.25 | 512 | 1 |
+| Consumer | consumer.main | 0.5 | 1024 | 1–3 |
+| Reconciliation | reconciliation.main | 0.25 | 512 | 1 |
+
+The gateway targets 60% CPU and 70% memory with 60-second scale-out and
+300-second scale-in cooldowns. Consumer scaling uses the maximum one-minute
+[MSK SumOffsetLag](https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html)
+for the usage topic and consumer group. Add one after two minutes at or
+above 1,000 offsets and remove one after ten minutes at zero. Missing data
+does not trigger scale-in. Cooldowns are 120 and 300 seconds respectively.
+The consumer ceiling matches the three partitions. Terraform ignores desired
+count changes after creation, so monitor singleton drift as well as the
+[service floor alarms](../../docs/ALERTS.md#staging-tasks).
+
+Each service uses both task subnets and zone rebalancing. Verify actual
+placement during P15. Only the gateway attaches to the target group. The
+container probes liveness and the ALB probes readiness, with 60 seconds
+of startup grace. Workers rely on essential process exit and pipeline alarms.
+Tasks receive 30 seconds to stop. CloudWatch retains logs for 14 days.
+Budget for Container Insights and temporary overlap during rollout.
+
+Rolling updates require 100% healthy capacity and allow up to 200% of
+desired count. ECS can roll back a failed deployment only after a stable
+baseline exists. Keep the previous task revisions and immutable images.
+Confirm the running revision after stabilization and run authenticated
+settlement smoke. Restore the previous reviewed digest and configuration
+if smoke fails. Verify service health and ledger consistency, and keep
+the failed rollout marked failed. Retire retained revisions separately
+after rollback and retention approval.
 
 ## Approval and cost boundary
 

@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P14.01.2 data service definitions on codex/p14-data-services (Codex, stacked on 90f8c8e). No live plan or apply.
-- **Last verified implementation** · `ee32ed9` · [11 hosted Terraform mock cases](https://github.com/COolAlien35/Aperture/actions/runs/50115950455/job/154525499875).
-- **Next item** · P14.01.3 ECS services, execution permissions and task health. P14.01.5 must supply cloud clients. P13 still needs administrator approval.
+- **Date and state** · 2026-12-18, P14.01.3 Fargate definitions on codex/p14-fargate (Codex, stacked on 0515395). No AWS deployment.
+- **Last verified implementation** · [15 mock plans](https://github.com/COolAlien35/Aperture/actions/runs/50121318481/job/154544205535) passed on `26950ad`. The formatting check identified two indentation changes, corrected in this update.
+- **Next item** · P14.01.4 remote state bootstrap and validation. P14.01.5 cloud clients must be ready before starting workloads.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -327,7 +327,7 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
 - [ ] P14.01 Design and implement one-region staging topology.
   - [ ] P14.01.1 Define VPC/subnets, security groups, HTTPS ALB/TLS, private service connectivity, egress, dashboard hosting, secrets and task IAM.
   - [x] P14.01.2 Define DynamoDB Standard with provisioned capacity within the account’s available free-tier allocation, including indexes, alongside the DynamoDB schema and encryption, Redis or Valkey persistence/eviction settings, MSK durability/TLS/IAM, retention and CloudWatch tooling. Check the cost of any added backup features before enabling them.
-  - [ ] P14.01.3 Define independent ECS gateway, relay, consumer and reconciliation services/tasks. Configure at least two gateway tasks, bounded scaling, health/drain settings, and environment-specific defaults.
+  - [x] P14.01.3 Define independent ECS gateway, relay, consumer and reconciliation services/tasks. Configure at least two gateway tasks, bounded scaling, health/drain settings, and environment-specific defaults.
   - [ ] P14.01.4 Pin Terraform and providers, commit the lockfile and bootstrap private encrypted, versioned and locked remote state separately. Test environment validation, two-AZ routing, DNS/certificate inputs and service-specific permissions. Keep state and saved plans private.
   - [ ] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
 - [ ] P14.02 Implement trusted image/deployment workflows and infrastructure checks.
@@ -340,6 +340,8 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
 **Phase note** · 2026-12-17 · P14.01.1 and P14.01.4 · Codex · [Network design and boundaries](../infra/terraform/README.md). Hosted Terraform validation passed with mocked AWS on `68c2a1d`. Five Node fixtures exercise dashboard path handling. The branch defines two-zone routes, security groups, HTTPS ingress, CloudFront with private S3, empty secret containers and distinct task identities. Leave P14.01.1 open for scoped runtime policies against P14.01.2–3 ARNs. Remote state bootstrap, IaC scanning, cost approval, real TLS and connectivity tests remain open. No live plan or apply.
 
 **P14.01.2** · 2026-12-17 · Codex · [Managed data definitions](../infra/terraform/README.md#managed-data-and-monitoring). Terraform mock tests passed on `ee32ed9`, including excess capacity and wrong-account alarm rejection. Local `make test-python-ci` passed 423 tests. No new backup features enabled. Recheck actual unused capacity, sizing, costs, subscription and regional engine support before apply. The topic contract still requires a private initializer. No cloud resources, subscriptions or data were created.
+
+**P14.01.3** · 2026-12-18 · Codex · [Fargate services](../infra/terraform/README.md#fargate-services) define four task families, execution permissions, private networking, bounded scaling, rolling rollback and service floor alarms. Local Python suite passed 423 tests. Hosted plan fixtures include image-free bootstrap, private services, tag rejection and empty price rejection. P15 must prove placement, workload health, scaling and rollback on the deployed digest.
 
 ## P15 — Deploy and verify AWS staging
 

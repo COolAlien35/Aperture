@@ -158,8 +158,8 @@ resource "aws_ecs_task_definition" "service" {
       }
     }
     }, { for key, value in {
-    healthCheck  = local.gateway_health
-    portMappings = [{ containerPort = 8000, protocol = "tcp" }]
+      healthCheck  = local.gateway_health
+      portMappings = [{ containerPort = 8000, protocol = "tcp" }]
   } : key => value if each.key == "gateway" })])
 }
 

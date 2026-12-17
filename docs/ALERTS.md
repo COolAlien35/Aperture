@@ -157,3 +157,20 @@ All seven staging alarms send alarm and recovery transitions to an approved
 same-account SNS topic. P15 must verify the topic policy, confirmed test
 subscription and actual delivery. Missing cache or broker data warrants a
 telemetry check. Missing throttle series alone cannot establish ledger health.
+
+## Staging tasks
+
+Each ECS service alarms when the minimum running task count is below its
+floor for three consecutive one-minute periods. Missing data counts as a
+breach. The gateway floor is two. Relay, consumer and reconciliation each
+require one. Check Container Insights telemetry and ECS service events
+before attributing the alert to a task crash. Review stopped task reasons,
+health checks, subnet capacity, image pulls and secret access. Do not print
+task environment values.
+
+During a rollout, confirm the circuit breaker restored the last stable
+revision. Verify the running digest, readiness in both zones, admitted
+requests, persisted usage, consumer lag and hold recovery. Stop the rollout
+and escalate if the original revision cannot recover. Running task counts
+alone do not show that workers are making progress. Check relay, consumer
+and reservation alerts as well.
