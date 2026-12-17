@@ -400,6 +400,29 @@ jobs:
           persist-credentials: false
       - name: Verify dashboard proxy paths and request metadata
         run: node --test infra/terraform/tests/strip-api.test.cjs
+      - name: Verify and extract Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz' | sha256sum --check
+          tar -xzf trivy.tar.gz trivy
+      - name: Scan both Terraform roots with bundled Trivy checks
+        run: |
+          failed=0
+          for root in infra/bootstrap infra/terraform; do
+            report="$RUNNER_TEMP/${root##*/}.json"
+            "$RUNNER_TEMP/trivy" config --skip-check-update --misconfig-scanners terraform \
+              --ignorefile /dev/null --include-non-failures --format json --output "$report" "$root"
+            jq -er '
+              [.Results[] | select(.Type == "terraform") | .Misconfigurations[]?] |
+              if length == 0 then error("No Terraform checks evaluated") else . end |
+              (map(select(.Status == "FAIL")) | .[] |
+                [.Severity, .ID, .CauseMetadata.Resource, .Title] | @tsv),
+              all(.[]; .Status != "FAIL" or (.Severity != "HIGH" and .Severity != "CRITICAL"))
+            ' "$report" || failed=1
+          done
+          exit "$failed"
       - name: Verify Terraform distribution
         working-directory: ${{ runner.temp }}
         run: |
