@@ -363,14 +363,14 @@ async def test_relay_recovers_without_double_counting(ledger, failure, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_relay_pages_one_index_partition_with_two_workers(contention_ledger, monkeypatch):
+async def test_relay_pages_one_index_partition_with_two_workers(ledger, monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock, Mock
 
     from gateway.budget.ledger import outbox_index_keys
     from relay import main as relay
 
-    client, template = contention_ledger
+    client, template = ledger
     table = "ledger"
     budget_key = encode(template.key("BUDGET#" + template.month))
     client.update_item(
@@ -385,18 +385,21 @@ async def test_relay_pages_one_index_partition_with_two_workers(contention_ledge
         hold.reserve(client, table)
         hold.settle(client, table, 10, 3)
 
-    # Moto's in-memory conditional updates need serialization across
-    # threads. Each real DynamoDB conditional write is already atomic.
-    update = client.update_item
+    # Moto uses shared mutable dictionaries for its in-memory table and
+    # index. Serialize calls across worker threads while preserving races
+    # between the independent query, claim and sent-mark operations.
     lock = Lock()
 
-    def atomic_update(**kwargs):
-        with lock:
-            return update(**kwargs)
+    def serialized(operation):
+        def call(**kwargs):
+            with lock:
+                return operation(**kwargs)
+        return call
 
-    monkeypatch.setattr(client, "update_item", atomic_update)
+    monkeypatch.setattr(client, "update_item", serialized(client.update_item))
+    monkeypatch.setattr(client, "transact_write_items", serialized(client.transact_write_items))
     monkeypatch.setattr(client, "scan", Mock(side_effect=AssertionError("hot-path scan")))
-    query = Mock(wraps=client.query)
+    query = Mock(wraps=serialized(client.query))
     monkeypatch.setattr(client, "query", query)
     monkeypatch.setattr(relay, "PAGE_SIZE", 1)
     producer = SimpleNamespace(send_and_wait=AsyncMock())
