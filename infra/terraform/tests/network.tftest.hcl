@@ -1,6 +1,14 @@
 mock_provider "aws" {}
 
 variables {
+  runtime = {
+    digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    prices = {
+      anthropic = {
+        fixture = { version = "test", input_nano = 2, output_nano = 7, max_input_tokens = 100 }
+      }
+    }
+  }
   alarm_topic_arn = "arn:aws:sns:ap-south-1:123456789012:aperture-staging-operations"
   capacity = {
     available_reads  = 10
@@ -202,4 +210,67 @@ run "reject_external_topic" {
     alarm_topic_arn = "arn:aws:sns:ap-south-1:999999999999:aperture-staging-operations"
   }
   expect_failures = [var.alarm_topic_arn]
+}
+
+run "private_fargate" {
+  command = plan
+  assert {
+    condition = (
+      length(aws_ecs_service.service) == 4 && length(aws_iam_role_policy.execution) == 4 &&
+      aws_ecr_repository.runtime.image_tag_mutability == "IMMUTABLE" &&
+      aws_ecr_repository.runtime.image_scanning_configuration[0].scan_on_push &&
+      alltrue([for name, task in aws_ecs_task_definition.service :
+        task.network_mode == "awsvpc" && task.runtime_platform[0].cpu_architecture == "X86_64" &&
+        task.skip_destroy && aws_cloudwatch_log_group.task[name].retention_in_days == 14
+      ]) &&
+      alltrue([for name, service in aws_ecs_service.service :
+        service.launch_type == "FARGATE" && !service.network_configuration[0].assign_public_ip &&
+        service.deployment_circuit_breaker[0].enable && service.deployment_circuit_breaker[0].rollback &&
+        service.deployment_minimum_healthy_percent == 100 && service.deployment_maximum_percent == 200 &&
+        service.wait_for_steady_state && !service.enable_execute_command &&
+        service.desired_count == (name == "gateway" ? 2 : 1) &&
+        length(service.load_balancer) == (name == "gateway" ? 1 : 0)
+      ])
+    )
+    error_message = "Require private Fargate tasks, immutable images, log retention and rolling rollback."
+  }
+
+  assert {
+    condition = (
+      aws_appautoscaling_target.service["gateway"].min_capacity == 2 &&
+      aws_appautoscaling_target.service["gateway"].max_capacity == 4 &&
+      aws_appautoscaling_target.service["consumer"].min_capacity == 1 &&
+      aws_appautoscaling_target.service["consumer"].max_capacity == output.topic_specification.usage.partitions &&
+      aws_cloudwatch_metric_alarm.consumer["drained"].treat_missing_data == "missing" &&
+      length(aws_appautoscaling_policy.gateway) == 2 && length(aws_appautoscaling_policy.consumer) == 2
+    )
+    error_message = "Worker scaling must respect Kafka partitions and preserve the two-gateway floor."
+  }
+}
+
+run "bootstrap_without_image" {
+  command = plan
+  variables {
+    runtime = null
+  }
+  assert {
+    condition     = length(aws_ecs_service.service) == 0 && length(aws_ecs_task_definition.service) == 0 && length(aws_appautoscaling_target.service) == 0
+    error_message = "Bootstrap must not start tasks or autoscaling before a reviewed digest exists."
+  }
+}
+
+run "reject_tag" {
+  command = plan
+  variables {
+    runtime = merge(var.runtime, { digest = "latest" })
+  }
+  expect_failures = [var.runtime]
+}
+
+run "reject_empty_prices" {
+  command = plan
+  variables {
+    runtime = merge(var.runtime, { prices = {} })
+  }
+  expect_failures = [var.runtime]
 }
