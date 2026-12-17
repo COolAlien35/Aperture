@@ -38,7 +38,7 @@ jobs:
         run: make test-python-ci
       - name: Save Python reports
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-reports
           path: .reports/*.xml
@@ -66,7 +66,7 @@ jobs:
           make test-frontend 2>&1 | tee .reports/frontend.log
       - name: Save dashboard results
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dashboard-results
           path: |
@@ -123,7 +123,7 @@ jobs:
           test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$APERTURE_DEMO_PROJECT")"
       - name: Save sanitized browser results
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dashboard-browser-results
           path: .reports/browser/
@@ -278,7 +278,7 @@ jobs:
         run: docker compose down --volumes --remove-orphans --timeout 15
       - name: Save sanitized integration evidence
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aperture-integration-${{ github.sha }}
           path: .reports/integration/
