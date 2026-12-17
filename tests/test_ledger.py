@@ -750,7 +750,7 @@ def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
     from scripts.pipeline_metrics import ledger_snapshot
 
     client, hold = ledger
-    now = datetime.now(timezone.utc)
+    now = datetime(2026, 1, 15, tzinfo=timezone.utc)
     with boto3.Session(region_name="us-east-1").resource("dynamodb").Table("ledger").batch_writer() as batch:
         for i in range(105):
             batch.put_item(Item={**hold.key(f"OUTBOX#{i}"), "state": "pending",
@@ -762,8 +762,13 @@ def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
             "state": state, "reason": "provider_evidence_missing",
         }))
     hold.reserve(client, "ledger")
+    for team, month, amount in [("TEAM#a", "2026-01", 1250000000), ("TEAM#b", "2026-01", 2),
+                                ("TEAM#a", "2025-11", 100), ("KEY#x", "2026-01", 900)]:
+        client.put_item(TableName="ledger", Item=encode({
+            "PK": team, "SK": "BUDGET#" + month, "settled_nano": amount,
+        }))
     assert ledger_snapshot(client, "ledger", now) == dict(
-        outbox_pending=105, outbox_oldest_seconds=104, holds=2,
+        monthly_settled_usd=1.250000002, outbox_pending=105, outbox_oldest_seconds=104, holds=2,
         holds_oldest_seconds=300, holds_overdue=1, holds_missing_evidence=1)
     assert balance(client, hold)["reserved_nano"] == 270
 

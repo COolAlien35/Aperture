@@ -17,7 +17,7 @@ def test_dashboard(name):
     assert variable["type"] == "datasource" and variable["query"] == "prometheus"
     source = {"type": "prometheus", "uid": "${" + variable["name"] + "}"}
     suffix = {"counter": "_total", "histogram": "_bucket", "gauge": ""}
-    metrics = {metric.name + suffix[metric.type] for metric in registry.collect()} | {"up"}
+    metrics = {metric.name + suffix[metric.type] for metric in registry.collect()} | {"up", "scrape_duration_seconds", "scrape_samples_scraped"}
     occupied = set()
     assert len({p["id"] for p in doc["panels"]}) == len(doc["panels"]) > 0
     for panel in doc["panels"]:

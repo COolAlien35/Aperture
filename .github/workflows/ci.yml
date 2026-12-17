@@ -165,6 +165,23 @@ jobs:
           tar -C "$RUNNER_TEMP" -xzf "$archive" --strip-components=1 alertmanager-0.35.1.linux-amd64/alertmanager
           timeout 90 .venv/bin/python scripts/test_alert_delivery.py "$RUNNER_TEMP/alertmanager"
 
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.0.2
+        with:
+          node-version-file: .node-version
+      - name: Install locked browser tools
+        working-directory: dashboard
+        run: |
+          npm ci
+          npx --no-install playwright install --with-deps chromium
+      - name: Render provisioned Grafana dashboards with fixture data
+        run: bash scripts/render_grafana.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: grafana-rendering
+          path: .reports/grafana/
+          if-no-files-found: error
+          retention-days: 7
+
   integration:
     name: Isolated settlement integration
     runs-on: ubuntu-24.04
