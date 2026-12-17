@@ -1,21 +1,21 @@
 # Aperture staging foundation
 
 This directory defines the first P14 staging resources. It is for validation
-and mock plans only. Remote state, cloud client integration and service deployment
-are unfinished. Do not run a live apply from this checkout.
+and mock plans only. The [state bootstrap](../bootstrap/README.md) is separate.
+Live backend initialization, cloud clients and deployment are pending. Do not run a live apply from this checkout.
 
 ## Validation
 
 The required Terraform network job verifies the Terraform 1.13.5 Linux archive,
-runs backend-free initialization with the committed AWS 6.21.0 lock, validates
-the configuration and runs plan-only tests against a mocked AWS provider.
+compares the AWS 6.21.0 locks in both roots, initializes without a backend,
+validates both configurations and runs plan-only tests with mocked AWS.
 No AWS credentials or OIDC grant are configured. The provider lock includes
 Linux amd64 and macOS arm64. Regenerate it deliberately with
 `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64`
 and review checksum changes with dependency updates.
 
 On a machine with space for Terraform and its provider, the equivalent checks
-from this directory are
+from this directory are below. Repeat them in `../bootstrap`.
 
 ```sh
 terraform fmt -recursive -check -diff

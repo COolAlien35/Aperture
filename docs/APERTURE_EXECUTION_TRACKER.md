@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P14.01.3 Fargate definitions on codex/p14-fargate (Codex, stacked on 0515395). No AWS deployment.
-- **Last verified implementation** · [15 mock plans](https://github.com/COolAlien35/Aperture/actions/runs/50121318481/job/154544205535) passed on `26950ad`. The formatting check identified two indentation changes, corrected in this update.
-- **Next item** · P14.01.4 remote state bootstrap and validation. P14.01.5 cloud clients must be ready before starting workloads.
+- **Date and state** · 2026-12-18, P14.01.4 bootstrap code verified on codex/p14-state-bootstrap (Codex, stacked on db49088). No AWS state created or migrated.
+- **Last verified implementation** · [22 hosted mock plans](https://github.com/COolAlien35/Aperture/actions/runs/50146301060/job/154632193202) on `ca0b86f` including separate state storage, access controls, zone-local routes and service ledger policies.
+- **Next item** · P14.01.5 cloud client configuration, credential handling, TLS and IAM token refresh. Live bootstrap requires the approved administrator target.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -337,11 +337,13 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
   - [ ] P14.02.4 Implement protected release validation before candidate selection. Dry-run a valid manifest and verify missing evidence, stale checks, mismatched digests and conflicting tags block publication.
 - [ ] **Close P14** when IaC and workflows pass PR checks and the reviewed design defines provisioning, rollback and teardown. Apply authorization is recorded in P15.
 
-**Phase note** · 2026-12-17 · P14.01.1 and P14.01.4 · Codex · [Network design and boundaries](../infra/terraform/README.md). Hosted Terraform validation passed with mocked AWS on `68c2a1d`. Five Node fixtures exercise dashboard path handling. The branch defines two-zone routes, security groups, HTTPS ingress, CloudFront with private S3, empty secret containers and distinct task identities. Leave P14.01.1 open for scoped runtime policies against P14.01.2–3 ARNs. Remote state bootstrap, IaC scanning, cost approval, real TLS and connectivity tests remain open. No live plan or apply.
+**Phase note** · 2026-12-17 · P14.01.1 and P14.01.4 · Codex · [Network design and boundaries](../infra/terraform/README.md). Hosted Terraform validation passed with mocked AWS on `68c2a1d`. Five Node fixtures exercise dashboard path handling. The branch defines two-zone routes, security groups, HTTPS ingress, CloudFront with private S3, empty secret containers and distinct task identities. Leave P14.01.1 open for scoped runtime policies against P14.01.2–3 ARNs. Live remote state bootstrap, IaC scanning, cost approval, real TLS and connectivity tests remain open. No live plan or apply.
 
 **P14.01.2** · 2026-12-17 · Codex · [Managed data definitions](../infra/terraform/README.md#managed-data-and-monitoring). Terraform mock tests passed on `ee32ed9`, including excess capacity and wrong-account alarm rejection. Local `make test-python-ci` passed 423 tests. No new backup features enabled. Recheck actual unused capacity, sizing, costs, subscription and regional engine support before apply. The topic contract still requires a private initializer. No cloud resources, subscriptions or data were created.
 
 **P14.01.3** · 2026-12-18 · Codex · [Fargate services](../infra/terraform/README.md#fargate-services) define four task families, execution permissions, private networking, bounded scaling, rolling rollback and service floor alarms. Local Python suite passed 423 tests. Hosted plan fixtures include image-free bootstrap, private services, tag rejection and empty price rejection. P15 must prove placement, workload health, scaling and rollback on the deployed digest.
+
+**P14.01.4** · 2026-12-18 · Codex · [Bootstrap and migration runbook](../infra/bootstrap/README.md). Both roots validate with matched provider locks. Three bootstrap and nineteen staging mock plans passed on `ca0b86f`. Local Python suite passed 426 tests. State uses a separate versioned S3 bucket and native lock file. Keep this item open until an approved administrator provisions the backend and verifies live access, versioning and concurrent writer exclusion. No AWS plan, migration or apply occurred.
 
 ## P15 — Deploy and verify AWS staging
 
