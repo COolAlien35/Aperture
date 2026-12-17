@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P13.02 in progress on codex/p13-workflow-boundaries (Codex, stacked on 48999cb). P12 still needs review and base verification.
-- **Last verified implementation** · `490f41e` passed the hosted fault suite and read-only Security matrix. Evidence below.
-- **Next item** · P13.02.3 staging and deployment contracts. Verify PR event behavior, protected environments and the manual failure drill after base integration.
+- **Date and state** · 2026-12-17, P13.02.3 offline rehearsal on codex/p13-staging-contracts (Codex, stacked on cd485af). Protected staging is blocked.
+- **Last verified implementation** · `cd485af` passed [CI](https://github.com/COolAlien35/Aperture/actions/runs/50101211308) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50101211225). The new local staging checks are recorded under P13.
+- **Next item** · P14.01.1 staging topology and network design can proceed offline. P13 still needs administrator configuration, independent review and event testing after base integration.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -317,6 +317,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154455042624) caught two unquoted shell expansions. The [CI gate](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154460228287) failed with all five other dependencies green. The [Security gate](https://github.com/COolAlien35/Aperture/actions/runs/50096057024) passed with eight successful checks. The fix passes two quoted container IDs to Docker. Local policy tests exercise failed, canceled, missing and skipped dependencies. Branch pushes cannot demonstrate blocked merges or stale approval dismissal. Keep P13 open until ruleset and PR testing, protected environments and trusted fault runs are verified.
 
 **P13.02.1, P13.02.4–6** · 2026-12-17 · Codex · [CI](https://github.com/COolAlien35/Aperture/actions/runs/50099739352) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50099739211) passed on `490f41e`. Both read-only scans ran and publication was skipped as intended. The full feature push produced a verified cleanup receipt. Local `make test-python-ci` passed 394 tests including simulated cleanup failures. [Workflow policy](CI.md#integration-scope) retains smoke on PRs and adds weekly and manual full runs on main. GitHub still needs to exercise PR synchronization, fork, queue, main publishing and [intentional failure cleanup](INTEGRATION.md#fault-and-cleanup-runs). No staging environment or ruleset changes were made.
+
+**P13.02.3** · 2026-12-17 · Codex · [Staging contract](STAGING.md) and 29 offline tests cover review, plan expiry, account and revision binding, image identity, checksums, tag conflicts and rollback prerequisites. `make test-python-ci` passed 423 tests. The read-only GitHub audit found no active main protection and no visible staging environment. The connected account cannot configure these controls. Keep the item open until independently approved settings pass verification. Trusted build, signature verification and AWS operations remain P14/P15 work.
 
 ## P14 — Build and review AWS infrastructure as code
 

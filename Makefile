@@ -84,3 +84,10 @@ sbom:
 	npm --prefix dashboard sbom --package-lock-only --include=dev --include=optional --sbom-format cyclonedx > $(SBOM_DIR)/dashboard.cdx.json
 	$(SBOM_PYTHON) scripts/verify_sbom.py $(SBOM_DIR)
 	cd $(SBOM_DIR) && shasum -a 256 runtime.cdx.json test.cdx.json dashboard.cdx.json > SHA256SUMS
+
+.PHONY: test-staging-contract check-staging-settings
+test-staging-contract:
+	.venv/bin/python -m pytest -q tests/test_staging_contract.py
+
+check-staging-settings:
+	.venv/bin/python -m scripts.check_staging
