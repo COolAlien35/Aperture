@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from botocore.exceptions import ClientError
 from pydantic import ValidationError
-from consumer.handler import project
-from consumer.main import _consume_batch
+from consumer.handler import ProjectionConflict, project
+from consumer.main import AssignmentFence, _consume_batch
 from gateway.models import UsageEvent
 
 
@@ -29,7 +29,7 @@ def test_projection_and_replay(cost):
     client.get_item.return_value = {"Item": marker["Put"]["Item"]}
     project(client, "table", event)
     assert client.get_item.call_args.kwargs["ConsistentRead"]
-    with pytest.raises(ClientError):
+    with pytest.raises(ProjectionConflict):
         project(client, "table", event.model_copy(update={"model": "different"}))
 
 
@@ -49,10 +49,10 @@ def test_replays_marker_written_before_versioned_events():
 @pytest.mark.asyncio
 async def test_failed_projection_leaves_offset_uncommitted(monkeypatch):
     kafka = AsyncMock()
-    kafka.getmany.return_value = {"p": [SimpleNamespace(offset=3, value=usage(None).model_dump())]}
+    kafka.getmany.return_value = {"p": [SimpleNamespace(offset=3, value=usage(None).model_dump_json().encode())]}
     monkeypatch.setattr("consumer.main.handle_event", AsyncMock(side_effect=RuntimeError("unavailable")))
     with pytest.raises(RuntimeError):
-        await _consume_batch(kafka, asyncio.Event())
+        await _consume_batch(kafka, asyncio.Event(), AsyncMock(), "topic.dlq", AssignmentFence())
     kafka.commit.assert_not_awaited()
 
 

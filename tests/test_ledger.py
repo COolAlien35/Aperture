@@ -72,7 +72,7 @@ async def test_one_request_can_admit_and_reconcile_two_independent_attempts(ledg
 
     from boto3.dynamodb.types import TypeDeserializer
 
-    from consumer.handler import project
+    from consumer.handler import ProjectionConflict, project
     from gateway.budget.ledger import restore_hold
     from gateway.middleware.budget import budget_check_middleware
     from gateway.models import UsageEvent
@@ -137,7 +137,7 @@ async def test_one_request_can_admit_and_reconcile_two_independent_attempts(ledg
         assert event.request_id == request.state.request_id
         project(client, table, event)
         project(client, table, event)
-        with pytest.raises(ClientError):
+        with pytest.raises(ProjectionConflict):
             project(client, table, event.model_copy(update={"request_id": "other-request"}))
 
     rows = [
@@ -779,7 +779,8 @@ async def test_recovered_trace_reaches_offset_commit(ledger, monkeypatch):
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    from consumer.main import _consume_batch
+    import json
+    from consumer.main import AssignmentFence, _consume_batch
     from gateway import telemetry
     from reconciliation.main import run_once
     from relay.main import drain
@@ -803,13 +804,13 @@ async def test_recovered_trace_reaches_offset_commit(ledger, monkeypatch):
     await drain(client, "ledger", producer, stop)
     data = producer.send_and_wait.await_args.kwargs
     assert "traceparent" not in data["value"]
-    message = SimpleNamespace(offset=4, headers=data["headers"], value=data["value"])
+    message = SimpleNamespace(offset=4, headers=data["headers"], value=json.dumps(data["value"]).encode())
     consumer = AsyncMock()
     consumer.getmany.return_value = {"partition": [message]}
     consumer.commit.side_effect = lambda offsets: stop.set()
     monkeypatch.setattr("consumer.handler._client", lambda: client)
     monkeypatch.setenv("DYNAMODB_TABLE", "ledger")
-    await asyncio.wait_for(_consume_batch(consumer, stop), timeout=3)
+    await asyncio.wait_for(_consume_batch(consumer, stop, AsyncMock(), "topic.dlq", AssignmentFence()), timeout=3)
     consumer.commit.assert_awaited_once_with({"partition": 5})
     spans = {s.name: s for s in sink.get_finished_spans()}
     assert len({s.context.trace_id for s in spans.values()}) == 1

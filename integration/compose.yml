@@ -112,6 +112,7 @@ services:
       - ./request_limits.py:/app/request_limits.py:ro
       - ./stream_lifecycle.py:/app/stream_lifecycle.py:ro
       - ./recovery.py:/app/recovery.py:ro
+      - ./quarantine_probe.py:/app/quarantine_probe.py:ro
       - ./outages.py:/app/outages.py:ro
       - ./permissions.py:/app/permissions.py:ro
     command: ["python", "-m", "probe", "verify"]

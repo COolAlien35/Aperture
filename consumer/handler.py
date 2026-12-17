@@ -14,6 +14,10 @@ from botocore.exceptions import ClientError
 from gateway.models import UsageEvent, VERSIONED_USAGE_FIELDS
 
 
+class ProjectionConflict(ValueError):
+    """Durable evidence shows that another payload owns the immutable identity."""
+
+
 @lru_cache(maxsize=1)
 def _client():
     return boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
@@ -36,8 +40,14 @@ def _write(client, table, writes, marker, digest):
     except ClientError as exc:
         if exc.response["Error"]["Code"] != "TransactionCanceledException":
             raise
-        if _get(client, table, marker).get("digest") != {"S": digest}:
-            raise
+        existing = _get(client, table, marker).get("digest")
+        if existing == {"S": digest}:
+            return
+        if existing is not None:
+            raise ProjectionConflict(
+                "Immutable event conflicts with its projection"
+            ) from None
+        raise
 
 
 def _scope(event):
@@ -81,6 +91,8 @@ def _project_pending(
     }
     settled = _get(client, table, settled_key)
     if settled:
+        if "pricing_scope" in settled and settled["pricing_scope"] != {"S": scope}:
+            raise ProjectionConflict("Pending identity conflicts with settled usage")
         _write(
             client,
             table,
@@ -153,7 +165,7 @@ def project(client, table, event):
             return
         pending = _get(client, table, pending_key)
         if pending and pending.get("pricing_scope") != {"S": scope}:
-            raise ValueError("Settlement identity conflicts with pending usage")
+            raise ProjectionConflict("Settlement identity conflicts with pending usage")
 
     guard = {
         "TableName": table,
