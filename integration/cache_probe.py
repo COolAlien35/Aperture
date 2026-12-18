@@ -21,8 +21,8 @@ GATEWAY = "http://cache-gateway:8000"
 PATH = "/v1/chat/completions"
 
 
-async def run_mode(http, store, table, month, pairs, mode):
-    team = "cache-" + mode
+async def run_mode(http, store, table, month, pairs, mode, *, benchmark_team=None):
+    team = benchmark_team or "cache-" + mode
     other = team + "-other"
     seed(table, month, team, 200_000, None, key_count=1)
     seed(table, month, other, 200_000, None, key_count=1)
@@ -83,7 +83,10 @@ async def run_mode(http, store, table, month, pairs, mode):
         "redis_bytes_delta": space_after - space_before,
         "external_embedding_calls": 0,
     }
-    print(json.dumps(result, sort_keys=True), flush=True)
+    if benchmark_team is not None:
+        result["samples_ms"] = [round(ms, 3) for ms in timings]
+    else:
+        print(json.dumps(result, sort_keys=True), flush=True)
     return result
 
 

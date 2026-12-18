@@ -47,7 +47,9 @@ jobs:
             grep MemTotal /proc/meminfo
           } > .reports/benchmark/runner.log
           timeout 120 docker compose run --rm --no-deps probe python -m probe init
+          started=$(date +%s%3N)
           docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+          printf 'initial %d\n' "$(( $(date +%s%3N) - started ))" > .reports/benchmark/readiness-ms.txt
       - name: Repeat the original uncached smoke and ledger replay
         run: timeout 180 docker compose run --rm --no-deps probe | tee .reports/benchmark/smoke.log
       - name: Rehearse fixed workloads and audit every tenant
@@ -71,6 +73,16 @@ jobs:
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
           timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/benchmark/contention.log
+      - name: Replace each gateway and pause the relay during bounded traffic
+        if: env.PROFILE == 'matrix'
+        run: timeout 260 bash benchmarks/continuity.sh
+      - name: Race synchronized clients and compare the same labeled cache corpus
+        if: env.PROFILE == 'matrix'
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 cache-gateway
+          timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.scenarios comparisons | tee .reports/benchmark/comparisons.jsonl
+          docker compose stop cache-gateway
       - name: Verify Kafka outage, bounded admission and relay crash recovery
         if: env.PROFILE == 'matrix'
         shell: bash
