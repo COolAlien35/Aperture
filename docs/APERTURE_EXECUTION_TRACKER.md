@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P14.02.4 on codex/p14-release-validation (Codex, stacked on 84b22bd). No candidate selected or tag created.
-- **Review** · [Release checks and evidence](STAGING.md#p14024-release-validation). 166 offline cases passed. The read-only audit blocked unprotected main. All four environments remain missing or inaccessible. Live integration, infrastructure findings and cost approval remain open.
-- **Next item** · P16.01.1 benchmark rehearsal and invariant checks before P15. Keep Docker runs on hosted infrastructure.
+- **Date and state** · 2026-12-18, P16.01.1 on codex/p16-benchmark (Codex, stacked on 0219ebe). Hosted isolated Compose only.
+- **Review** · [Measured results and raw evidence](BENCHMARKS.md#hosted-results-on-18-december-2026). All 204 measured gateway requests reconciled on a129ecf. Incorrect charge rejected. GitHub protection, AWS approval, live adapters and IaC findings remain open.
+- **Next item** · P16.01.3 local matrix gaps and P16.02.1 audit coverage. P15 and P16.01.2 require staging authorization.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -372,7 +372,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 **Depends on** · P04, P09, P11 for P16.01.1. P15 for cloud runs and closure. **Spec** · §§11–13, 15–16. **Gate** · G9.
 
 - [ ] P16.01 Build a manually triggered benchmark workflow and reproducible mock-provider harness with versioned workloads and preset thresholds. Verify provider isolation, generator capacity, steady-state windows and machine-readable audit outputs.
-  - [ ] P16.01.1 Repeat the P00 baseline under comparable conditions. Run local smoke, rate/concurrency sweeps, SSE, contention and fault/drain profiles. Confirm the generator cannot reach live providers and prove a failed invariant fails the run.
+  - [x] P16.01.1 Repeat the P00 baseline under comparable conditions. Run local smoke, rate/concurrency sweeps, SSE, contention and fault/drain profiles. Confirm the generator cannot reach live providers and prove a failed invariant fails the run.
   - [ ] P16.01.2 Run the approved AWS matrix at 1, 2 and 4 replicas with comparable per-task resources and workloads. Record admitted successes, 402/429/5xx, failures, dropped iterations, peak in-flight, p50/p95/p99, TTFT, full SSE and gateway overhead. Fix the intended success, latency and resource envelope before the run.
   - [ ] P16.01.3 Map runs to B0–B10 in §13. Include cold start, rolling deployment, autoscaling, synchronized single-tenant pressure, duplicate replay, failure under load and matched cache runs. Reuse P11 and P15 measurements only for equivalent conditions. Restore the normal replica count after each scaling experiment.
 - [ ] P16.02 Publish measured throughput, latency, scaling, contention, cache and cost results.
@@ -380,7 +380,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [ ] P16.02.2 Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 
-**Phase note** · Record run IDs, raw data links, thresholds, independent audit and benchmark report here.
+**Phase note** · [P16.01.1 hosted rehearsal](BENCHMARKS.md) · [Matrix](https://github.com/COolAlien35/Aperture/actions/runs/50235733855), [CI](https://github.com/COolAlien35/Aperture/actions/runs/50235733921) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50235733816) passed on a129ecf. Shared-runner microbenchmarks only. AWS and sustained-load gates remain open.
 
 ## P17 — Rehearse disaster recovery and teardown
 
