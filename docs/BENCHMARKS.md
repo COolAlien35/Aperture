@@ -119,3 +119,89 @@ of project containers, networks and volumes.
 The observed peak was 10 active requests. The experiment did not test
 2,000 concurrent requests, 2,000 sustained successes per second, one million
 arrivals, gateway-only latency, cache savings or cloud scaling.
+
+## B0–B10 coverage
+
+The matrix runs the added [scenarios](../benchmarks/scenarios.py) on the same
+internal network after the v1 throughput cases. The Compose services share
+one GitHub runner. The hot-tenant, cache and replacement scenarios are
+separate workloads. Do not add them to throughput samples.
+
+| Case | Local coverage | Remaining work |
+|---|---|---|
+| B0 | Ten clients, response validation and accounting | Repeat on the selected release |
+| B1 | P00 smoke plus uncached warm trials | Pin comparable hardware for a performance claim |
+| B2 | Short two- and five-arrival-per-second windows | AWS one-replica ramp |
+| B3 | Two gateway containers for functional checks | AWS two- and four-replica ramp and efficiency |
+| B4 | No soak in this profile | One million arrivals with independent generator capacity checks |
+| B5 | Two active streams, client TTFT and full response time | Staged ramp to 2,000 active streams |
+| B6 | Three ten-key simultaneous races across two gateways | 2,000 synchronized attempts |
+| B7 | Duplicate event replay and crash after broker acknowledgement | Candidate-specific cloud replay and worker recovery |
+| B8 | Three matched passes per mode on the labeled evaluation corpus | Representative traffic, quality and infrastructure cost |
+| B9 | Pause the relay under traffic and check recovery, plus a separate Kafka outage | Cloud faults under sustained load |
+| B10 | Initial Compose readiness, idle requests, sequential same-image replacements | Timed cloud cold starts, deployment and autoscaling with replica restoration |
+
+### Scenario acceptance criteria
+
+* **B6** releases ten clients at one barrier, five per replica. Keep mock
+  responses pending until eight budget rejections arrive. Require two holds
+  totaling 540 nano-USD, two dispatches and two final charges of 41 nano-USD.
+* **B8** reuses the [P11 evaluation pairs](../benchmarks/datasets/glossary-v2.json)
+  in the same order. Each repetition and mode uses fresh tenant identities.
+  Check labeled hits, cross-tenant negatives, zero-cost hit records and the
+  full provider journal against the ledger of both tenants. Require fewer
+  calls in exact mode than off, fewer in semantic mode than exact and zero
+  false hits. Semantic mode includes exact hits. Compute call reduction from
+  total requests across three runs. Use pooled nearest-rank percentiles
+  from raw timings for comparison. The existing per-run cache probe also
+  records an interpolated p95. Synthetic tariff savings exclude infrastructure.
+* **B9** pauses the relay for at least three seconds during traffic. Confirm
+  pending outbox records while paused, then resume and require zero outstanding
+  capacity, matching reporting totals and no unexplained holds. The audit
+  timer measures the final check and polling after traffic ends.
+* **B10** times Compose startup through gateway health with dependencies
+  already running. The initial interval includes worker launch. A separate
+  three-second idle interval precedes traffic on both gateways. During each
+  replacement the probe explicitly directs traffic to the surviving peer.
+  Check container identities before, between and after replacements. This
+  measures planned client routing, not automatic balancing or in-flight drain.
+  Docker control stays on the runner. The probe reads only transition markers.
+
+Recompute the additional comparison, replica and ledger checks from the
+artifact directory using `python3 -m benchmarks.scenario_report DIRECTORY`.
+The reader requires comparisons.jsonl, continuity.jsonl and readiness-ms.txt.
+
+## Expanded matrix results
+
+[Hosted run 50246106385](https://github.com/COolAlien35/Aperture/actions/runs/50246106385)
+on `e86c53f` used a disposable four-vCPU runner. The [archive](evidence/p16/e86c53f/)
+contains the original reports and samples, with log extensions changed to
+.txt. The [scenario summary](evidence/p16/e86c53f/scenarios.json) was
+computed after download. From the repository root, reproduce it with
+`python3 -m benchmarks.scenario_report docs/evidence/p16/e86c53f`.
+Verify files with `shasum -a 256 -c SHA256SUMS` in the archive directory.
+
+[Three synchronized races](evidence/p16/e86c53f/comparisons.jsonl) admitted
+two clients and rejected eight per trial. Only six requests reached the
+provider across 30 attempts. Each trial held 540 nano-USD before release
+and settled 82 nano-USD. The separate Kafka drill [recovered in 24 seconds](evidence/p16/e86c53f/kafka-outage.txt)
+from restart through audited recovery.
+
+| Mode | Requests | Provider calls | Exact / semantic hits | Call reduction | Synthetic nano-USD | Client p95 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Off | 216 | 216 | 0 / 0 | 0% | 8,856 | 54.46 |
+| Exact | 216 | 198 | 18 / 0 | 8.33% | 8,118 | 57.38 |
+| Semantic | 216 | 168 | 18 / 30 | 22.22% | 6,888 | 40.28 |
+
+Semantic mode avoided 48 calls and 1,968 synthetic nano-USD. No false hits
+were observed. The 40% reduction target was missed by 17.78 percentage
+points. Repeating the same 36 pairs three times tests reproducibility
+without adding new labeled examples. These figures exclude Redis and CPU
+costs and cannot establish net production savings.
+
+[Initial readiness](evidence/p16/e86c53f/readiness-ms.txt) took 3.80 s.
+The two replacements took 4.55 s and 4.12 s. All [32 continuity requests](evidence/p16/e86c53f/continuity.jsonl)
+succeeded and reconciled, with a pooled client p95 of 153.31 ms. During
+the relay pause 13 events were pending. The final audit observed no
+remaining backlog or holds after 5.07 s of polling and verification.
+The stack was [removed](evidence/p16/e86c53f/cleanup.txt) after the drills.

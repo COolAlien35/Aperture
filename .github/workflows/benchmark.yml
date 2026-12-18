@@ -83,6 +83,9 @@ jobs:
           timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
             python -m benchmarks.scenarios comparisons | tee .reports/benchmark/comparisons.jsonl
           docker compose stop cache-gateway
+      - name: Validate comparison and recovery evidence
+        if: env.PROFILE == 'matrix'
+        run: python3 -m benchmarks.scenario_report .reports/benchmark | tee .reports/benchmark/scenarios.json
       - name: Verify Kafka outage, bounded admission and relay crash recovery
         if: env.PROFILE == 'matrix'
         shell: bash

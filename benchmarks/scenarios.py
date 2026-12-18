@@ -11,6 +11,7 @@ import httpx
 
 from benchmarks.rehearse import MOCK, JOURNAL, emit, isolated
 from benchmarks.report import require
+from benchmarks.scenario_report import check_race, verify_continuity
 from scripts.verify_ledger import read_rows, audit
 
 HOSTS = ("http://gateway:8000", "http://gateway-peer:8000")
@@ -89,16 +90,6 @@ async def send(http, key, index, start):
     )
 
 
-def check_race(samples, held, dispatches):
-    require(
-        len(samples) == 10
-        and sorted(s["status"] for s in samples) == [200] * 2 + [402] * 8,
-        "race outcome",
-    )
-    require(len({s["replica"] for s in samples}) == 2, "both replicas required")
-    require(held == (0, 540, 0) and dispatches == 2, "admission exceeded cap")
-
-
 async def race(http, table, month, repeat):
     from contention import seed, snapshot
 
@@ -164,27 +155,6 @@ async def cache(http, table, month):
                 emit(case="B8", repeat=repeat, **result, **checks)
                 calls.append(len(entries))
             require(calls[0] > calls[1] > calls[2], "cache ordering")
-
-
-def verify_continuity(samples):
-    for target in range(2):
-        old = samples["before"][target]["replica"]
-        new = samples["after"][target]["replica"]
-        require(new != old, "gateway was not replaced")
-        require(
-            samples["middle"][target]["replica"] == (new if target == 0 else old),
-            "unexpected replacement order",
-        )
-        during = samples[f"replace-{1 - target}"]
-        require(
-            during
-            and all(s["replica"] == (new if target == 0 else old) for s in during),
-            "survivor changed",
-        )
-    require(
-        all(s["status"] == 200 for group in samples.values() for s in group),
-        "lost request",
-    )
 
 
 async def continuity(http, table, month):
