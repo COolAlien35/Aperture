@@ -75,7 +75,7 @@ def main():
     try:
         issues = [
             f"{name}: {issue}"
-            for name in ("staging", "staging-publish", "staging-infra")
+            for name in ("staging", "staging-publish", "staging-infra", "release")
             for issue in audit(github, name)
         ]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):

@@ -10,6 +10,10 @@ from scripts.staging_contract import Target, check_candidate, check_plan, digest
 
 TARGET = Target("123456789012", "ap-south-1", "aperture/runtime", "aperture-staging")
 HEAD = "a" * 40
+RUNS = {
+    "CI": dict(workflow_id=10, id=11, attempt=1),
+    "Security": dict(workflow_id=20, id=21, attempt=1),
+}
 REGISTRY = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/aperture/runtime"
 
 
@@ -113,7 +117,7 @@ def rehearsal():
     )
     candidate = dict(
         sha=HEAD,
-        runs={"CI": run.copy(), "Security": run.copy()},
+        runs={name: run | ids for name, ids in RUNS.items()},
         platform="linux/amd64",
         registry_ref=REGISTRY + "@" + digest(manifest),
         tag_digest=None,
@@ -238,6 +242,7 @@ def operations(rehearsal):
         adapter.context.return_value = context
         adapter.lock.side_effect = lambda key: nullcontext() if key == LOCK else None
         adapter.main_sha.return_value = head
+        adapter.latest_runs.return_value = RUNS
         adapter.trust_policy.return_value = trust(target.account, operation)
         name = f"aperture-staging-{role}-fixture"
         adapter.identity.return_value = dict(
@@ -534,3 +539,24 @@ def test_exact_environment_subject_and_issuer(operation, name):
             issuer + ":sub": f"repo:COolAlien35/Aperture:environment:{name}",
         }
     }
+
+
+@pytest.mark.parametrize("operation", ["build", "deploy"])
+@pytest.mark.parametrize("phase", ["before", "during", "superseded"])
+def test_required_runs_before_selection_and_before_writes(operations, operation, phase):
+    adapter = operations(operation)
+    newer = RUNS | {"CI": RUNS["CI"] | {"attempt": 2}}
+    if phase == "before":
+        adapter.latest_runs.side_effect = ValueError("failed gate")
+    elif phase == "during":
+        adapter.latest_runs.side_effect = [RUNS, newer]
+    else:
+        adapter.latest_runs.return_value = newer
+    with pytest.raises(ValueError):
+        execute(adapter, operation)
+    if phase == "before":
+        adapter.build_and_test.assert_not_called()
+        adapter.candidate.assert_not_called()
+        adapter.identity.assert_not_called()
+    adapter.publish.assert_not_called()
+    adapter.update_services.assert_not_called()

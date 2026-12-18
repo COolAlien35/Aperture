@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P14.02.3 offline operations on codex/p14-staging-operations (Codex, stacked on c0c52f8). No AWS changes.
-- **Review** · [96 synthetic checks and operation boundaries](STAGING.md#p14023-staging-operations). Main remains unprotected and all three environments are missing or inaccessible. Live adapters, role installation, plan review and nine infrastructure findings remain open.
-- **Next item** · P14.02.4 protected release manifest validation and negative publication tests.
+- **Date and state** · 2026-12-18, P14.02.4 on codex/p14-release-validation (Codex, stacked on 84b22bd). No candidate selected or tag created.
+- **Review** · [Release checks and evidence](STAGING.md#p14024-release-validation). 166 offline cases passed. The read-only audit blocked unprotected main. All four environments remain missing or inaccessible. Live integration, infrastructure findings and cost approval remain open.
+- **Next item** · P16.01.1 benchmark rehearsal and invariant checks before P15. Keep Docker runs on hosted infrastructure.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -336,7 +336,7 @@ The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/
   - [ ] P14.02.2 Live review · Validate the calculator estimate and quotas and prepare a reviewed saved plan for the approved account, region and budget when access is available.
   - [x] P14.02.3 [Dry-run contracts](STAGING.md#p14023-staging-operations) for build, apply, deployment, rollback and cleanup with separate role identities, exact OIDC trust and rejection tests.
   - [ ] P14.02.3 Live integration · Provision protected identities after approval, implement credentialed adapters and verify end-to-end deployment, recovery and cleanup. The rehearsal uses fixtures only.
-  - [ ] P14.02.4 Implement protected release validation before candidate selection. Dry-run a valid manifest and verify missing evidence, stale checks, mismatched digests and conflicting tags block publication.
+  - [x] P14.02.4 [Release validation](STAGING.md#p14024-release-validation) before candidate selection and publication. Dry runs cover missing evidence, superseded attempts, wrong digests, conflicting tags and safe retries. P18 retains live approval and publication.
 - [ ] **Close P14** when IaC and workflows pass PR checks and the reviewed design defines provisioning, rollback and teardown. Apply authorization is recorded in P15.
 
 **Phase note** · 2026-12-17 · P14.01.1 and P14.01.4 · Codex · [Network design and boundaries](../infra/terraform/README.md). Hosted Terraform validation passed with mocked AWS on `68c2a1d`. Five Node fixtures exercise dashboard path handling. The branch defines two-zone routes, security groups, HTTPS ingress, CloudFront with private S3, empty secret containers and distinct task identities. Leave P14.01.1 open for scoped runtime policies against P14.01.2–3 ARNs. Live remote state bootstrap, IaC scanning, cost approval, real TLS and connectivity tests remain open. No live plan or apply.

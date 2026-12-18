@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from scripts.check_staging import REPOSITORY
+from scripts.release_checks import bind_runs
 from scripts.staging_contract import (
     check_candidate,
     check_context,
@@ -93,8 +94,11 @@ def run(adapter, operation, target, head):
         require(adapter.main_sha() == head, "main advanced")
         expected = trust(target.account, operation)
         require(adapter.trust_policy(role) == expected, "unexpected role trust")
+        if operation in ("build", "deploy"):
+            current_runs = adapter.latest_runs(head)
         if operation == "build":
             candidate, files = adapter.build_and_test(head)
+            bind_runs(candidate, current_runs)
             ref = check_image(
                 context, target, head, candidate, files, environment=environment
             )
@@ -117,6 +121,11 @@ def run(adapter, operation, target, head):
         if operation in ("apply", "cleanup"):
             return infrastructure(adapter, operation, target, head)
         if operation == "build":
+            require(
+                adapter.latest_runs(head) == current_runs
+                and adapter.main_sha() == head,
+                "checks changed before publication",
+            )
             if candidate["tag_digest"] is None:
                 adapter.publish(head, ref, files)
             require(adapter.resolve(head) == ref, "published digest mismatch")
@@ -142,6 +151,7 @@ def run(adapter, operation, target, head):
             return previous.image
 
         candidate, files = adapter.candidate()
+        bind_runs(candidate, current_runs)
         ref = check_candidate(context, target, head, candidate, files)
         require(
             adapter.resolve(head) == ref
@@ -160,7 +170,9 @@ def run(adapter, operation, target, head):
             "rendered release mismatch",
         )
         require(
-            adapter.main_sha() == head and adapter.current() == previous,
+            adapter.latest_runs(head) == current_runs
+            and adapter.main_sha() == head
+            and adapter.current() == previous,
             "stale deployment",
         )
         try:

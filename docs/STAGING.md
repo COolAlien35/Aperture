@@ -17,7 +17,7 @@ could not be checked. Both block deployment. The initial audit on 17 December
 1. An administrator enables the [main ruleset](CI.md#administrator-verification)
    and verifies blocked merges. The read-only audit checks the protected flag,
    which alone cannot prove review or required-check enforcement.
-2. Create `staging`, `staging-publish` and `staging-infra` explicitly before
+2. Create `staging`, `staging-publish`, `staging-infra` and `release` before
    any credentialed job references them. Require an independent reviewer and prevent self-review.
    Disable administrator bypass. Allow the branch `main` only, with no tags,
    using custom deployment branch policies. Treat an unavailable bypass
@@ -71,6 +71,72 @@ excluding shared and retained resources. Store the healthy predecessor and
 dashboard bytes durably before service updates. Process loss requires an
 external recovery path. Never infer a successful rollout from the rehearsal.
 The initial deployment needs a separately approved baseline.
+
+## P14.02.4 release validation
+
+Run `make test-staging-contract` for [synthetic release cases](../tests/test_release_contract.py)
+including a complete promotion, interrupted uploads, a completed retry and
+rejections. The read-only `make check-release-runs` uses the authenticated
+GitHub CLI. It stops on unprotected main, an API failure or a changed head.
+Its JSON result identifies the commit and checks. It grants no approval.
+
+### Before candidate selection
+
+Use [latest_runs](../scripts/release_checks.py) as the adapter's run reader.
+Resolve active workflow IDs by path. Query the newest main push for the exact
+SHA without filtering for success. Require completed successful jobs from
+that attempt, including both Python locks, both publishing CodeQL languages,
+both final gates, all 13 integration fault steps, cleanup and evidence upload.
+A partial rerun missing required jobs needs a full rerun. The reader rejects
+a truncated jobs response. Keep expected jobs and steps in sync with the
+workflows using the drift test.
+
+Build and deployment check the runs before retrieving a candidate. Record
+`workflow_id`, `id` and `attempt` under both CI and Security. Recheck after
+the build and before service updates. A superseding attempt invalidates the
+recorded selection even when both attempts passed. Archive signed evidence
+before short-lived CI artifacts expire. Successful upload steps alone cannot
+prove the contents of a release bundle.
+
+### Before P18 publication
+
+The [validator](../scripts/release_contract.py) only computes a decision. A
+trusted adapter must verify approvals, signatures, builder identity, target,
+registry bytes, existing tags and assets independently. Never use the submitted
+manifest itself as the source of these observations. Require the protected
+`release` environment, an approved manual operation and current main under
+the shared lock. The release environment has no staging AWS role.
+
+Approve the SHA-256 of the exact UTF-8 `release.json` bytes separately.
+Reject duplicate fields. Its top-level keys are `version` (stable vX.Y.Z),
+`sha`, `image` (full registry digest reference), `runs`, `assets` and `gates`.
+Each asset maps its logical name to a sha256-prefixed checksum. Include
+manifest, config and dashboard bytes alongside the evidence below. Each
+G0–G11 record requires approved=true, reviewer, ISO date, sha, image and
+an evidence map matching the listed asset checksums. Verify the independent
+reviews against the approved manifest hash.
+
+| Gate | Required asset names |
+|---|---|
+| G0 | baseline |
+| G1 | coverage, local |
+| G2 | security, sbom |
+| G3 | ledger |
+| G4 | faults, ledger |
+| G5 | cache |
+| G6 | staging, restore |
+| G7 | provenance, rollback |
+| G8 | observability |
+| G9 | benchmark, ledger |
+| G10 | documentation, notes |
+| G11 | disposition |
+
+A missing tag permits creation only for the approved SHA. An existing tag
+must resolve to it. Verify every existing asset byte for byte, including
+`release.json`. A retry lists only missing uploads. Unexpected or altered
+assets block publication. An empty pending list means no uploads are needed.
+The returned decision expires when the lock is released. Revalidate under
+the publication lock before any future write. No live publisher is installed.
 
 ## Credentialed workflow requirements for P14 and P15
 
