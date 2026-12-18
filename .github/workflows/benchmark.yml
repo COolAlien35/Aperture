@@ -54,6 +54,18 @@ jobs:
         run: |
           timeout 540 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
             python -m benchmarks.rehearse "$PROFILE" | tee .reports/benchmark/samples.jsonl
+      - name: Recompute results and reject incomplete or inconsistent reports
+        run: |
+          python3 -m benchmarks.report "$PROFILE" < .reports/benchmark/samples.jsonl | tee .reports/benchmark/summary.json
+      - name: Prove an altered settlement fails validation
+        run: |
+          jq -c 'if .case == "baseline-json" and .repeat == 1 then .audit.settled_nano += 1 else . end' \
+            .reports/benchmark/samples.jsonl > "$RUNNER_TEMP/wrong-charge.jsonl"
+          if python3 -m benchmarks.report "$PROFILE" < "$RUNNER_TEMP/wrong-charge.jsonl" 2> "$RUNNER_TEMP/rejection.log"; then
+            echo "Incorrect settlement was accepted"
+            exit 1
+          fi
+          grep -Fx 'ValueError: ledger mismatch' "$RUNNER_TEMP/rejection.log" | tee .reports/benchmark/negative-control.log
       - name: Check two-replica budget contention
         if: env.PROFILE == 'matrix'
         run: |

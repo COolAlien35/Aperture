@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import math
 import os
 import sys
 import time
@@ -11,21 +10,13 @@ from datetime import datetime, timezone
 
 import httpx
 
+from benchmarks.workload import BASELINE, SWEEPS, DIRECT_CASE, distribution
 from scripts.verify_ledger import audit, read_rows
 
 GATEWAY = "http://gateway:8000/v1/chat/completions"
 MOCK = "http://mock:8080"
 JOURNAL = MOCK + "/attempts"
 DIRECT = MOCK + "/v1/messages"
-# name, requests, maximum concurrent, arrivals/sec (zero means closed-loop), SSE
-SWEEPS = (
-    ("smoke10", 10, 10, 0, False),
-    ("rate2", 8, 8, 2, False),
-    ("rate5", 20, 8, 5, False),
-    ("clients1", 12, 1, 0, False),
-    ("clients4", 12, 4, 0, False),
-    ("streams2", 4, 2, 0, True),
-)
 
 
 def isolated(env):
@@ -61,18 +52,6 @@ async def allow_fixture(request):
 
 def emit(**data):
     print(json.dumps(data, allow_nan=False), flush=True)
-
-
-def distribution(values):
-    ordered = sorted(values)
-    return (
-        {
-            f"p{q}": round(ordered[math.ceil(len(ordered) * q / 100) - 1], 3)
-            for q in (50, 95, 99)
-        }
-        if ordered
-        else {}
-    )
 
 
 async def complete(http, token, stream):
@@ -289,20 +268,15 @@ async def main(profile):
         event_hooks={"request": [allow_fixture]},
     ) as http:
         for repeat in range(1, 4):
-            for stream in (False, True):
-                await run_case(
-                    http,
-                    table,
-                    ("baseline-sse" if stream else "baseline-json", 1, 1, 0, stream),
-                    repeat,
-                )
+            for case in BASELINE:
+                await run_case(http, table, case, repeat)
         if profile == "matrix":
             for repeat in range(1, 4):
                 for case in SWEEPS:
                     await run_case(http, table, case, repeat)
             # Direct probes bypass the gateway and must follow all journal snapshots.
             for repeat in range(1, 4):
-                direct = await load(40, 4, 0, lambda _: direct_sample(http))
+                direct = await load(*DIRECT_CASE[1:4], lambda _: direct_sample(http))
                 emit(case="direct-mock", repeat=repeat, **direct)
                 if direct["errors"] or direct["success_rps"] < 5:
                     raise RuntimeError("insufficient direct mock throughput")
