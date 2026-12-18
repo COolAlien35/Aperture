@@ -1,0 +1,100 @@
+name: Mock benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Fixed isolated mock workload
+        type: choice
+        options: [smoke, matrix]
+        default: smoke
+  push:
+    branches: ["codex/**"]
+    paths: ["benchmarks/**", ".github/workflows/benchmark.yml", "tests/test_benchmark.py"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  benchmark:
+    name: Isolated mock rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: integration/compose.yml
+      COMPOSE_PROJECT_NAME: bench-${{ github.run_id }}-${{ github.run_attempt }}
+      PROFILE: ${{ inputs.profile || 'matrix' }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build and confirm internal networking
+        run: |
+          case "$PROFILE" in smoke|matrix) ;; *) exit 1 ;; esac
+          mkdir -p .reports/benchmark
+          docker compose build gateway
+          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock
+          test "$(docker network inspect --format '{{.Internal}}' "${COMPOSE_PROJECT_NAME}_default")" = true
+          {
+            echo "$GITHUB_SHA"
+            docker image inspect aperture-integration:local --format '{{.Id}}'
+            docker compose config --images
+            nproc
+            grep MemTotal /proc/meminfo
+          } > .reports/benchmark/runner.log
+          timeout 120 docker compose run --rm --no-deps probe python -m probe init
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+      - name: Repeat the original uncached smoke and ledger replay
+        run: timeout 180 docker compose run --rm --no-deps probe | tee .reports/benchmark/smoke.log
+      - name: Rehearse fixed workloads and audit every tenant
+        run: |
+          timeout 540 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.rehearse "$PROFILE" | tee .reports/benchmark/samples.jsonl
+      - name: Check two-replica budget contention
+        if: env.PROFILE == 'matrix'
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
+          timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/benchmark/contention.log
+      - name: Verify Kafka outage, bounded admission and relay crash recovery
+        if: env.PROFILE == 'matrix'
+        shell: bash
+        env:
+          APERTURE_OUTBOX_MAX_PENDING: 2
+        run: |
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
+          docker compose stop relay consumer kafka
+          timeout 45 docker compose run --rm --no-deps probe python -m outages kafka-offline | tee .reports/benchmark/kafka-outage.log
+          restart_started=$SECONDS
+          docker compose up -d --no-recreate --wait --wait-timeout 75 kafka
+          crash_code=0
+          timeout 30 docker compose run --rm --no-deps probe python -m outages relay-crash | tee -a .reports/benchmark/kafka-outage.log || crash_code=$?
+          test "$crash_code" -eq 87
+          docker compose start relay consumer
+          timeout 95 docker compose run --rm --no-deps probe python -m outages kafka-recovered | tee -a .reports/benchmark/kafka-outage.log
+          printf 'Kafka restart through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/benchmark/kafka-outage.log
+      - name: Remove disposable stack and volumes
+        if: always()
+        run: |
+          mkdir -p .reports/benchmark
+          docker compose down --volumes --remove-orphans --timeout 15
+          filter="label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+          for kind in container network volume; do
+            options=(-q --filter "$filter")
+            if [[ "$kind" == container ]]; then options+=(-a); fi
+            remaining=$(docker "$kind" ls "${options[@]}")
+            test -z "$remaining"
+          done
+          echo "Project containers, networks and volumes removed" > .reports/benchmark/cleanup.log
+      - name: Save sanitized benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-benchmark-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/benchmark/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
