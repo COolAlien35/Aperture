@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P17.01.2 offline rehearsal on codex/p17-runbook-rehearsal, stacked on 1ddc7c6.
-- **Review** · [Incident runbooks](INCIDENT_RUNBOOKS.md). All 27 offline checks passed across seven drills. Real interruption and recovery point measurements remain open.
-- **Next item** · P18.01 evidence inventory before teardown. P15–17 cloud work still requires an approved environment and scope.
+- **Date and state** · 2026-12-19, P18.01 source documentation and historical evidence inventory on codex/p18-evidence-inventory, stacked on 43ece25.
+- **Review** · [Gate inventory](RELEASE_EVIDENCE.md). Six archives verified, including four accounting profiles. Updated README, SDK example and architecture diagrams. No candidate selected.
+- **Next item** · P18.01.1 contributor and release-readiness review. Confirm PR attribution and license terms with owners. Candidate evidence, deployed checks and cleanup remain open.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -405,6 +405,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 **Depends on** · Draft early. P16 and P17.01 for P18.01, then P17.02 before P18.02. **Spec** · §§14–18. **Gates** · G0–G11.
 
 - [ ] P18.01 Merge source documentation before P15.00 and finalize the external evidence bundle after measurements. Finish README, architecture/sequence/schema diagrams, API and SDK examples, testing, security, deployment, monitoring, performance, disaster recovery, costs and cleanup documentation.
+  - [x] P18.01 [Source guide](../README.md), [architecture](ARCHITECTURE.md) and [historical evidence inventory](RELEASE_EVIDENCE.md) prepared for review.
   - [ ] P18.01.1 Review contributor-specific PR links, attribution/licensing, changelog, known limits, measured performance claims and sanitized demo.
   - [ ] P18.01.2 Archive all live evidence before cleanup. Link the candidate SHA and digest to CI/coverage, benchmarks, fault timelines, ledger audit, staging, rollback and restore. Verify access and checksums, and reserve the cleanup entry for P18.02.
 - [ ] P18.02 Append P17 cleanup or retention proof. Verify P00–P17 closures and G0–G11 against the candidate with team review. Keep final results and signatures in the release evidence bundle so tracking updates do not move the tag target. If the candidate changes, invalidate superseded evidence and repeat candidate checks and applicable deployment, benchmark, recovery and cleanup steps before signing.

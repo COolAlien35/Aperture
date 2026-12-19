@@ -1,0 +1,35 @@
+"""Recompute the six historical P16 archives from a trusted repository root."""
+
+from pathlib import Path
+
+from benchmarks.archive import EARLY, EXPANDED, validate
+from scripts.performance_report import REVISION, RUN
+
+ROOT = Path("docs/evidence/p16")
+AUDIT = "89c3a3581688cf175fffa9c82477d1046e42b95b"
+AUDIT_RUN = (
+    "https://github.com/COolAlien35/Aperture/actions/runs/50443871826/attempts/1"
+)
+
+
+def inventory(root=ROOT):
+    expected = {rev[:7]: (rev, "matrix", None) for rev in (EARLY, EXPANDED)}
+    for rev, run in ((AUDIT, AUDIT_RUN), (REVISION, RUN)):
+        for profile in ("smoke", "matrix"):
+            expected[f"{rev[:7]}/{profile}"] = (rev, profile, run)
+
+    found = {p.parent.relative_to(root).as_posix() for p in root.rglob("SHA256SUMS")}
+    if found != expected.keys():
+        raise ValueError(
+            f"Archive inventory mismatch: {sorted(found ^ expected.keys())}"
+        )
+    rows = []
+    for path, (revision, profile, run) in expected.items():
+        result = validate(root / path, profile, revision, run)
+        scope = result.get("scope", "accounting")
+        rows.append(f"{path}  {profile}  {scope}")
+    return rows
+
+
+if __name__ == "__main__":
+    print("\n".join(inventory()))
