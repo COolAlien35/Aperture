@@ -21,13 +21,17 @@ defaults:
 
 jobs:
   benchmark:
-    name: Isolated mock rehearsal
+    name: Isolated mock rehearsal (${{ matrix.profile }})
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(github.event_name == 'push' && '["smoke","matrix"]' || inputs.profile == 'matrix' && '["matrix"]' || '["smoke"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       COMPOSE_FILE: integration/compose.yml
       COMPOSE_PROJECT_NAME: bench-${{ github.run_id }}-${{ github.run_attempt }}
-      PROFILE: ${{ inputs.profile || 'matrix' }}
+      PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -103,6 +107,11 @@ jobs:
           docker compose start relay consumer
           timeout 95 docker compose run --rm --no-deps probe python -m outages kafka-recovered | tee -a .reports/benchmark/kafka-outage.log
           printf 'Kafka restart through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/benchmark/kafka-outage.log
+      - name: Export sanitized fixture records and reconcile against provider dispatches
+        run: |
+          timeout 120 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.snapshot "$GITHUB_SHA" | gzip -n > .reports/benchmark/ledger.json.gz
+          python3 -m benchmarks.accounting .reports/benchmark "$PROFILE" "$GITHUB_SHA" | tee .reports/benchmark/accounting.json
       - name: Remove disposable stack and volumes
         if: always()
         run: |
@@ -116,11 +125,17 @@ jobs:
             test -z "$remaining"
           done
           echo "Project containers, networks and volumes removed" > .reports/benchmark/cleanup.log
+      - name: Bind evidence to the completed run
+        working-directory: .reports/benchmark
+        run: |
+          printf '%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" > run.txt
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - name: Save sanitized benchmark evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: aperture-benchmark-${{ github.sha }}-${{ github.run_attempt }}
+          name: aperture-benchmark-${{ matrix.profile }}-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/benchmark/
           if-no-files-found: error
           include-hidden-files: true
