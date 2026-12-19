@@ -37,7 +37,7 @@ def expected(pairs, mode, threshold):
     return outcomes
 
 
-def summarize(rows):
+def validated_groups(rows):
     corpus = CORPUS.read_bytes()
     if (
         hashlib.sha256(corpus).hexdigest()
@@ -80,6 +80,10 @@ def summarize(rows):
             if not math.isclose(value, row[name], rel_tol=0, abs_tol=0.006):
                 raise ValueError("Inconsistent trial timing")
         groups[threshold or mode].append(row)
+    return groups
+
+
+def render(groups):
     output = []
     for name, trials in groups.items():
         samples = [v for row in trials for v in row["samples_ms"]]
@@ -93,14 +97,22 @@ def summarize(rows):
     return "\n".join(output)
 
 
-def archived_report():
+def summarize(rows):
+    return render(validated_groups(rows))
+
+
+def archived_groups():
     raw = RAW.read_bytes()
     if (
         hashlib.sha256(raw).hexdigest()
         != "8c9e14f104f853bf0869559efe5aa5415da95ccf23cbf0017ee441e6ed5cd863"
     ):
         raise ValueError("Changed P11 sweep artifact")
-    return summarize(json.loads(line) for line in raw.splitlines())
+    return validated_groups(json.loads(line) for line in raw.splitlines())
+
+
+def archived_report():
+    return render(archived_groups())
 
 
 if __name__ == "__main__":

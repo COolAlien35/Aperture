@@ -138,6 +138,8 @@ Their p95 ranges overlap. The data cannot establish a latency advantage
 for either threshold. These client timings include the provider and cannot
 be compared directly to the [gateway overhead target](PERFORMANCE.md).
 
+See [cost sensitivity and break-even calculations](CACHE_COST.md) for modeled net savings versus off and exact caching.
+
 ## Historical version 1 baseline
 
 The glossary-en-v1 matcher accepts ten computing concepts and four English question forms. A fixed sparse vector gives the concept weight 4 and the question form weight 1. Matching requires the same concept, tenant, key, role, model, policy version and generation options. Redis stores one signed candidate per compatible group. Cosine similarity is 1 for the same form or 16/17 across forms. A higher threshold trades coverage for stricter phrasing.

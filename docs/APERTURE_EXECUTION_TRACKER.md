@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P11.02.1 hosted threshold measurements on codex/p11-rotated-thresholds, stacked on 29ef44c. Adapted the separate cd73f1f sweep.
-- **Review** · [Rotated sweep](CACHE_EVALUATION.md#rotated-hosted-sweep--19-december-2026). Three trials, 1,080 requests, zero observed false hits. Keep 0.94 pending independent review.
-- **Next item** · P11.02.2 offline cost sensitivity and break-even analysis. Independent labels, approved precision target and representative operating costs remain open.
+- **Date and state** · 2026-12-19, P11.02.2 cost sensitivity on codex/p11-cache-economics, stacked on a2fd6a3.
+- **Review** · [Break-even results](CACHE_COST.md). The 0.94 fixture saved 1,968 nano-USD versus off and 1,230 versus exact before incremental costs. Net scenarios are illustrative.
+- **Next item** · Prepare the P11.02 independent label review and acceptance workflow. Human decisions and representative deployment costs remain open.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -270,7 +270,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [ ] P11.02 Build a human-reviewed corpus with separate tuning and evaluation splits and hard negatives.
   - [x] P11.02.1 Report sample size, exact and semantic hit rates, precision, false hits, coverage and latency across three thresholds against the preliminary 98% precision target.
   - [ ] P11.02.1 Obtain independent corpus review and agree the acceptance threshold before confirmatory evaluation.
-  - [ ] P11.02.2 Run a matched uncached baseline and publish provider call reduction and net cost including matching/embedding and infrastructure. Verify zero cross-tenant or incompatible hits in the test suite.
+  - [x] P11.02.2 Matched mock baseline, provider call reduction, [cost sensitivity](CACHE_COST.md) and isolation tests.
+  - [ ] P11.02.2 Measure representative net savings with actual avoided charges and incremental matching, embedding, storage and infrastructure costs.
 - [ ] **Close P11** when the agreed quality threshold and isolation tests pass and measurements with methodology, cost and limitations are published.
 
 **Phase note** · 2026-12-17, the gateway uses the 20-concept `glossary-en-v2` local embedding and a bounded Redis index with up to five independently expiring phrasings per compatible group. The unit suite compares the sparse matcher with exhaustive dense cosine and exercises cache isolation and safe bypass. All 372 local Python tests and 27 PR checks passed. GitHub recorded no independent reviewer approval. [PR #43](https://github.com/COolAlien35/Aperture/pull/43) · [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/49984826316) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/49984826260)
