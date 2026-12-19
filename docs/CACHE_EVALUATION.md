@@ -69,12 +69,74 @@ matching and infrastructure costs total at most 656 nano-USD over off, or
 savings, use the actual avoided provider charges and subtract incremental
 Redis, gateway compute for matching and embedding, and audit storage costs
 on a representative workload. The hosted run measured no managed-service
-charges. Hosted latency across thresholds and deployment net savings remain
-open.
+charges.
+
+## Hosted threshold sweep
+
+[Run 50079644270](https://github.com/COolAlien35/Aperture/actions/runs/50079644270/job/154396570460)
+at `f741eb5` replayed 72 requests per row in the order shown. Each row
+used distinct tenants. Compose recreated the cache gateway when the
+threshold changed. The probe checked provider calls against settled
+attempts, fixture spend and zero-cost hit audits. No false hits occurred.
+
+| Mode | Calls | Exact hits | Semantic hits | Median ms | p95 ms | Mock nano-USD |
+|---|---:|---:|---:|---:|---:|---:|
+| Off | 72 | 0 | 0 | 29.96 | 42.55 | 2952 |
+| Exact | 66 | 6 | 0 | 29.68 | 84.28 | 2706 |
+| Semantic 0.94 | 56 | 6 | 10 | 28.41 | 78.14 | 2296 |
+| Semantic 0.90 | 56 | 6 | 10 | 27.46 | 33.53 | 2296 |
+| Semantic 0.98 | 65 | 6 | 1 | 26.26 | 34.01 | 2665 |
+
+The 0.90 and 0.94 runs saved the same 16 calls. At 0.98 the workload
+saved seven. A single fixed-order run cannot separate threshold effects
+from warm-up and runner variability. Keep 0.94 pending independent label
+review and representative net cost measurements.
 
 The default meets the observed precision target for this synthetic sample.
 Independent human review of the v2 corpus remains open. The measured corpus
 has SHA-256 `2de895b7c13cb72ae7d24c2c84fa26a5b9486b9fe4079ba07162f055fe676206`.
+
+## Rotated hosted sweep · 19 December 2026
+
+The [integration job](https://github.com/COolAlien35/Aperture/actions/runs/50474842413/job/155743817867)
+at `9160ada` extended the [earlier sweep](https://github.com/COolAlien35/Aperture/commit/cd73f1f).
+Each of three trials began with cache off and exact mode. Semantic thresholds
+rotated through 0.94, 0.90, 0.98, advancing one position each trial.
+The [overlay](../integration/cache-sweep.yml) recreated the gateway for each
+threshold. CI checked its configured threshold before replay. Each mode used
+fresh tenants and each pair used fresh credentials. The first threshold shared
+a warm gateway with the controls once per threshold. Gateway order, shared
+runner load and service warm-up can still affect comparisons.
+
+Run `python3 -m scripts.cache_sweep` from the repository root to verify the
+[15 raw rows](evidence/p11/cache-probe.jsonl), corpus digest, trial order,
+labeled outcomes, timings, provider calls and charges. The probe checked
+settled attempts and free-hit audit rows against the mock request count.
+The table pools 216 client observations per mode including seeds and misses.
+Percentiles use nearest rank in milliseconds. The range uses the three
+individual nearest-rank p95 values. The raw probe's interpolated trial p95
+is verified separately.
+
+| Mode or threshold | Requests | Calls | Reduction vs off | p50 ms | p95 ms | p99 ms | Trial p95 range ms | Mock nano-USD |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| off | 216 | 216 | 0.00% | 24.927 | 39.562 | 124.679 | 35.797–42.99 | 8856 |
+| exact | 216 | 198 | 8.33% | 26.495 | 49.248 | 57.033 | 31.709–55.844 | 8118 |
+| 0.90 | 216 | 168 | 22.22% | 24.515 | 42.55 | 93.48 | 29.783–43.984 | 6888 |
+| 0.94 | 216 | 168 | 22.22% | 23.619 | 51.53 | 112.498 | 35.528–58.818 | 6888 |
+| 0.98 | 216 | 195 | 9.72% | 27.264 | 46.056 | 119.503 | 40.578–47.481 | 7995 |
+
+Across 1,080 requests there were 945 paid calls, 135 free hits and zero
+observed false hits, including on cross-tenant negatives. At both 0.90 and
+0.94 each trial produced six exact and ten semantic hits. At 0.98 it produced
+six exact and one semantic hit. These repeat the 36 labeled pairs above.
+They add timing observations without expanding the independent quality sample.
+
+Keep 0.94. Its 48 avoided calls saved 1,968 synthetic nano-USD across three
+trials versus off. The 40% reduction target remains unmet. Same-concept
+phrasing variants score 16/17, so 0.90 and 0.94 made identical decisions.
+Their p95 ranges overlap. The data cannot establish a latency advantage
+for either threshold. These client timings include the provider and cannot
+be compared directly to the [gateway overhead target](PERFORMANCE.md).
 
 ## Historical version 1 baseline
 
