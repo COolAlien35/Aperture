@@ -60,3 +60,46 @@ python3 -m scripts.evidence_bundle verify "$BUNDLE" "$INDEX" \
 Record the printed sha256-prefixed digest separately in an approved review channel. An independent reviewer must retrieve the stored copy and use that separately retained digest as EXPECTED. Verify access, report contents, signatures and retention before cleanup. A changed attempt, candidate or asset requires fresh evidence review.
 
 Keep the pre-cleanup snapshot intact. Add disposition to a separate final copy after P17 cleanup or approved retention. The offline index deliberately lacks gate approvals and release authority. Use the [release contract](STAGING.md) under the shared lock for current workflow, registry, provenance and reviewer checks. No command above deploys, uploads, tags or authorizes teardown.
+
+## Final disposition and gate review
+
+Run `python3 -m scripts.disposition` at the repository root to list open P00–P17 closures and G0–G11 checkboxes. It exits nonzero for open prerequisites, duplicate rows or missing rows. P18 closure itself follows publication. The tracker is a planning aid. The [release decision](../scripts/release_contract.py) separately requires independent review of all 18 preceding phases and all 12 gates for the approved manifest digest.
+
+For the final copy, preserve every indexed file byte for byte and add one UTF-8 JSON file named `disposition`. The following values are synthetic. Use actual candidate identifiers, scoped resource IDs and reviewed cost records. Include global services and items pending deletion in the inventory. Redact secrets before assembly.
+
+```json
+{
+  "sha": "<candidate commit>",
+  "image": "<immutable image reference>",
+  "account": "<target account>",
+  "region": "<target region>",
+  "index_digest": "<separately retained pre-cleanup index digest>",
+  "started_utc": "2026-12-20T10:00:00Z",
+  "finished_utc": "2026-12-20T11:00:00Z",
+  "removed": ["fixture-service"],
+  "retained": {
+    "fixture-backup": {
+      "owner": "example-team",
+      "monthly_budget_usd_cents": 200,
+      "review_date": "2027-01-10"
+    }
+  },
+  "posted_cost_usd_cents": 100,
+  "billing_owner": "example-team",
+  "billing_review": "2026-12-27"
+}
+```
+
+Record monetary amounts in whole USD cents. Each retained ID needs an approved monthly budget, a named owner and a future review date. After full teardown use an empty retained object. Keep the posted charges, billing owner and future billing check even if the final inventory is empty. Reconcile delayed charges before closing the billing follow-up. If a review date passes before publication, refresh the evidence and approvals.
+
+### Independent observations
+
+The following adapter methods are offline contracts exercised with fixtures. The credentialed integration and team reviews remain open. Their inputs must come from independently verified records under the staging lock.
+
+| Method | Required observation |
+|---|---|
+| `verified_phase_closures(approved_hash)` | Exact P00 through P17 mapping with each phase independently confirmed for the approved candidate |
+| `verified_archive(approved_hash)` | Original index bytes after independent retrieval and [bundle verification](#pre-cleanup-candidate-index) |
+| `disposition_observations(approved_hash, target)` | Separately retained index_digest, before and after ID lists, approved_removals list, approved_retention mapping and posted_cost_usd_cents from billing |
+
+The approved removals and observed survivors must form an exact, disjoint partition of the original scoped inventory. Compare retained policies to the approved list. Stop on unknown resources or missing evidence and reconcile under the [cleanup plan](STAGING_PLAN.md#recovery-and-cleanup). The archive capture must precede or coincide with cleanup start, and G11 review must be dated on or after completion. A changed pre-cleanup asset or workflow attempt invalidates the candidate comparison.

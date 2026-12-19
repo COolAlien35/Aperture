@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
+from scripts.disposition import PHASES
 from scripts.check_staging import REPOSITORY
 from scripts.release_checks import FAULTS, JOBS, WORKFLOWS, latest_runs
 from scripts.release_contract import ASSETS, GATES, validate
@@ -140,6 +141,33 @@ def promotion(rehearsal):
     files.update({name: name.encode() for name in ASSETS - files.keys()})
     image = candidate["registry_ref"]
     candidate["tag_digest"] = digest(files["manifest"])
+    index = dict(
+        scope="offline-pre-cleanup-v1",
+        repository=REPOSITORY,
+        pending=["disposition"],
+        capture=dict(sha=HEAD, image=image, runs=RUNS, utc="2026-12-17T10:00:00Z"),
+        assets={k: digest(v) for k, v in files.items() if k != "disposition"},
+    )
+    archive = json.dumps(index).encode()
+    disposition = dict(
+        sha=HEAD,
+        image=image,
+        account=TARGET.account,
+        region=TARGET.region,
+        index_digest=digest(archive),
+        started_utc="2026-12-17T11:00:00Z",
+        finished_utc="2026-12-17T11:15:00Z",
+        removed=["gateway"],
+        retained={
+            "backup": dict(
+                owner="ops", monthly_budget_usd_cents=200, review_date="2027-01-01"
+            )
+        },
+        billing_owner="ops",
+        billing_review="2026-12-23",
+        posted_cost_usd_cents=100,
+    )
+    files["disposition"] = json.dumps(disposition).encode()
     assets = {key: digest(data) for key, data in files.items()}
     gates = {
         key: dict(
@@ -161,6 +189,16 @@ def promotion(rehearsal):
         gates=gates,
     )
     adapter = Mock()
+    adapter.verified_phase_closures.return_value = dict.fromkeys(PHASES, True)
+    adapter.verified_archive.return_value = archive
+    adapter.disposition_observations.return_value = dict(
+        index_digest=digest(archive),
+        before=["gateway", "backup"],
+        after=["backup"],
+        approved_removals=["gateway"],
+        approved_retention=disposition["retained"],
+        posted_cost_usd_cents=100,
+    )
     adapter.lock.side_effect = (
         lambda key: nullcontext() if key == "aperture-staging-mutations" else None
     )
@@ -311,3 +349,128 @@ def test_live_audit_rechecks_protection_and_current_head(pages):
             if key == "branches/main"
             else pages[key]
         )
+
+
+@pytest.mark.parametrize("phase", PHASES)
+def test_open_phase_blocks_release(promotion, phase):
+    adapter, _, _ = promotion
+    adapter.verified_phase_closures.return_value[phase] = False
+    with pytest.raises(ValueError, match="phase closure"):
+        validate(adapter, TARGET, HEAD)
+
+
+def replace_disposition(promotion, record):
+    """Update every checksum and signature fixture so semantic checks must reject it."""
+    adapter, manifest, files = promotion
+    files["disposition"] = json.dumps(record).encode()
+    checksum = digest(files["disposition"])
+    manifest["assets"]["disposition"] = checksum
+    manifest["gates"]["G11"]["evidence"]["disposition"] = checksum
+    adapter.verified_reviews.return_value = copy.deepcopy(manifest["gates"])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"account": "000000000000"},
+        {"region": "us-east-1"},
+        {"sha": "b" * 40},
+        {"image": "other"},
+        {"removed": ["gateway", "gateway"]},
+        {"removed": []},
+        {"removed": ["backup"]},
+        {"finished_utc": "2026-12-16T11:00:00Z"},
+        {"started_utc": "2026-12-17T09:00:00Z"},
+        {"finished_utc": "2026-12-18T12:00:00Z"},
+        {"billing_owner": " "},
+        {"billing_review": "2026-12-18"},
+        {"posted_cost_usd_cents": False},
+        {"posted_cost_usd_cents": 101},
+        {"retained": {}},
+        {"index_digest": digest(b"other")},
+    ],
+)
+def test_rehashed_invalid_disposition(promotion, change):
+    adapter, _, files = promotion
+    replace_disposition(promotion, json.loads(files["disposition"]) | change)
+    with pytest.raises(ValueError):
+        validate(adapter, TARGET, HEAD)
+
+
+@pytest.mark.parametrize(
+    "problem", ["unexpected", "unapproved", "missing", "archive", "ledger", "rerun"]
+)
+def test_inconsistent_external_observations(promotion, problem):
+    adapter, _, files = promotion
+    observations = adapter.disposition_observations.return_value
+    if problem == "unexpected":
+        observations["after"].append("unlisted")
+    elif problem == "unapproved":
+        observations["approved_retention"]["backup"]["monthly_budget_usd_cents"] = 1
+    elif problem == "missing":
+        observations["before"].append("missing")
+    elif problem == "archive":
+        adapter.verified_archive.return_value += b" "
+    else:
+        index = json.loads(adapter.verified_archive.return_value)
+        if problem == "ledger":
+            index["assets"]["ledger"] = digest(b"other")
+        else:
+            index["capture"]["runs"]["CI"]["attempt"] += 1
+        raw = json.dumps(index).encode()
+        adapter.verified_archive.return_value = raw
+        observations["index_digest"] = digest(raw)
+        replace_disposition(
+            promotion, json.loads(files["disposition"]) | {"index_digest": digest(raw)}
+        )
+    with pytest.raises(ValueError):
+        validate(adapter, TARGET, HEAD)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"monthly_budget_usd_cents": -1},
+        {"monthly_budget_usd_cents": True},
+        {"review_date": "2026-12-17"},
+        {"owner": " "},
+    ],
+)
+def test_incomplete_retention_even_when_approved(promotion, change):
+    adapter, _, files = promotion
+    report = json.loads(files["disposition"])
+    report["retained"]["backup"].update(change)
+    adapter.disposition_observations.return_value["approved_retention"] = report[
+        "retained"
+    ]
+    replace_disposition(promotion, report)
+    with pytest.raises(ValueError, match="retention policy"):
+        validate(adapter, TARGET, HEAD)
+
+
+def test_complete_removal_still_requires_billing_review(promotion):
+    adapter, _, files = promotion
+    report = json.loads(files["disposition"])
+    report.update(removed=["gateway", "backup"], retained={})
+    adapter.disposition_observations.return_value.update(
+        after=[], approved_removals=report["removed"], approved_retention={}
+    )
+    replace_disposition(promotion, report)
+    assert validate(adapter, TARGET, HEAD)["create_tag"]
+    del report["billing_review"]
+    replace_disposition(promotion, report)
+    with pytest.raises(ValueError, match="disposition fields"):
+        validate(adapter, TARGET, HEAD)
+
+
+def test_tracker_inventory():
+    from scripts.disposition import tracker_review
+
+    text = Path("docs/APERTURE_EXECUTION_TRACKER.md").read_text()
+    tracker_review(text, GATES)
+    with pytest.raises(ValueError, match="tracker rows"):
+        tracker_review(text + "\n- [x] G0 duplicate", GATES)
+    with pytest.raises(ValueError, match="tracker rows"):
+        tracker_review(text.replace("**Close P17**", ""), GATES)
+    assert not tracker_review(text.replace("- [ ]", "- [x]"), GATES)
+    assert tracker_review(text.replace("- [x]", "- [ ]"), GATES) == [*PHASES, *GATES]

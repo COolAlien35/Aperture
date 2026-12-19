@@ -4,6 +4,7 @@ import json
 import re
 from datetime import date
 
+from scripts.disposition import PHASES, check_disposition
 from scripts.release_checks import bind_runs
 from scripts.staging_contract import check_context, check_image, digest, require
 
@@ -79,6 +80,26 @@ def _validate(adapter, target, head):
         and all(files[name] and digest(files[name]) == assets[name] for name in ASSETS),
         "missing or altered evidence",
     )
+    closures = adapter.verified_phase_closures(approved_hash)
+    require(
+        set(closures) == set(PHASES) and all(closures[key] is True for key in PHASES),
+        "unverified phase closure",
+    )
+    disposition = json.loads(files["disposition"], object_pairs_hook=unique)
+    observations = adapter.disposition_observations(approved_hash, target)
+    archive = adapter.verified_archive(approved_hash)
+    require(digest(archive) == disposition["index_digest"], "archive digest mismatch")
+    index = json.loads(archive, object_pairs_hook=unique)
+    require(
+        index["scope"] == "offline-pre-cleanup-v1"
+        and index["repository"] == context["repository"]
+        and index["pending"] == ["disposition"]
+        and index["capture"]["sha"] == head
+        and index["capture"]["image"] == ref
+        and index["capture"]["runs"] == current
+        and index["assets"] == {k: assets[k] for k in ASSETS - {"disposition"}},
+        "archive does not match release",
+    )
     reviews = manifest["gates"]
     require(adapter.verified_reviews(approved_hash) == reviews, "unverified sign-off")
     for gate, review in reviews.items():
@@ -92,6 +113,16 @@ def _validate(adapter, target, head):
             f"invalid {gate} sign-off",
         )
 
+    check_disposition(
+        disposition,
+        observations,
+        target,
+        head,
+        ref,
+        adapter.today(),
+        index["capture"]["utc"],
+        reviews["G11"]["date"],
+    )
     tag, existing = adapter.existing_release(version)
     require(tag is None or tag == head, "version tag conflict")
     expected = {**assets, "release.json": approved_hash}

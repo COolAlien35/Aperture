@@ -100,6 +100,8 @@ prove the contents of a release bundle.
 
 ### Before P18 publication
 
+Apply the [phase and disposition checks](OFFLINE_BUNDLE.md#final-disposition-and-gate-review) to the final evidence copy.
+
 The [validator](../scripts/release_contract.py) only computes a decision. A
 trusted adapter must verify approvals, signatures, builder identity, target,
 registry bytes, existing tags and assets independently. Never use the submitted
