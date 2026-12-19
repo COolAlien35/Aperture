@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P18.01.1 attribution and dependency review on codex/p18-attribution-review, stacked on fa6c8f6.
-- **Review** · [Contributors and demo receipts](ATTRIBUTION.md) and [dependency inventory](DEPENDENCIES.md). Project terms, team confirmation and final artifact notices remain open.
-- **Next item** · P18.01.2 prepare offline evidence bundle validation. Candidate selection, external archive, live evidence and cleanup remain pending.
+- **Date and state** · 2026-12-19, P18.01.2 offline evidence preparation on codex/p18-offline-bundle, stacked on 18dfece.
+- **Review** · [Offline handoff](OFFLINE_BUNDLE.md). Verified seven historical checksum manifests. Exercised candidate indexing with synthetic inputs only.
+- **Next item** · P18.02 offline gate and disposition review. Live archive, independent access check, resource disposition and sign-off remain open.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -408,6 +408,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P18.01 [Source guide](../README.md), [architecture](ARCHITECTURE.md) and [historical evidence inventory](RELEASE_EVIDENCE.md) prepared for review.
   - [x] P18.01.1 Review [implementation and PR credit, known limits, measured results and sanitized demo](ATTRIBUTION.md) and [runtime licenses](DEPENDENCIES.md).
   - [ ] P18.01.1 Confirm team credit, project license and final notices. Publish changelog only after release gates pass.
+  - [x] P18.01.2 [Offline index and historical archive rehearsal](OFFLINE_BUNDLE.md).
   - [ ] P18.01.2 Archive all live evidence before cleanup. Link the candidate SHA and digest to CI/coverage, benchmarks, fault timelines, ledger audit, staging, rollback and restore. Verify access and checksums, and reserve the cleanup entry for P18.02.
 - [ ] P18.02 Append P17 cleanup or retention proof. Verify P00–P17 closures and G0–G11 against the candidate with team review. Keep final results and signatures in the release evidence bundle so tracking updates do not move the tag target. If the candidate changes, invalidate superseded evidence and repeat candidate checks and applicable deployment, benchmark, recovery and cleanup steps before signing.
 - [ ] P18.03 Tag the verified candidate SHA explicitly and publish its existing artifacts and notes through the protected release process. Record final resource and cost disposition and update the handoff for maintenance.

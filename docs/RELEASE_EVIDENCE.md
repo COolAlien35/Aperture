@@ -42,6 +42,8 @@ Fetched tips relative to 43ece25 include main (99861dc), Team A (74ee8fa) and Te
 
 ## Candidate handoff
 
+Follow the [offline bundle procedure](OFFLINE_BUNDLE.md) to prepare and independently verify the pre-cleanup index.
+
 1. Choose a reviewed commit and immutable image digest. Record both alongside the workflow run and attempt, operator, UTC timestamp and environment in the external bundle.
 2. Collect candidate CI and coverage, security and provenance, demo, benchmark inputs and raw results, ledger audit, drill timeline, staging, rollback and restore evidence. Remove credentials and private payloads before archiving. Record each file's SHA-256 and have an independent reviewer verify access and checksums before teardown.
 3. Reserve a cleanup entry for the final scoped inventory, costs, retained owners and billing follow-up. Collect G0–G11 decisions and signatures outside the candidate tree. If the candidate changes, repeat affected checks and invalidate superseded evidence. Follow the [tracker](APERTURE_EXECUTION_TRACKER.md) before any tag or publication.
