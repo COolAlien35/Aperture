@@ -1,6 +1,9 @@
 """Bound provider reads before HTTPX buffers JSON or assembles SSE lines."""
 
 import asyncio
+import os
+import ssl
+from functools import lru_cache
 
 import httpx
 from starlette.responses import StreamingResponse
@@ -54,9 +57,18 @@ async def limit_response(response):
     )
 
 
+@lru_cache(maxsize=1)
+def _default_provider_tls() -> ssl.SSLContext:
+    # Only share the process's bundled CA trust. Clients and cookies stay local.
+    return httpx.create_ssl_context(verify=True, trust_env=False)
+
+
 def provider_client(timeout):
+    # Preserve HTTPX's per-request loading for operator-managed trust stores.
+    custom_trust = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")
     return httpx.AsyncClient(
         timeout=timeout,
+        verify=True if custom_trust else _default_provider_tls(),
         follow_redirects=False,
         headers={"Accept-Encoding": "identity"},
         event_hooks={"response": [limit_response]},
