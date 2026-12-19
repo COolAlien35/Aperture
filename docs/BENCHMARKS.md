@@ -3,7 +3,7 @@
 Run **Mock benchmark** in GitHub Actions on a reviewed revision. The
 [workflow](../.github/workflows/benchmark.yml) offers two fixed profiles
 and accepts no URL, key, account, arbitrary command or load override.
-Changes to the harness on Codex branches also exercise the matrix.
+Changes to the harness on Codex branches exercise both profiles in separate jobs.
 Docker runs on an ephemeral Ubuntu runner. Do not point this at staging.
 
 ## Workloads and boundaries
@@ -205,3 +205,55 @@ succeeded and reconciled, with a pooled client p95 of 153.31 ms. During
 the relay pause 13 events were pending. The final audit observed no
 remaining backlog or holds after 5.07 s of polling and verification.
 The stack was [removed](evidence/p16/e86c53f/cleanup.txt) after the drills.
+
+## Independent accounting and archive verification
+
+P16.02.1 adds a final read-only scan to both profiles after the workload
+audits and before teardown. [Snapshot export](../benchmarks/snapshot.py)
+uses strongly consistent reads across all pages of the disposable fixture
+table. It checks record linkage and refuses pending outbox rows, residual
+delivery indexes or unknown record types. It reads the mock's complete
+dispatch journal. These reads require quiescent writers. They do not form
+an atomic cross-service snapshot.
+
+The exporter assigns numeric join IDs within each run. It keeps synthetic
+tenant labels, months, token counts, balances, replay counts and cache hit
+types. It omits keys, prompts, responses and trace headers. The gzip file
+contains JSON arrays in the field order defined by the exporter. The
+[accounting verifier](../benchmarks/accounting.py) runs on the host with
+the Python standard library. It recomputes expected totals independently
+of the live application audit.
+
+* Each paid attempt needs one dispatch, one sent outbox event, one processing
+  marker and one priced usage row with matching identities. Recompute 10 × 2
+  plus 3 × 7 nano-USD, verify the original 270-unit reservation bound and
+  reconcile team, key and reporting balances.
+* Direct mock calls bypass billing. Cache hits must have zero cost and no
+  overlapping paid request. For the broker crash, verify delivery counts of
+  one, one and two across three charges, including the post-recovery call.
+* Only the matrix intentionally leaves two unresolved fixture holds. Require
+  one reserved amount of 270 and one outstanding slot for each lost-ack
+  tenant. Neither may have a dispatch or usage row. All other slots must
+  drain. Report holds separately from paid charges.
+* The accounting totals include the original smoke and fault probes, unlike
+  the narrower throughput population. All totals are synthetic nano-USD.
+  They exclude runner charges and do not estimate a cloud bill.
+
+### Replay an artifact
+
+Use the tested checkout and supply the exact commit and run attempt from
+the trusted GitHub run, independently of the downloaded files. Extract the
+profile into a clean directory. Run the following from the repository root.
+
+```sh
+python3 -m benchmarks.archive "$DIRECTORY" "$PROFILE" "$REVISION" "$RUN_ATTEMPT_URL"
+```
+
+[Archive verification](../benchmarks/archive.py) rejects missing, extra or
+linked files and checksum mismatches. It checks the workload configuration,
+recomputes the summaries and accounting, and verifies replay, negative-control
+and cleanup receipts. Checksums detect changes relative to the inventory.
+They do not authenticate the publisher. Verify GitHub provenance separately.
+The original a129ecf and e86c53f archives predate snapshots. The command
+accepts their full revisions without the run URL and explicitly reports
+`reports only`. Never treat those receipts as a row-level reconciliation.

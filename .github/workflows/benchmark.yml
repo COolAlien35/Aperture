@@ -10,7 +10,7 @@ on:
         default: smoke
   push:
     branches: ["codex/**"]
-    paths: ["benchmarks/**", ".github/workflows/benchmark.yml", "tests/test_benchmark.py"]
+    paths: ["benchmarks/**", ".github/workflows/benchmark.yml", "tests/test_benchmark*.py"]
 
 permissions:
   contents: read
@@ -126,11 +126,15 @@ jobs:
           done
           echo "Project containers, networks and volumes removed" > .reports/benchmark/cleanup.log
       - name: Bind evidence to the completed run
-        working-directory: .reports/benchmark
         run: |
+          python3 -c 'from benchmarks.archive import configuration; print(configuration(), end="")' > .reports/benchmark/configuration.sha256
+          cd .reports/benchmark
           printf '%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" > run.txt
           sha256sum -- * > SHA256SUMS
           sha256sum --check SHA256SUMS
+          cd ../..
+          python3 -m benchmarks.archive .reports/benchmark "$PROFILE" "$GITHUB_SHA" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
       - name: Save sanitized benchmark evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
