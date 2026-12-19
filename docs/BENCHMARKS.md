@@ -35,7 +35,13 @@ nearest-rank p50, p95 and p99 from pooled raw successful samples per case.
 Elapsed time includes network and response consumption. TTFT ends on the
 first nonempty content delta. Drain time starts after the load and includes
 polling and audit work. These short windows cannot establish sustainable
-throughput, gateway-only overhead, AWS latency or replica scaling.
+throughput, AWS latency or replica scaling.
+
+The [performance report](PERFORMANCE.md) uses version 2 samples. The
+[test gateway](../benchmarks/timed_gateway.py) captures nanoseconds from
+ASGI entry to provider dispatch, the outbound call, and its return to
+response start. Sum the first and third intervals per JSON request before
+ranking. Version 1 and streams have no gateway-only measurement.
 
 ## Failure criteria and evidence
 

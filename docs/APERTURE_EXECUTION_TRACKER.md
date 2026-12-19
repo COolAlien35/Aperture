@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P16.02.1 hosted audit on codex/p16-accounting-audit (Codex, stacked on 9928efa). Docker ran only on GitHub.
-- **Review** · [Independent accounting and replay](BENCHMARKS.md#accounting-results-on-19-december-2026). Both 89c3a35 profiles verified. The matrix reconciled 844 paid attempts and 66 zero-charge hits. Two known fault holds remained reserved.
-- **Next item** · P16.02.2 local performance and cost report. AWS throughput, replica scaling, cloud recovery and real costs remain open pending authorization and infrastructure remediation.
+- **Date and state** · 2026-12-19, P16.02.2 hosted mock report on codex/p16-performance-report, stacked on 2de5947. Docker ran only on GitHub.
+- **Review** · [Performance and cost](PERFORMANCE.md). Both f4d3cfc archives verified. JSON p95 overhead reached 268.205 ms and cache reduction reached 22.22%. Both missed target.
+- **Next item** · P17.01.2 offline runbook rehearsal. Cloud restore, scaling and actual spend remain open pending infrastructure and authorization.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -379,7 +379,8 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 - [ ] P16.02 Publish measured throughput, latency, scaling, contention, cache and cost results.
   - [x] P16.02.1 Hosted mock profiles · [Independent audit and archives](BENCHMARKS.md#accounting-results-on-19-december-2026) cover dispatches, charges, holds, duplicates, reporting, drained outboxes, synthetic cost, environment and configuration.
   - [ ] P16.02.1 Cloud · Repeat the audit for each authorized cloud workload with approved data handling and actual cost evidence.
-  - [ ] P16.02.2 Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals. Report speedup and efficiency per replica count.
+  - [x] P16.02.2 [Hosted mock report](PERFORMANCE.md). Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals.
+  - [ ] P16.02.2 AWS follow-up. Measure sustained throughput and actual spend. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 
 **Phase note** · [P16.01.1 hosted rehearsal](BENCHMARKS.md) · [Matrix](https://github.com/COolAlien35/Aperture/actions/runs/50235733855), [CI](https://github.com/COolAlien35/Aperture/actions/runs/50235733921) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50235733816) passed on a129ecf. Shared-runner microbenchmarks only. AWS and sustained-load gates remain open.
