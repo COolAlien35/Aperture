@@ -2,7 +2,7 @@
 
 Aperture is a work-in-progress gateway for OpenAI-style text chat requests, tenant budgets and usage reporting.
 
-See the [execution tracker](docs/APERTURE_EXECUTION_TRACKER.md) for phase status and test evidence. See the [performance and cost report](docs/PERFORMANCE.md) for measured mock results and open scaling targets. The original setup notes below predate the virtual-key migration and consumer changes.
+See the [execution tracker](docs/APERTURE_EXECUTION_TRACKER.md) for phase status and test evidence. See the [performance and cost report](docs/PERFORMANCE.md) for measured mock results and open scaling targets. See the [incident runbooks](docs/INCIDENT_RUNBOOKS.md) for offline recovery checks. The original setup notes below predate the virtual-key migration and consumer changes.
 
 ## Local mock demo
 

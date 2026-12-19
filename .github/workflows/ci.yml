@@ -50,6 +50,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends redis-server
       - name: Lint, check formatting and types, test and enforce coverage
         run: make test-python-ci
+      - name: Rehearse seven offline incident runbooks
+        run: .venv/bin/python -m scripts.rehearse_runbooks
       - name: Save Python reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

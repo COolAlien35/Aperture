@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P16.02.2 hosted mock report on codex/p16-performance-report, stacked on 2de5947. Docker ran only on GitHub.
-- **Review** · [Performance and cost](PERFORMANCE.md). Both f4d3cfc archives verified. JSON p95 overhead reached 268.205 ms and cache reduction reached 22.22%. Both missed target.
-- **Next item** · P17.01.2 offline runbook rehearsal. Cloud restore, scaling and actual spend remain open pending infrastructure and authorization.
+- **Date and state** · 2026-12-19, P17.01.2 offline rehearsal on codex/p17-runbook-rehearsal, stacked on 1ddc7c6.
+- **Review** · [Incident runbooks](INCIDENT_RUNBOOKS.md). All 27 offline checks passed across seven drills. Real interruption and recovery point measurements remain open.
+- **Next item** · P18.01 evidence inventory before teardown. P15–17 cloud work still requires an approved environment and scope.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -391,7 +391,8 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 
 - [ ] P17.01 Restore an authorized DynamoDB backup/PITR into an isolated table.
   - [ ] P17.01.1 Verify schema, access and ledger integrity. Rebuild Redis and replay Kafka from safe offsets while measuring interruption, drain and restoration times.
-  - [ ] P17.01.2 Verify runbooks for stuck holds, ledger mismatch, DLQ, provider outage, leaked keys, excessive cost and broken deploy. Record measured recovery objectives and limitations.
+  - [x] P17.01.2 [Offline rehearsal and incident procedures](INCIDENT_RUNBOOKS.md) for all seven incidents.
+  - [ ] P17.01.2 Live follow-up. Verify runbooks for stuck holds, ledger mismatch, DLQ, provider outage, leaked keys, excessive cost and broken deploy. Record measured recovery objectives and limitations.
 - [ ] P17.02 Exercise scoped teardown or explicit retention.
   - [ ] P17.02.1 Verify the P18.01 archive, disable fault hooks and revoke demo keys. Validate account, region, tags and the authorized resource list before executing cleanup.
   - [ ] P17.02.2 Compare the final inventory to the approved retention list. Record each retained resource, accepted budget, owner and follow-up date for delayed billing.
