@@ -28,7 +28,14 @@ def test_inventory_requires_exact_manifest_set(tmp_path, extra):
 
 
 @pytest.mark.parametrize(
-    "name", ["README.md", "docs/ARCHITECTURE.md", "docs/RELEASE_EVIDENCE.md"]
+    "name",
+    [
+        "README.md",
+        "docs/ARCHITECTURE.md",
+        "docs/RELEASE_EVIDENCE.md",
+        "docs/ATTRIBUTION.md",
+        "docs/DEPENDENCIES.md",
+    ],
 )
 def test_release_document_links(name):
     page = Path(name)

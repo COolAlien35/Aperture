@@ -67,4 +67,4 @@ The [request sequence and schema](docs/ARCHITECTURE.md) explain how the monthly 
 | Evaluate performance | [Benchmark method](docs/BENCHMARKS.md) and [measured results](docs/PERFORMANCE.md) |
 | Plan deployment and cleanup | [Staging plan and costs](docs/STAGING_PLAN.md), [deployment controls](docs/STAGING.md) and [infrastructure](infra/terraform/README.md) |
 
-The repository [LICENSE](LICENSE) contains no license terms. Redistribution permissions require owner review.
+See [contributor attribution](docs/ATTRIBUTION.md) and [third-party notices](docs/DEPENDENCIES.md). The repository [LICENSE](LICENSE) contains no license terms. Redistribution permissions require owner review.

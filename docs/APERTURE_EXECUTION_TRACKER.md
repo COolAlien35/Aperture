@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P18.01 source documentation and historical evidence inventory on codex/p18-evidence-inventory, stacked on 43ece25.
-- **Review** · [Gate inventory](RELEASE_EVIDENCE.md). Six archives verified, including four accounting profiles. Updated README, SDK example and architecture diagrams. No candidate selected.
-- **Next item** · P18.01.1 contributor and release-readiness review. Confirm PR attribution and license terms with owners. Candidate evidence, deployed checks and cleanup remain open.
+- **Date and state** · 2026-12-19, P18.01.1 attribution and dependency review on codex/p18-attribution-review, stacked on fa6c8f6.
+- **Review** · [Contributors and demo receipts](ATTRIBUTION.md) and [dependency inventory](DEPENDENCIES.md). Project terms, team confirmation and final artifact notices remain open.
+- **Next item** · P18.01.2 prepare offline evidence bundle validation. Candidate selection, external archive, live evidence and cleanup remain pending.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -406,7 +406,8 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 
 - [ ] P18.01 Merge source documentation before P15.00 and finalize the external evidence bundle after measurements. Finish README, architecture/sequence/schema diagrams, API and SDK examples, testing, security, deployment, monitoring, performance, disaster recovery, costs and cleanup documentation.
   - [x] P18.01 [Source guide](../README.md), [architecture](ARCHITECTURE.md) and [historical evidence inventory](RELEASE_EVIDENCE.md) prepared for review.
-  - [ ] P18.01.1 Review contributor-specific PR links, attribution/licensing, changelog, known limits, measured performance claims and sanitized demo.
+  - [x] P18.01.1 Review [implementation and PR credit, known limits, measured results and sanitized demo](ATTRIBUTION.md) and [runtime licenses](DEPENDENCIES.md).
+  - [ ] P18.01.1 Confirm team credit, project license and final notices. Publish changelog only after release gates pass.
   - [ ] P18.01.2 Archive all live evidence before cleanup. Link the candidate SHA and digest to CI/coverage, benchmarks, fault timelines, ledger audit, staging, rollback and restore. Verify access and checksums, and reserve the cleanup entry for P18.02.
 - [ ] P18.02 Append P17 cleanup or retention proof. Verify P00–P17 closures and G0–G11 against the candidate with team review. Keep final results and signatures in the release evidence bundle so tracking updates do not move the tag target. If the candidate changes, invalidate superseded evidence and repeat candidate checks and applicable deployment, benchmark, recovery and cleanup steps before signing.
 - [ ] P18.03 Tag the verified candidate SHA explicitly and publish its existing artifacts and notes through the protected release process. Record final resource and cost disposition and update the handoff for maintenance.

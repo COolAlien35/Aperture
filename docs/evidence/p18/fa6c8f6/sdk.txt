@@ -1,0 +1,2 @@
+bash integration/demo.sh smoke
+OpenAI SDK request settled and appeared in the tenant dashboard

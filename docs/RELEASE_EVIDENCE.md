@@ -36,6 +36,8 @@ The measured JSON p95 of 268.205 ms exceeded 50 ms. Cache reduction reached 22.2
 
 ## Branch and attribution review
 
+See the [contributor review and sanitized demo receipts](ATTRIBUTION.md) and [runtime license inventory](DEPENDENCIES.md).
+
 Fetched tips relative to 43ece25 include main (99861dc), Team A (74ee8fa) and Team B (9b3fe02) as ancestors. [Team C](https://github.com/COolAlien35/Aperture/tree/cfaa96be46f8cc1d68fb5af06e7222f1c2f0fb55) has seven commits outside that history. Review the [transactional consumer changes](adr/002-consumer-projection.md) and compare the dashboard and schema against the [baseline](BASELINE.md). Preserve original authorship. The branch search did not identify contributor PRs for these team heads. Confirm PR links with maintainers. The [license file](../LICENSE) is empty. Obtain owner-approved terms before claiming redistribution rights.
 
 ## Candidate handoff
