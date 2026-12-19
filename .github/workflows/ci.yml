@@ -289,8 +289,16 @@ jobs:
         if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
-          docker compose up -d --no-build --wait --wait-timeout 90 cache-gateway
-          timeout 120 docker compose run --rm --no-deps probe python -m cache_probe | tee .reports/integration/cache-probe.log
+          export COMPOSE_FILE="$COMPOSE_FILE:integration/cache-sweep.yml"
+          thresholds=(0.94 0.90 0.98)
+          for round in 0 1 2; do
+            for slot in 0 1 2; do
+              export CACHE_THRESHOLD="${thresholds[(round + slot) % 3]}"
+              docker compose up -d --no-build --force-recreate --no-deps --wait --wait-timeout 90 cache-gateway
+              docker compose exec -T cache-gateway python -c 'from gateway.semantic import threshold; import sys; assert threshold() == float(sys.argv[1])' "$CACHE_THRESHOLD"
+              timeout 120 docker compose run --rm --no-deps probe python -m cache_probe "$round" "$slot" | tee -a .reports/integration/cache-probe.log
+            done
+          done
       - name: Verify Kafka outage, bounded admission and relay crash recovery
         if: env.FULL_FAULTS == 'true'
         shell: bash

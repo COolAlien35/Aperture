@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import sys
 from pathlib import Path
 from statistics import median, quantiles
 from time import perf_counter
@@ -21,7 +22,9 @@ GATEWAY = "http://cache-gateway:8000"
 PATH = "/v1/chat/completions"
 
 
-async def run_mode(http, store, table, month, pairs, mode, *, benchmark_team=None):
+async def run_mode(
+    http, store, table, month, pairs, mode, *, benchmark_team=None, sweep=False
+):
     team = benchmark_team or "cache-" + mode
     other = team + "-other"
     seed(table, month, team, 200_000, None, key_count=1)
@@ -33,6 +36,7 @@ async def run_mode(http, store, table, month, pairs, mode, *, benchmark_team=Non
     timings = []
     kinds = {"exact": 0, "semantic": 0}
     wrong = 0
+    outcomes = []
     for first, second, equivalent, *cross_tenant in pairs:
         token = issue(table, team, Role.ADMIN)
         peer = issue(table, other, Role.ADMIN) if cross_tenant else token
@@ -49,10 +53,12 @@ async def run_mode(http, store, table, month, pairs, mode, *, benchmark_team=Non
             response = await http.post(GATEWAY + PATH, headers=headers, json=body)
             timings.append((perf_counter() - started) * 1000)
             response.raise_for_status()
+            kind = "miss"
             if response.headers.get("x-aperture-cache") == "hit":
                 kind = response.json()["_aperture"]["cache"]
                 kinds[kind] += 1
                 wrong += not (index == 1 and equivalent and not cross_tenant)
+            outcomes.append(kind)
     actual_calls = (await http.get(MOCK + "/calls")).json()["json"] - before
     attempts = []
     audits = []
@@ -83,6 +89,8 @@ async def run_mode(http, store, table, month, pairs, mode, *, benchmark_team=Non
         "redis_bytes_delta": space_after - space_before,
         "external_embedding_calls": 0,
     }
+    if sweep:
+        result["outcomes"] = outcomes
     if benchmark_team is not None:
         result["samples_ms"] = [round(ms, 3) for ms in timings]
     else:
@@ -97,15 +105,32 @@ async def main():
         httpx.AsyncClient(timeout=12) as http,
         Redis.from_url(os.environ["REDIS_URL"], decode_responses=True) as store,
     ):
-        results = [
-            await run_mode(http, store, table, month, pairs, mode)
-            for mode in ("off", "exact", "semantic")
-        ]
-    assert (
-        results[2]["provider_calls"]
-        < results[1]["provider_calls"]
-        < results[0]["provider_calls"]
-    )
+        trial, slot = map(int, sys.argv[1:] or ("0", "0"))
+        assert trial in range(3) and slot in range(3)
+        threshold = ("0.94", "0.90", "0.98")[(trial + slot) % 3]
+        modes = ("off", "exact", "semantic") if slot == 0 else ("semantic",)
+        for mode in modes:
+            result = await run_mode(
+                http,
+                store,
+                table,
+                month,
+                pairs,
+                mode,
+                benchmark_team=f"cache-{trial}-{slot}-{mode}",
+                sweep=True,
+            )
+            assert result["requests"] == 72
+            assert result["exact_hits"] == (0 if mode == "off" else 6)
+            expected = 1 if threshold == "0.98" else 10
+            assert result["semantic_hits"] == (expected if mode == "semantic" else 0)
+            assert result["settled_nano"] == 41 * result["provider_calls"]
+            result.update(
+                trial=trial,
+                slot=slot,
+                threshold=threshold if mode == "semantic" else None,
+            )
+            print(json.dumps(result, sort_keys=True), flush=True)
 
 
 if __name__ == "__main__":
