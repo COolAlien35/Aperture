@@ -257,3 +257,38 @@ They do not authenticate the publisher. Verify GitHub provenance separately.
 The original a129ecf and e86c53f archives predate snapshots. The command
 accepts their full revisions without the run URL and explicitly reports
 `reports only`. Never treat those receipts as a row-level reconciliation.
+
+### Accounting results on 19 December 2026
+
+[Run 50443871826, attempt 1](https://github.com/COolAlien35/Aperture/actions/runs/50443871826/attempts/1)
+tested revision `89c3a3581688cf175fffa9c82477d1046e42b95b`. Both isolated
+jobs passed the accounting, archive and cleanup checks. The downloaded
+archives reproduced the reported totals.
+
+| Profile | Tenants | Attempts | Settled | Held | Charged nano-USD | Reserved nano-USD |
+|---|---:|---:|---:|---:|---:|---:|
+| [Smoke](evidence/p16/89c3a35/smoke/accounting.json) | 7 | 8 | 8 | 0 | 328 | 0 |
+| [Matrix](evidence/p16/89c3a35/matrix/accounting.json) | 58 | 846 | 844 | 2 | 34,604 | 540 |
+
+The matrix journal contained 964 calls. Removing the 120 direct generator
+checks left 844 billable mock calls. Each matched one settlement, sent
+outbox event, processed marker and usage row. All 66 cache hits were free.
+The forced broker replay delivered one event twice with one resulting charge.
+Both lost-acknowledgement holds remained open as intended. No other pending
+or mismatched records were found. The matrix includes variable-duration
+traffic during container replacement, so its count can change between runs.
+The smoke and matrix jobs each run the initial probe. Do not pool their
+counts for a throughput estimate.
+
+To reproduce from the tested checkout, download both profile artifacts or
+point the commands at the [archived directories](evidence/p16/89c3a35/).
+The configuration check reads the tested repository files relative to the
+working directory.
+
+```sh
+revision=89c3a3581688cf175fffa9c82477d1046e42b95b
+run=https://github.com/COolAlien35/Aperture/actions/runs/50443871826/attempts/1
+for profile in smoke matrix; do
+  python3 -m benchmarks.archive "docs/evidence/p16/89c3a35/$profile" "$profile" "$revision" "$run" || exit 1
+done
+```

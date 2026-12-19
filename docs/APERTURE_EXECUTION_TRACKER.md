@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-18, P16.01.3 local scenarios on codex/p16-benchmark-scenarios (Codex, stacked on 08253b7). Hosted Compose only.
-- **Review** · [B0–B10 mapping and evidence](BENCHMARKS.md#expanded-matrix-results). Semantic mode avoided 22.22% of calls on the labeled corpus. Six of 30 simultaneous budget contenders were admitted across three races. All 32 rollout and pause requests reconciled.
-- **Next item** · P16.02.1 independent audit and archive checks across profiles. P15, P16.01.2 and the remaining P16.01.3 cloud matrix require protected environments, infrastructure remediation and staging authorization.
+- **Date and state** · 2026-12-19, P16.02.1 hosted audit on codex/p16-accounting-audit (Codex, stacked on 9928efa). Docker ran only on GitHub.
+- **Review** · [Independent accounting and replay](BENCHMARKS.md#accounting-results-on-19-december-2026). Both 89c3a35 profiles verified. The matrix reconciled 844 paid attempts and 66 zero-charge hits. Two known fault holds remained reserved.
+- **Next item** · P16.02.2 local performance and cost report. AWS throughput, replica scaling, cloud recovery and real costs remain open pending authorization and infrastructure remediation.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -377,7 +377,8 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P16.01.3 Local · [Map B0–B10](BENCHMARKS.md#b0b10-coverage). Exercise synchronized shared limits, replay, matched caching, relay interruption and same-image gateway replacements under bounded traffic.
   - [ ] P16.01.3 Cloud · Verify full-scale synchronized pressure, cold starts, rolling deployment, autoscaling, failure under load and restoration of the normal replica count. Reuse evidence only for equivalent conditions.
 - [ ] P16.02 Publish measured throughput, latency, scaling, contention, cache and cost results.
-  - [ ] P16.02.1 Audit attempts, charges, duplicates, unresolved holds, reporting mismatches and outbox drain after each applicable run. Retain raw sanitized data, configuration, costs and environment/revision links.
+  - [x] P16.02.1 Hosted mock profiles · [Independent audit and archives](BENCHMARKS.md#accounting-results-on-19-december-2026) cover dispatches, charges, holds, duplicates, reporting, drained outboxes, synthetic cost, environment and configuration.
+  - [ ] P16.02.1 Cloud · Repeat the audit for each authorized cloud workload with approved data handling and actual cost evidence.
   - [ ] P16.02.2 Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 

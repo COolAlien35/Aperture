@@ -1,0 +1,38 @@
+{
+  "baseline-json": {
+    "n": 3,
+    "peak": 1,
+    "rps_min_median_max": [
+      16.16,
+      19.18,
+      19.6
+    ],
+    "latency_ms": {
+      "p50": 52.029,
+      "p95": 61.78,
+      "p99": 61.78
+    },
+    "ttft_ms": {},
+    "max_lag_ms": null
+  },
+  "baseline-sse": {
+    "n": 3,
+    "peak": 1,
+    "rps_min_median_max": [
+      11.21,
+      16.34,
+      16.47
+    ],
+    "latency_ms": {
+      "p50": 61.092,
+      "p95": 89.063,
+      "p99": 89.063
+    },
+    "ttft_ms": {
+      "p50": 40.637,
+      "p95": 63.71,
+      "p99": 63.71
+    },
+    "max_lag_ms": null
+  }
+}

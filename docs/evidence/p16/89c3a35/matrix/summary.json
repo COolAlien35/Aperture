@@ -1,0 +1,154 @@
+{
+  "baseline-json": {
+    "n": 3,
+    "peak": 1,
+    "rps_min_median_max": [
+      14.63,
+      14.69,
+      15.79
+    ],
+    "latency_ms": {
+      "p50": 67.969,
+      "p95": 68.248,
+      "p99": 68.248
+    },
+    "ttft_ms": {},
+    "max_lag_ms": null
+  },
+  "baseline-sse": {
+    "n": 3,
+    "peak": 1,
+    "rps_min_median_max": [
+      11.01,
+      14.49,
+      19.32
+    ],
+    "latency_ms": {
+      "p50": 68.906,
+      "p95": 90.582,
+      "p99": 90.582
+    },
+    "ttft_ms": {
+      "p50": 44.748,
+      "p95": 61.51,
+      "p99": 61.51
+    },
+    "max_lag_ms": null
+  },
+  "smoke10": {
+    "n": 30,
+    "peak": 10,
+    "rps_min_median_max": [
+      23.54,
+      31.34,
+      35.56
+    ],
+    "latency_ms": {
+      "p50": 281.925,
+      "p95": 412.175,
+      "p99": 419.723
+    },
+    "ttft_ms": {},
+    "max_lag_ms": null
+  },
+  "rate2": {
+    "n": 24,
+    "peak": 1,
+    "rps_min_median_max": [
+      2.0,
+      2.0,
+      2.0
+    ],
+    "latency_ms": {
+      "p50": 45.213,
+      "p95": 70.247,
+      "p99": 72.425
+    },
+    "ttft_ms": {},
+    "max_lag_ms": 1.673
+  },
+  "rate5": {
+    "n": 60,
+    "peak": 1,
+    "rps_min_median_max": [
+      5.0,
+      5.0,
+      5.0
+    ],
+    "latency_ms": {
+      "p50": 44.566,
+      "p95": 63.508,
+      "p99": 137.172
+    },
+    "ttft_ms": {},
+    "max_lag_ms": 2.222
+  },
+  "clients1": {
+    "n": 36,
+    "peak": 1,
+    "rps_min_median_max": [
+      16.91,
+      25.34,
+      25.6
+    ],
+    "latency_ms": {
+      "p50": 39.896,
+      "p95": 73.049,
+      "p99": 83.81
+    },
+    "ttft_ms": {},
+    "max_lag_ms": null
+  },
+  "clients4": {
+    "n": 36,
+    "peak": 4,
+    "rps_min_median_max": [
+      22.85,
+      31.71,
+      33.31
+    ],
+    "latency_ms": {
+      "p50": 120.766,
+      "p95": 234.107,
+      "p99": 235.595
+    },
+    "ttft_ms": {},
+    "max_lag_ms": null
+  },
+  "streams2": {
+    "n": 12,
+    "peak": 2,
+    "rps_min_median_max": [
+      23.65,
+      28.04,
+      30.32
+    ],
+    "latency_ms": {
+      "p50": 69.305,
+      "p95": 89.888,
+      "p99": 89.888
+    },
+    "ttft_ms": {
+      "p50": 50.989,
+      "p95": 60.926,
+      "p99": 60.926
+    },
+    "max_lag_ms": null
+  },
+  "direct-mock": {
+    "n": 120,
+    "peak": 4,
+    "rps_min_median_max": [
+      293.82,
+      387.82,
+      453.46
+    ],
+    "latency_ms": {
+      "p50": 8.753,
+      "p95": 16.286,
+      "p99": 22.938
+    },
+    "ttft_ms": {},
+    "max_lag_ms": null
+  }
+}
