@@ -44,10 +44,15 @@ CONFIG = [
 ]
 
 
-def configuration():
+def configuration(*, timed=False):
+    paths = CONFIG + (
+        ["benchmarks/timed_gateway.py", "integration/benchmark-compose.yml"]
+        if timed
+        else []
+    )
     return "".join(
         f"{hashlib.sha256(Path(name).read_bytes()).hexdigest()}  {name}\n"
-        for name in CONFIG
+        for name in paths
     )
 
 
@@ -215,7 +220,10 @@ def validate(root, profile, revision, run=None):
         "run mismatch",
     )
     require(
-        read("configuration.sha256") == configuration(),
+        read("configuration.sha256")
+        == configuration(
+            timed=json.loads(read("samples.jsonl").splitlines()[0])["version"] == 2
+        ),
         "workload configuration mismatch",
     )
     totals = verify(root, profile, revision)

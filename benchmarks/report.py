@@ -13,12 +13,25 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def overhead(sample):
+    before, provider, after = sample["intervals_ns"]
+    require(
+        all(type(x) is int and x > 0 for x in (before, provider, after)),
+        "invalid critical path",
+    )
+    require(
+        before + provider + after <= (sample["elapsed_ms"] + 0.001) * 1_000_000,
+        "critical path exceeds request",
+    )
+    return (before + after) / 1_000_000
+
+
 def report(lines, profile):
     header, *rows = [json.loads(line) for line in lines]
     require(
         profile in {"smoke", "matrix"}
         and header["profile"] == profile
-        and header["version"] == 1,
+        and header["version"] in (1, 2),
         "profile mismatch",
     )
     plan = BASELINE if profile == "smoke" else BASELINE + SWEEPS + (DIRECT_CASE,)
@@ -90,6 +103,8 @@ def report(lines, profile):
             ttft_ms=distribution([s["ttft_ms"] for s in raw]) if stream else {},
             max_lag_ms=max(s["lag_ms"] for s in raw) if rate else None,
         )
+        if header["version"] == 2 and not stream and name != DIRECT_CASE[0]:
+            summary[name]["gateway_ms"] = distribution([overhead(s) for s in raw])
     return summary
 
 

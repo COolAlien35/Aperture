@@ -74,6 +74,10 @@ async def complete(http, token, stream):
                 await response.aread()
             elif not stream:
                 await response.aread()
+                row["intervals_ns"] = [
+                    int(x)
+                    for x in response.headers["x-fixture-intervals-ns"].split(",")
+                ]
                 data = response.json()
                 row["ok"] = (
                     data["choices"][0]["message"]["content"] == "fixture"
@@ -255,7 +259,7 @@ async def main(profile):
 
     table = get_dynamodb_client().Table(TABLE_NAME)
     emit(
-        version=1,
+        version=2,
         profile=profile,
         utc=datetime.now(timezone.utc).isoformat(),
         python=sys.version.split()[0],

@@ -1,0 +1,6 @@
+# Instrument only the primary benchmark replica. No production image changes.
+services:
+  gateway:
+    volumes:
+      - ../benchmarks/timed_gateway.py:/app/timed_gateway.py:ro
+    command: ["python", "-m", "uvicorn", "timed_gateway:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]
