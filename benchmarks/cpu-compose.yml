@@ -1,0 +1,5 @@
+services:
+  gateway:
+    volumes:
+      - ../benchmarks/cpu_gateway.py:/app/cpu_gateway.py:ro
+    command: ["python", "-m", "uvicorn", "cpu_gateway:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

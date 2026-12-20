@@ -116,11 +116,11 @@ jobs:
         if: env.PROFILE == 'matrix'
         run: |
           mkdir -p .reports/tenants
-          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/transport-compose.yml:benchmarks/reservation-compose.yml"
+          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/transport-compose.yml:benchmarks/cpu-compose.yml"
           docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
           timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
-            python -m benchmarks.reservation run "$GITHUB_SHA" > .reports/tenants/bursts.json
-          python3 -m benchmarks.reservation verify "$GITHUB_SHA" < .reports/tenants/bursts.json | tee .reports/tenants/summary.json
+            python -m benchmarks.reservation_cpu run "$GITHUB_SHA" > .reports/tenants/bursts.json
+          python3 -m benchmarks.reservation_cpu verify "$GITHUB_SHA" < .reports/tenants/bursts.json | tee .reports/tenants/summary.json
       - name: Compare worker pools after the main snapshot
         if: env.PROFILE == 'matrix'
         run: |
@@ -166,7 +166,7 @@ jobs:
         if: success() && env.PROFILE == 'matrix'
         run: |
           cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/tenants/
-          sha256sum benchmarks/{transport_gateway.py,transport-compose.yml,transport.py,reservation_gateway.py,reservation-compose.yml,reservation.py,tenant_comparison.py,rehearse.py} >> .reports/tenants/configuration.sha256
+          sha256sum benchmarks/{transport_gateway.py,transport-compose.yml,transport.py,cpu_gateway.py,cpu-compose.yml,reservation.py,reservation_cpu.py,tenant_comparison.py,rehearse.py} >> .reports/tenants/configuration.sha256
           cd .reports/tenants
           sha256sum -- * > SHA256SUMS
           sha256sum --check SHA256SUMS
