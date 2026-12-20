@@ -1,5 +1,42 @@
 # Aperture performance and cost · 20 December 2026
 
+## Python thread switch intervals
+
+**Keep the default 5 ms interval.** With four concurrent requests, 1 ms
+lowered gateway p95 from 50.531 to 48.901 ms and increased burst throughput
+in five of six rounds. With ten requests, 1 ms improved p95 by just 0.960 ms
+and reduced throughput in five of six rounds. The 2 ms setting lost throughput
+in all six ten-request rounds. Only the four-request 1 ms group met the
+gateway p95 target of less than 50 ms.
+
+The [hosted comparison](https://github.com/COolAlien35/Aperture/actions/runs/50635702045/attempts/1) used one gateway and the same executor for
+all intervals. Each burst used a fresh shared budget and distinct keys.
+All 294 requests across 42 tenants settled for 12,054 synthetic nano-USD
+with no outstanding holds. We excluded 42 warm-ups and measured six rounds
+at each width, covering all interval orderings. Run
+`python3 -m scripts.switch_report` to verify the [archive](evidence/p16/5331106/switches/)
+and reproduce the table.
+
+Gateway times are pooled nearest-rank milliseconds excluding provider time.
+Burst req/s is the median of six rates, each calculated from first client
+start through last completion including provider time. Median change and
+rate change are medians of paired differences in gateway medians and paired
+percentage changes in throughput relative to 5 ms. Round counts use the same
+pairs. Rates exclude the drain between bursts and cannot establish sustained
+capacity. The configured interval does not measure actual thread switches.
+
+| Concurrent requests | Interval | n | Gateway p50 | Gateway p95 | Burst req/s | Median change (ms) | Faster rounds | Rate change | Higher rate rounds |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 5 ms | 24 | 38.966 | 50.531 | 68.44 | — | — | — | — |
+| 4 | 1 ms | 24 | 36.807 | 48.901 | 73.442 | -4.512 | 4/6 | +9.4% | 5/6 |
+| 4 | 2 ms | 24 | 37.745 | 50.23 | 69.942 | -1.749 | 4/6 | +3.5% | 4/6 |
+| 10 | 5 ms | 60 | 75.929 | 83.617 | 82.867 | — | — | — | — |
+| 10 | 1 ms | 60 | 74.719 | 82.657 | 80.988 | -2.088 | 5/6 | -2.8% | 1/6 |
+| 10 | 2 ms | 60 | 79.694 | 106.132 | 77.503 | +3.628 | 1/6 | -6.8% | 0/6 |
+
+This single-runner comparison does not justify changing process-wide
+scheduling. The higher-concurrency latency target remains open.
+
 ## Reservation CPU timing
 
 **The reservation worker spent most of each HTTP phase off CPU.**
@@ -33,9 +70,7 @@ is repeated for both phases of each group.
 
 This fixture cannot separate socket blocking, interpreter contention and
 OS scheduling delays. Other processes, including DynamoDB Local, can use
-CPU while the worker waits. Keep production settings unchanged. Next,
-compare Python thread switch intervals under matched load in the fixture
-to test whether scheduling affects gateway latency and throughput.
+CPU while the worker waits. Keep production settings unchanged. The [switch interval comparison](#python-thread-switch-intervals) tests scheduling under matched load.
 
 ## Reservation HTTP timing
 

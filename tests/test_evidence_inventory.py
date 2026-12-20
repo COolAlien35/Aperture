@@ -8,13 +8,13 @@ from scripts.evidence_inventory import ROOT, inventory
 
 def test_historical_evidence_scopes():
     rows = inventory()
-    assert len(rows) == 19
+    assert len(rows) == 20
     page = Path("docs/RELEASE_EVIDENCE.md").read_text()
     for row in rows:
         revision = row.split()[0].split("/")[0]
         assert f"(evidence/p16/{revision}/)" in page
     assert sum(row.endswith("reports only") for row in rows) == 2
-    assert sum(row.endswith("accounting") for row in rows) == 17
+    assert sum(row.endswith("accounting") for row in rows) == 18
 
 
 @pytest.mark.parametrize("extra", [True, False])

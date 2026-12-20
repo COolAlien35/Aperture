@@ -394,3 +394,21 @@ replays the original reservation, transport and accounting checks on a copy.
 Run `python3 -m scripts.cpu_report` to verify the [archived profile](PERFORMANCE.md#reservation-cpu-timing).
 The off-CPU estimate is calculated for each sample before ranking. It includes
 blocking, scheduler delays and clock overhead. It cannot separate these causes.
+
+## Python thread switch intervals
+
+After the worker comparison the hosted matrix recreates the gateway with
+`benchmarks/switch-compose.yml` over the original request instrumentation.
+The probe runs `python -m benchmarks.switch_comparison run "$GITHUB_SHA"`.
+The executor and ledger settings stay fixed. Each burst requests one
+process-wide CPython switch interval. The fixture rejects mixed settings
+within a burst, echoes the effective interval and restores the original
+setting when the last request exits. The verifier expects a 5 ms default.
+
+The schedule uses 4 and 10 concurrent requests, a fresh shared tenant per
+burst and a fresh key per request. Each setting gets a warm-up at each width.
+Six measured rounds cover every ordering of the three settings. The probe
+waits for reporting to drain between bursts. A separate journal slice and
+tenant prefix keep the results independent of the earlier accounting scans.
+
+Run `python3 -m scripts.switch_report` to reproduce the [comparison](PERFORMANCE.md#python-thread-switch-intervals).

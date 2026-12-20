@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-20, P16 reservation CPU timing on codex/p16-reservation-cpu, stacked on 03b0c93.
-- **Review** · [Reservation CPU timing](PERFORMANCE.md#reservation-cpu-timing). All 196 requests reconciled. The worker spent most of both phases off CPU. All groups missed 50 ms gateway p95.
-- **Next item** · Compare Python thread switch intervals in the hosted fixture under matched load, including throughput and ledger checks.
+- **Date and state** · 2026-12-20, P16 scheduling comparison on codex/p16-thread-switch, stacked on dbcc189.
+- **Review** · [Thread switch intervals](PERFORMANCE.md#python-thread-switch-intervals). All 294 requests reconciled. Keep 5 ms. All ten-request settings missed the gateway p95 target.
+- **Next item** · Review P17 restore verification against existing offline drills and address remaining checks that can run without cloud access. P16 sustained cloud measurements remain open.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -390,6 +390,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P16.02.2 [Ledger transport timing](PERFORMANCE.md#ledger-transport-timing) at concurrency 4 and 10.
   - [x] P16.02.2 [Reservation HTTP timing](PERFORMANCE.md#reservation-http-timing) at concurrency 4 and 10.
   - [x] P16.02.2 [Reservation CPU timing](PERFORMANCE.md#reservation-cpu-timing) at concurrency 4 and 10.
+  - [x] P16.02.2 [Thread switch intervals](PERFORMANCE.md#python-thread-switch-intervals) at concurrency 4 and 10.
   - [ ] P16.02.2 AWS follow-up. Measure sustained throughput and actual spend. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 

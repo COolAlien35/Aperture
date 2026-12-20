@@ -149,3 +149,20 @@ def test_reservation_cpu_archive():
     next(span for span in spans if span[1] == "getresponse").pop()
     with pytest.raises(ValueError, match="thread CPU"):
         report(raw, REVISION)
+
+
+def test_switch_evidence():
+    import json
+    import pytest
+    from scripts.switch_report import ROOT, REVISION, table, validate
+    from benchmarks.switch_comparison import verify
+
+    data = validate()
+    assert data["accounting"]["settled"] == 294
+    assert data["accounting"]["reserved_nano"] == 0
+    assert sum(row["requests"] for row in data["measured"].values()) == 252
+    assert table() in Path("docs/PERFORMANCE.md").read_text()
+    raw = json.loads((ROOT / "bursts.json").read_bytes())
+    raw["bursts"][0]["samples"][0]["switch_us"] = 1000
+    with pytest.raises(ValueError, match="wrong switch interval"):
+        verify(raw, REVISION)

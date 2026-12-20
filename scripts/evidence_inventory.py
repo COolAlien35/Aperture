@@ -13,6 +13,7 @@ from scripts import (
     transport_report,
     reservation_report,
     cpu_report,
+    switch_report,
 )
 
 ROOT = Path("docs/evidence/p16")
@@ -41,6 +42,7 @@ def inventory(root=ROOT):
         transport_report.DIRECTORY,
         reservation_report.DIRECTORY,
         cpu_report.DIRECTORY,
+        switch_report.DIRECTORY,
     }
     if found != paths:
         raise ValueError(f"Archive inventory mismatch: {sorted(found ^ paths)}")
@@ -59,6 +61,8 @@ def inventory(root=ROOT):
     rows.append(f"{reservation_report.DIRECTORY} reservation accounting")
     cpu_report.validate(root / cpu_report.DIRECTORY)
     rows.append(f"{cpu_report.DIRECTORY} CPU accounting")
+    switch_report.validate(root / switch_report.DIRECTORY)
+    rows.append(f"{switch_report.DIRECTORY} scheduling accounting")
     return rows
 
 
