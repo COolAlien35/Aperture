@@ -1,5 +1,58 @@
 # Aperture performance and cost · 19 December 2026
 
+## Ledger timing and worker scheduling · 20 December 2026
+
+**Keep the original scheduling.** Sending reservation and dispatch intent to
+one worker reduced the ten-request burst's admission p95 from 82.162 to
+65.960 ms. Overall gateway p95 for that burst stayed near 170 ms. Four-client
+gateway p95 rose from 51.685 to 113.848 ms. Pooled p95 remained above the
+50 ms target in both runs. The separate hosted runners limit causal conclusions.
+
+The [baseline](https://github.com/COolAlien35/Aperture/actions/runs/50595149505/attempts/1)
+at 45489a6 used two thread submissions. The [experiment](https://github.com/COolAlien35/Aperture/actions/runs/50595772808/attempts/1)
+at 3b3aaf7 used one. Both required a confirmed reservation and separate
+dispatch intent before calling the provider. Both matrices completed all
+204 gateway requests and independently reconciled 839 settlements, 66 free
+hits and two expected fault holds across workloads and drills.
+
+Run `python3 -m scripts.ledger_profile` to reproduce the following tables.
+Durations are milliseconds. Admission covers the blocking reservation
+including the age check, plus dispatch intent. Settlement covers evidence
+persistence and commit. Other includes authentication, Redis, thread
+scheduling and any remaining gateway work. Each percentile is ranked
+independently. Adding the p95 columns would misstate total latency.
+
+| Case | Revision | n | Admission p95 | Settlement p95 | Other p95 | Gateway p50 | Gateway p95 | Client p95 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| baseline-json | 45489a6 | 3 | 19.326 | 18.88 | 6.601 | 35.49 | 44.452 | 50.349 |
+| baseline-json | 3b3aaf7 | 3 | 21.825 | 19.851 | 8.48 | 45.793 | 50.156 | 57.919 |
+| smoke10 | 45489a6 | 30 | 82.162 | 50.192 | 61.327 | 104.557 | 169.137 | 217.292 |
+| smoke10 | 3b3aaf7 | 30 | 65.96 | 54.983 | 68.332 | 98.145 | 169.973 | 225.822 |
+| rate2 | 45489a6 | 24 | 14.358 | 12.231 | 7.579 | 21.671 | 31.219 | 39.912 |
+| rate2 | 3b3aaf7 | 24 | 16.269 | 16.354 | 9.033 | 21.862 | 44.841 | 52.917 |
+| rate5 | 45489a6 | 60 | 11.666 | 11.334 | 7.941 | 18.74 | 31.706 | 37.923 |
+| rate5 | 3b3aaf7 | 60 | 12.795 | 13.803 | 9.941 | 22.11 | 35.041 | 44.598 |
+| clients1 | 45489a6 | 36 | 10.9 | 10.03 | 5.907 | 17.356 | 25.671 | 30.473 |
+| clients1 | 3b3aaf7 | 36 | 11.773 | 9.649 | 6.034 | 19.742 | 26.544 | 32.72 |
+| clients4 | 45489a6 | 36 | 22.313 | 22.217 | 19.054 | 42.416 | 51.685 | 65.679 |
+| clients4 | 3b3aaf7 | 36 | 53.101 | 39.195 | 32.63 | 51.73 | 113.848 | 135.515 |
+| Pooled | 45489a6 | 189 | 39.283 | 30.888 | 51.282 | 22.574 | 116.199 | 157.56 |
+| Pooled | 3b3aaf7 | 189 | 47.108 | 34.769 | 55.469 | 25.012 | 116.307 | 167.899 |
+
+### Share of cumulative JSON gateway time
+
+| Revision | Age check | Reservation | Intent | Usage evidence | Commit | Other |
+|---|---:|---:|---:|---:|---:|---:|
+| 45489a6 | 9.1% | 18.3% | 10.5% | 10.6% | 18.5% | 33.0% |
+| 3b3aaf7 | 8.7% | 18.9% | 9.9% | 9.2% | 19.5% | 33.8% |
+
+Shares divide summed per-request durations by total gateway time across
+189 JSON requests. They describe elapsed time including waits, not CPU
+utilization. Ledger work accounted for 67.0% of the original total.
+The two largest measured components were reservation and settlement commit.
+Separate authentication, queue delay and Redis timing next before changing
+durable write boundaries.
+
 ## Provider setup follow-up
 
 **Pooled JSON gateway p95 reached 140.344 ms, still above the 50 ms target.**
@@ -36,8 +89,7 @@ The pooled row excludes streams and direct mock traffic.
 
 The follow-up matrix including drills reconciled 839 settlements, 66 zero-charge hits
 and two expected lost-acknowledgement holds totaling 540 nano-USD. The smoke profile
-settled all eight attempts. The next measurement should separate admission and
-settlement waits during bursts.
+settled all eight attempts. The ledger profile above separates these waits.
 
 ## Original hosted baseline
 

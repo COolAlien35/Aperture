@@ -1,0 +1,6 @@
+Uncached mock baseline {"json_ms": 274.34, "stream_ms": 5178.61}
+JSON and SSE succeeded. Budget rejection made no provider call.
+Both original offsets and the replay offset committed
+Ledger audit {"attempts": 2, "issues": {}, "limit_nano": 311, "month": "2026-12", "opening_settled_nano": 0, "passed": true, "pending": {}, "reserved_nano": 0, "settled_attempts": 2, "settled_nano": 82}
+Ledger audit faults {"dispatch_mismatch": {"dispatch_mismatch": 1}, "duplicate_usage": {"duplicate_usage": 1}, "missing_attempt": {"attempt_count": 1, "available_balance": 1, "missing_attempt": 1, "orphan_outbox": 1, "orphan_usage": 1, "reporting_totals": 1, "settled_balance": 1}, "stale_pending_count": {"stale_pending_count": 1}}
+Dashboard, key balance and independent audit agree after replay

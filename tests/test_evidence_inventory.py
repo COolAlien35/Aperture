@@ -8,9 +8,9 @@ from scripts.evidence_inventory import ROOT, inventory
 
 def test_historical_evidence_scopes():
     rows = inventory()
-    assert len(rows) == 8
+    assert len(rows) == 12
     assert sum(row.endswith("reports only") for row in rows) == 2
-    assert sum(row.endswith("accounting") for row in rows) == 6
+    assert sum(row.endswith("accounting") for row in rows) == 10
 
 
 @pytest.mark.parametrize("extra", [True, False])

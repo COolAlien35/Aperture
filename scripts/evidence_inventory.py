@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from benchmarks.archive import EARLY, EXPANDED, validate
+from scripts.ledger_profile import PROFILES
 from scripts.performance_report import REVISION, RUN
 from scripts.provider_comparison import SETUP, SETUP_RUN
 
@@ -15,7 +16,12 @@ AUDIT_RUN = (
 
 def inventory(root=ROOT):
     expected = {rev[:7]: (rev, "matrix", None) for rev in (EARLY, EXPANDED)}
-    for rev, run in ((AUDIT, AUDIT_RUN), (REVISION, RUN), (SETUP, SETUP_RUN)):
+    for rev, run in (
+        (AUDIT, AUDIT_RUN),
+        (REVISION, RUN),
+        (SETUP, SETUP_RUN),
+        *PROFILES,
+    ):
         for profile in ("smoke", "matrix"):
             expected[f"{rev[:7]}/{profile}"] = (rev, profile, run)
 

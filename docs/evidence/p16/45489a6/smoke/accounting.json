@@ -1,0 +1,13 @@
+{
+  "profile": "smoke",
+  "revision": "45489a60f417671dabb5df84eb0635265dacb80d",
+  "tenants": 7,
+  "attempts": 8,
+  "settled": 8,
+  "settled_nano": 328,
+  "expected_holds": {},
+  "reserved_nano": 0,
+  "direct_mock_calls": 0,
+  "zero_charge_hits": 0,
+  "broker_deliveries": []
+}

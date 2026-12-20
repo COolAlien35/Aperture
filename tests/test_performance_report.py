@@ -22,3 +22,12 @@ def test_provider_follow_up_matches_both_verified_matrices():
     assert result in Path("docs/PERFORMANCE.md").read_text()
     assert "| Pooled | 189 |" in result
     assert "direct-mock" not in result and "streams2" not in result
+
+
+def test_ledger_comparison_matches_archives():
+    from scripts.ledger_profile import table
+
+    result = table()
+    assert result in Path("docs/PERFORMANCE.md").read_text()
+    assert result.count("| Pooled |") == 2
+    assert "direct-mock" not in result and "baseline-sse" not in result

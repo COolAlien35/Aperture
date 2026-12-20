@@ -37,11 +37,20 @@ first nonempty content delta. Drain time starts after the load and includes
 polling and audit work. These short windows cannot establish sustainable
 throughput, AWS latency or replica scaling.
 
-The [performance report](PERFORMANCE.md) uses version 2 samples. The
+The [provider setup comparison](PERFORMANCE.md#provider-setup-follow-up) uses version 2 samples. The
 [test gateway](../benchmarks/timed_gateway.py) captures nanoseconds from
 ASGI entry to provider dispatch, the outbound call, and its return to
 response start. Sum the first and third intervals per JSON request before
 ranking. Version 1 and streams have no gateway-only measurement.
+
+Version 3 adds [ledger timings](../benchmarks/ledger_gateway.py) for paid JSON requests.
+The hosted overlay times five synchronous calls with a monotonic clock in the
+worker threads. The collector uses the request context carried by asyncio.to_thread.
+It subtracts the nested outbox query from reservation and the nested transaction
+from settlement before calculating shares. Durations include serialization
+and DynamoDB waits. The verifier checks call order, positive intervals, nesting
+and pre/post-provider bounds. See the [comparison](PERFORMANCE.md).
+Changes to budget middleware or ledger code also trigger both profiles.
 
 ## Failure criteria and evidence
 

@@ -4,7 +4,7 @@
 
 ## Verify the archived evidence
 
-Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all eight checksum manifests, verifies expected files and recomputes reports. The six later profiles additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
+Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all twelve checksum manifests, verifies expected files and recomputes reports. The ten later profiles additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
 
 | Revision | Archived evidence | Scope |
 |---|---|---|
@@ -33,7 +33,7 @@ At [43ece25](https://github.com/COolAlien35/Aperture/commit/43ece25), [CI](https
 | G10 Documentation | [README](../README.md) and [architecture](ARCHITECTURE.md) | Contributor review, licensing and approved release notes |
 | G11 Cost | [Staging estimate](STAGING_PLAN.md) | Approved spend, actual costs and verified cleanup or retention |
 
-JSON gateway p95 fell from 268.205 to 140.344 ms across two hosted runs and still exceeded 50 ms. Cache reduction reached 22.22% against 40%. The 204-request gateway workload does not demonstrate production capacity.
+JSON gateway p95 fell from 268.205 to 140.344 ms across two hosted runs and still exceeded 50 ms. The subsequent ledger baseline measured 116.199 ms and the single-worker experiment measured 116.307 ms. Cache reduction reached 22.22% against 40%. The 204-request gateway workload does not demonstrate production capacity.
 
 ## Branch and attribution review
 
