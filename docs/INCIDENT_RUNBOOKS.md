@@ -31,3 +31,48 @@ The local run on fixtures from 1ddc7c6 passed 27 checks in 3,105.173 ms wall tim
 ## Open recovery measurements
 
 For an authorized isolated restore, record the fault time, last independently confirmed durable write, latest contiguous recovered write, service readiness and final clean audit. Measure service interruption from fault through verified readiness and separately report time through final drain. Compare the recovered frontier with the pre-fault journal and enumerate any missing writes. Record the recovery point gap and compare both intervals against approved RTO and RPO targets. Neither objective has been verified. Live rotation, broker replay, rollback, table restore and teardown remain outside this rehearsal.
+
+## Offline backup restore and replay
+
+Run the following from the repository root with the test dependencies installed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_restore_checks.py tests/test_ledger.py::test_isolated_backup_restore_and_replay
+```
+
+The [drill](../tests/test_ledger.py) uses Moto's in-memory DynamoDB and an
+in-process relay callback. It creates an on-demand backup with one projected
+settlement and one pending outbox event. It restores to a second table and
+compares the complete fixture snapshot before replay. The callback uses
+the application consumer to project events. Replaying both events and
+draining again must leave two settlements totaling 82 synthetic nano-USD,
+two usage records, no outstanding deliveries and an unchanged source table.
+
+| Scenario | Required outcome |
+|---|---|
+| No writes after backup | Full dispatch journal reconciles after replay. |
+| One settlement after backup | The recovered frontier stops at the second write. The full journal fails even though the backup prefix reconciles. |
+| Altered key balance | A one nano-USD discrepancy fails the post-replay check. |
+| Missing middle write | Later records cannot advance the contiguous frontier past the gap. |
+| Wrong backup, incomplete restore or schema drift | Reject the target before replay. |
+
+The [read-only checks](../scripts/restore_checks.py) cover a single isolated
+team and month with zero opening key balances. Supply the expected source,
+backup and target ARNs independently of the restored table description.
+Before replay, compare settled attempt IDs with the ordered durable-write
+journal and retain the missing IDs. After drain, use the full journal for
+the final audit. Never treat a prefix-only audit as evidence of full recovery.
+
+The timeline helper takes millisecond timestamps on a common clock. It
+compares fault-to-readiness time with the recovery time objective and the
+age of the last contiguous restored write at fault time with the recovery
+point objective. It reports readiness-to-audit and total time separately.
+An empty recovered prefix has an unknown gap. A noncontiguous recovery
+fails the recovery point check even when the time gap fits the target.
+The test timestamps are synthetic.
+
+Live IAM isolation, DynamoDB backup availability, Redis rebuild, Kafka
+offset selection, broker replay and measured recovery objectives still
+require an authorized rehearsal. The staging [ledger configuration](../infra/terraform/ledger.tf)
+currently disables point-in-time recovery. Confirm an approved recovery
+source before planning a live restore.

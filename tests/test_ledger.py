@@ -1051,3 +1051,116 @@ def test_authoritative_zero_releases_hold_but_unknown_usage_does_not(ledger):
     }
     outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
     assert outbox["cost_nano"] == {"N": "0"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("late_write", [False, True])
+async def test_isolated_backup_restore_and_replay(ledger, late_write):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+    from relay.main import drain
+    from scripts.restore_checks import verify_table, verify_drain, recovery_window
+    from scripts.verify_ledger import read_rows
+
+    client, hold = ledger
+    resource = boto3.resource("dynamodb", region_name="us-east-1")
+    source = resource.Table("ledger")
+    target = resource.Table("ledger-rehearsal")
+    source.update_item(
+        Key=hold.key("BUDGET#" + hold.month),
+        UpdateExpression="SET available_nano = :limit",
+        ExpressionAttributeValues={":limit": 810},
+    )
+    journal = []
+    events = []
+
+    def settle(identity):
+        item = replace(hold, attempt=identity, request_id="request-" + identity)
+        item.reserve(client, source.name)
+        item.mark_dispatch(client, source.name)
+        item.settle(client, source.name, 10, 3)
+        journal.append(
+            dict(
+                attempt_id=identity,
+                provider="mock",
+                model="text",
+                input_tokens=10,
+                output_tokens=3,
+                cost_nano=41,
+            )
+        )
+
+    async def flush(table):
+        async def deliver(topic, key, value, headers):
+            event = UsageEvent.model_validate(value)
+            events.append(event)
+            project(client, table.name, event)
+
+        producer = AsyncMock()
+        producer.send_and_wait.side_effect = deliver
+        await drain(client, table.name, producer, asyncio.Event())
+
+    settle("first")
+    await flush(source)
+    settle("pending")
+    snapshot = source.scan(ConsistentRead=True)["Items"]
+    backup = client.create_backup(TableName=source.name, BackupName="offline-drill")[
+        "BackupDetails"
+    ]["BackupArn"]
+    if late_write:
+        settle("late")
+    before = source.scan(ConsistentRead=True)["Items"]
+    client.restore_table_from_backup(TargetTableName=target.name, BackupArn=backup)
+    description = client.describe_table(TableName=target.name)["Table"]
+    arn = source.table_arn.rsplit("/", 1)[0] + "/" + target.name
+    verify_table(description, source.table_arn, backup, arn)
+    assert target.scan(ConsistentRead=True)["Items"] == snapshot
+    recovered = [
+        row["attempt"]
+        for row in read_rows(target, hold.team)
+        if row["SK"].startswith("ATTEMPT#") and row["state"] == "settled"
+    ]
+    writes = [(entry["attempt_id"], i * 100) for i, entry in enumerate(journal, 1)]
+    fault = writes[-1][1] + 50
+    window = recovery_window(
+        writes,
+        recovered,
+        fault_ms=fault,
+        ready_ms=fault + 200,
+        audited_ms=fault + 250,
+        rto_ms=200,
+        rpo_ms=100,
+    )
+    assert window["frontier"] == "pending"
+    assert window["missing"] == (["late"] if late_write else [])
+    assert window["point_gap_ms"] == (150 if late_write else 50)
+    assert window["within_rpo"] is not late_write
+
+    def check(dispatches):
+        return verify_drain(target, hold.team, hold.month, 810, dispatches)
+
+    with pytest.raises(ValueError, match="ledger mismatch"):
+        check(journal[:2])
+    await flush(target)
+    assert [event.attempt_id for event in events] == ["first", "pending"]
+    for event in events:
+        project(client, target.name, event)
+    await flush(target)
+    assert len(events) == 2
+    assert check(journal[:2])["settled_nano"] == 82
+    if late_write:
+        with pytest.raises(ValueError, match="ledger mismatch"):
+            check(journal)
+    else:
+        assert check(journal)["passed"]
+    target.update_item(
+        Key={"PK": "KEY#" + hold.key_id, "SK": "METADATA"},
+        UpdateExpression="SET #used = :wrong",
+        ExpressionAttributeNames={"#used": "committed_" + hold.month},
+        ExpressionAttributeValues={":wrong": 83},
+    )
+    with pytest.raises(ValueError, match="key balance mismatch"):
+        check(journal[:2])
+    assert source.scan(ConsistentRead=True)["Items"] == before
