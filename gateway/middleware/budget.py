@@ -5,6 +5,7 @@ from uuid import uuid4
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from threading import Event
 
 from fastapi import HTTPException, Request
 from redis.exceptions import NoScriptError
@@ -92,15 +93,25 @@ async def budget_check_middleware(request: Request) -> Request:
             raise HTTPException(402, "Team budget exceeded")
         if result != 1:
             raise HTTPException(503, "Budget policy unavailable")
-        with operation("gateway", "dynamodb.reserve"):
-            await asyncio.to_thread(
-                hold.reserve,
-                request.app.state.dynamo,
-                table,
-                getattr(request.state, "key_limit", None),
-            )
-        with operation("gateway", "dynamodb.dispatch_intent"):
-            await asyncio.to_thread(hold.mark_dispatch, request.app.state.dynamo, table)
+        client = request.app.state.dynamo
+        key_limit = getattr(request.state, "key_limit", None)
+        cancelled = Event()
+
+        def reserve_and_mark():
+            # Keep both writes on one worker, with distinct acknowledgements.
+            with operation("gateway", "dynamodb.reserve"):
+                hold.reserve(client, table, key_limit)
+            if cancelled.is_set():
+                return
+            with operation("gateway", "dynamodb.dispatch_intent"):
+                hold.mark_dispatch(client, table)
+
+        try:
+            await asyncio.to_thread(reserve_and_mark)
+        except asyncio.CancelledError:
+            # Cancelling the await cannot interrupt an in-flight DynamoDB call.
+            cancelled.set()
+            raise
     except HTTPException:
         raise
     except Exception:

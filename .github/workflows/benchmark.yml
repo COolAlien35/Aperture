@@ -10,7 +10,7 @@ on:
         default: smoke
   push:
     branches: ["codex/**"]
-    paths: ["benchmarks/**", "integration/benchmark-compose.yml", ".github/workflows/benchmark.yml", "tests/test_benchmark*.py"]
+    paths: ["gateway/middleware/budget.py", "gateway/budget/ledger.py", "benchmarks/**", "integration/benchmark-compose.yml", ".github/workflows/benchmark.yml", "tests/test_benchmark*.py"]
 
 permissions:
   contents: read
