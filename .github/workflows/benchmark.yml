@@ -112,6 +112,14 @@ jobs:
           timeout 120 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
             python -m benchmarks.snapshot "$GITHUB_SHA" | gzip -n > .reports/benchmark/ledger.json.gz
           python3 -m benchmarks.accounting .reports/benchmark "$PROFILE" "$GITHUB_SHA" | tee .reports/benchmark/accounting.json
+      - name: Compare tenant layouts after the main snapshot
+        if: env.PROFILE == 'matrix'
+        run: |
+          mkdir -p .reports/tenants
+          docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
+          timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.tenant_comparison run "$GITHUB_SHA" > .reports/tenants/bursts.json
+          python3 -m benchmarks.tenant_comparison verify "$GITHUB_SHA" < .reports/tenants/bursts.json | tee .reports/tenants/summary.json
       - name: Remove disposable stack and volumes
         if: always()
         run: |
@@ -143,4 +151,19 @@ jobs:
           path: .reports/benchmark/
           if-no-files-found: error
           include-hidden-files: true
+          retention-days: 7
+      - name: Save matched tenant evidence
+        if: success() && env.PROFILE == 'matrix'
+        run: |
+          cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/tenants/
+          cd .reports/tenants
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload matched tenant evidence
+        if: success() && env.PROFILE == 'matrix'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aperture-tenants-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/tenants/
+          if-no-files-found: error
           retention-days: 7
