@@ -120,6 +120,15 @@ jobs:
           timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
             python -m benchmarks.tenant_comparison run "$GITHUB_SHA" > .reports/tenants/bursts.json
           python3 -m benchmarks.tenant_comparison verify "$GITHUB_SHA" < .reports/tenants/bursts.json | tee .reports/tenants/summary.json
+      - name: Compare worker pools after the main snapshot
+        if: env.PROFILE == 'matrix'
+        run: |
+          mkdir -p .reports/workers
+          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/pool-compose.yml"
+          docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
+          timeout 480 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.tenant_comparison run "$GITHUB_SHA" workers > .reports/workers/bursts.json
+          python3 -m benchmarks.tenant_comparison verify "$GITHUB_SHA" workers < .reports/workers/bursts.json | tee .reports/workers/summary.json
       - name: Remove disposable stack and volumes
         if: always()
         run: |
@@ -165,5 +174,21 @@ jobs:
         with:
           name: aperture-tenants-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/tenants/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save matched worker evidence
+        if: success() && env.PROFILE == 'matrix'
+        run: |
+          cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/workers/
+          sha256sum benchmarks/{pool_gateway.py,pool-compose.yml,tenant_comparison.py,rehearse.py} >> .reports/workers/configuration.sha256
+          cd .reports/workers
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload matched worker evidence
+        if: success() && env.PROFILE == 'matrix'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aperture-workers-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/workers/
           if-no-files-found: error
           retention-days: 7

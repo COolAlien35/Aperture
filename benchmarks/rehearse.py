@@ -54,7 +54,7 @@ def emit(**data):
     print(json.dumps(data, allow_nan=False), flush=True)
 
 
-async def complete(http, token, stream):
+async def complete(http, token, stream, *, pool=None):
     from probe import chat_body
 
     body = chat_body()
@@ -66,7 +66,13 @@ async def complete(http, token, stream):
         async with (
             asyncio.timeout(20),
             http.stream(
-                "POST", GATEWAY, headers={"Authorization": "Bearer " + token}, json=body
+                "POST",
+                GATEWAY,
+                headers={
+                    "Authorization": "Bearer " + token,
+                    **({"x-fixture-pool": pool} if pool else {}),
+                },
+                json=body,
             ) as response,
         ):
             row["status"] = response.status_code
@@ -74,6 +80,9 @@ async def complete(http, token, stream):
                 await response.aread()
             elif not stream:
                 await response.aread()
+                if pool:
+                    row["pool"] = response.headers["x-fixture-pool"]
+                    row["workers"] = int(response.headers["x-fixture-workers"])
                 row["intervals_ns"] = [
                     int(x)
                     for x in response.headers["x-fixture-intervals-ns"].split(",")
