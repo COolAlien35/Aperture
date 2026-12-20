@@ -4,7 +4,7 @@
 
 ## Verify the archived evidence
 
-Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all fourteen checksum manifests, verifies expected files and recomputes reports. The twelve later profiles additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
+Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all fifteen checksum manifests, verifies expected files and recomputes reports. The thirteen later archives additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
 
 | Revision | Archived evidence | Scope |
 |---|---|---|
@@ -16,6 +16,7 @@ Run `python3 -m scripts.evidence_inventory` from the repository root with the ma
 | [45489a6](evidence/p16/45489a6/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50595149505/attempts/1) | Ledger timing baseline |
 | [3b3aaf7](evidence/p16/3b3aaf7/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50595772808/attempts/1) | Single-worker experiment, reverted |
 | [bea1a33](evidence/p16/bea1a33/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50598301943/attempts/1) | Authentication, Redis, scheduling and ledger timing |
+| [250fdfa](evidence/p16/250fdfa/) | [Paired tenant bursts](https://github.com/COolAlien35/Aperture/actions/runs/50600590767/attempts/1) | Shared and independent budgets, separate post-snapshot accounting |
 
 At [43ece25](https://github.com/COolAlien35/Aperture/commit/43ece25), [CI](https://github.com/COolAlien35/Aperture/actions/runs/50454296396) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50454296387) passed. CI included the clean mock demo and offline drills. Hosted reports can expire. These links do not establish durable retention.
 

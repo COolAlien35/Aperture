@@ -7,6 +7,7 @@ from scripts.ledger_profile import PROFILES
 from scripts.performance_report import REVISION, RUN
 from scripts.provider_comparison import SETUP, SETUP_RUN
 from scripts.request_profile import REQUEST
+from scripts import tenant_report
 
 ROOT = Path("docs/evidence/p16")
 AUDIT = "89c3a3581688cf175fffa9c82477d1046e42b95b"
@@ -28,15 +29,16 @@ def inventory(root=ROOT):
             expected[f"{rev[:7]}/{profile}"] = (rev, profile, run)
 
     found = {p.parent.relative_to(root).as_posix() for p in root.rglob("SHA256SUMS")}
-    if found != expected.keys():
-        raise ValueError(
-            f"Archive inventory mismatch: {sorted(found ^ expected.keys())}"
-        )
+    paths = set(expected) | {tenant_report.DIRECTORY}
+    if found != paths:
+        raise ValueError(f"Archive inventory mismatch: {sorted(found ^ paths)}")
     rows = []
     for path, (revision, profile, run) in expected.items():
         result = validate(root / path, profile, revision, run)
         scope = result.get("scope", "accounting")
         rows.append(f"{path}  {profile}  {scope}")
+    tenant_report.validate(root / tenant_report.DIRECTORY)
+    rows.append(f"{tenant_report.DIRECTORY} paired accounting")
     return rows
 
 

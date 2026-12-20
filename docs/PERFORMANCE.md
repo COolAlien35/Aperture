@@ -1,5 +1,60 @@
 # Aperture performance and cost · 20 December 2026
 
+## Shared and independent tenant budgets
+
+**Shared budgets showed no consistent latency penalty.** With four concurrent
+requests, the shared layout had a higher gateway p95, but a slower median in
+only two of six paired trials. With ten requests, shared budgets had a lower
+p95 and a slower median in three of six pairs. Both ten-request layouts missed
+the gateway p95 target of less than 50 ms. Keep the existing tenant accounting
+boundaries.
+
+The [hosted run](https://github.com/COolAlien35/Aperture/actions/runs/50600590767/attempts/1)
+used one gateway on the same runner for both layouts. Each request used a
+different key. A shared burst used one tenant with the entire budget.
+Independent bursts used one tenant per request with an equal share of that
+budget. This changes both Redis and DynamoDB key placement. It cannot
+isolate DynamoDB alone or establish how managed DynamoDB scales.
+
+We excluded one warmup pair at each width from latency results. Six more
+pairs per width alternated which layout ran first. Each burst used fresh
+tenants and waited for reporting to drain before the next trial. All 168
+measured requests and 28 warmups settled for 8,036 synthetic nano-USD
+across 112 tenants. No holds remained. These counts are separate from the
+original matrix snapshot.
+
+Run `python3 -m scripts.tenant_report` to verify the [archived samples and ledger](evidence/p16/250fdfa/tenants/)
+and reproduce the tables. The first table uses pooled nearest-rank milliseconds.
+The paired differences subtract each independent burst's median gateway time
+from its shared counterpart. Positive values indicate slower shared requests.
+
+| Concurrent requests | Budgets | n | Gateway p50 | Gateway p95 | Ledger p50 | Ledger p95 | Client p95 |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 4 | shared | 24 | 38.546 | 58.733 | 23.25 | 39.633 | 79.309 |
+| 4 | independent | 24 | 38.585 | 44.761 | 23.519 | 28.703 | 59.449 |
+| 10 | shared | 60 | 78.731 | 94.434 | 30.17 | 52.7 | 170.577 |
+| 10 | independent | 60 | 81.086 | 101.36 | 33.418 | 54.426 | 155.28 |
+
+| Concurrent requests | Paired differences in trial order (ms) | Median difference (ms) | Shared slower |
+|---:|---|---:|---:|
+| 4 | -7.557, -3.694, -1.825, -0.58, 12.49, 20.775 | -1.202 | 2/6 |
+| 10 | -4.745, -15.682, -23.59, 5.852, 1.218, 6.044 | -1.764 | 3/6 |
+
+### Share of cumulative gateway time
+
+| Concurrent requests | Budgets | Auth read | Redis | Worker handoffs | Ledger | Residual |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | shared | 10.8% | 7.6% | 14.9% | 60.7% | 6.0% |
+| 4 | independent | 9.5% | 8.5% | 14.5% | 60.2% | 7.3% |
+| 10 | shared | 5.4% | 17.3% | 31.3% | 40.6% | 5.4% |
+| 10 | independent | 5.6% | 14.6% | 30.9% | 43.7% | 5.1% |
+
+Worker submission and event-loop resumption together accounted for about
+31% of gateway time at ten concurrent requests in both layouts. The ledger
+remained the largest component. A controlled comparison of worker concurrency
+on the same runner would help distinguish scheduling pressure from contention
+on shared services. The six pairs per width are exploratory.
+
 ## Request time breakdown
 
 **Ledger calls accounted for 67.1% of pooled gateway time.** The [hosted matrix](https://github.com/COolAlien35/Aperture/actions/runs/50598301943/attempts/1)
@@ -7,8 +62,7 @@ at [bea1a33](evidence/p16/bea1a33/) measured 148.629 ms p95 across 189 JSON requ
 All 19 slowest requests came from ten-request bursts. Ledger calls alone reached
 50 ms on 21 requests, yielding a ledger-only p95 of 98.080 ms. Holding those
 durations fixed, eliminating every other gateway cost would still miss the
-target. The next experiment should isolate DynamoDB Local contention by
-comparing one shared tenant with independent tenants at the same concurrency.
+target. The matched comparison above examines tenant placement at fixed concurrency.
 
 This run added fixture instrumentation only. It completed all 204 measured
 gateway requests. Including fault drills, the matrix reconciled 839 settlements,

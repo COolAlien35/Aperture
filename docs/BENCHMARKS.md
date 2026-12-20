@@ -60,6 +60,19 @@ No Redis arguments or credential values enter the timing header. A different
 call sequence, invalid duration or nested worker mismatch fails validation.
 Run `python3 -m scripts.request_profile` to regenerate the [breakdown](PERFORMANCE.md#request-time-breakdown).
 
+## Tenant comparison
+
+After the matrix snapshot, the workflow recreates the primary gateway to
+restore normal capacity after the Kafka outage drill. It then runs the
+[tenant comparison](../benchmarks/tenant_comparison.py) on the isolated stack.
+Every request in a burst must overlap, return a valid completion and have a
+matching provider dispatch. The separate artifact contains raw samples and
+a sanitized ledger export. Verification checks the fixed trial sequence,
+one charge per key, budget conservation, projection, delivery and cleanup.
+The [report](PERFORMANCE.md#shared-and-independent-tenant-budgets) explains
+the warmups and paired comparisons. Never add these samples to the earlier
+matrix population.
+
 ## Failure criteria and evidence
 
 The workflow verifies the internal Docker network. The generator checks

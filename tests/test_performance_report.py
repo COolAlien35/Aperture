@@ -42,3 +42,32 @@ def test_request_profile_reconciles_every_archived_json_request():
     assert len(samples) == 189
     assert all(math.isclose(sum(components(s)), overhead(s)) for s in samples)
     assert table() in Path("docs/PERFORMANCE.md").read_text()
+
+
+def test_tenant_comparison_reproduces_tables_and_accounts_for_warmups():
+    from scripts.tenant_report import table, validate
+
+    result = validate()
+    assert result["accounting"]["settled"] == 196
+    assert result["accounting"]["reserved_nano"] == 0
+    assert (
+        sum(
+            row["requests"]
+            for row in result["measured"].values()
+            if isinstance(row, dict)
+        )
+        == 168
+    )
+    assert table() in Path("docs/PERFORMANCE.md").read_text()
+
+
+def test_tenant_comparison_rejects_changed_provider_charge():
+    import json
+    import pytest
+    from benchmarks.tenant_comparison import verify
+    from scripts.tenant_report import ROOT, REVISION
+
+    data = json.loads((ROOT / "bursts.json").read_bytes())
+    data["ledger"]["dispatches"][0][-1] += 1
+    with pytest.raises(ValueError, match="provider mismatch"):
+        verify(data, REVISION)
