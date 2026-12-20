@@ -1,5 +1,42 @@
 # Aperture performance and cost · 20 December 2026
 
+## Reservation HTTP timing
+
+**All 168 measured reservations reused a connection.** Waiting for and
+parsing response headers accounted for 55.5–70.7% of reservation HTTP time.
+At ten concurrent requests with a shared budget, send p95 reached 11.607 ms,
+slightly above header p95. Keep connection settings unchanged.
+
+Both four-request groups met the gateway p95 target of less than 50 ms in
+this run. Both ten-request groups missed it. The earlier transport run missed
+at both widths. These separate runs cannot establish a performance improvement
+or a consistent penalty for shared budgets.
+
+The [hosted run](https://github.com/COolAlien35/Aperture/actions/runs/50629789570/attempts/1) used six measured rounds per group and excluded 28
+warm-ups from timing results. All 196 requests across 112 tenants settled
+for 8,036 synthetic nano-USD with no outstanding holds. Run
+`python3 -m scripts.reservation_report` to verify the [archive](evidence/p16/7dc4dc4/tenants/)
+and reproduce the table.
+
+Times are nearest-rank milliseconds. Setup covers new connections made
+during reservation only. Send covers request preparation and transmission
+inside the HTTP connection, excluding setup. Headers includes waiting for
+the response and parsing its headers. Other covers the remaining HTTP call.
+Headers share uses cumulative reservation HTTP time. Gateway p95 covers
+the whole request excluding provider time. Percentiles do not add.
+
+| Concurrent requests | Budgets | n | New connections | Setup p95 | Send p95 | Headers p95 | Other p95 | Headers share | Gateway p95 |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 | shared | 24 | 0 | 0.0 | 3.644 | 7.395 | 0.015 | 70.7% | 40.189 |
+| 4 | independent | 24 | 0 | 0.0 | 3.751 | 5.588 | 0.017 | 67.0% | 42.78 |
+| 10 | shared | 60 | 0 | 0.0 | 11.607 | 11.446 | 0.02 | 55.5% | 175.572 |
+| 10 | independent | 60 | 0 | 0.0 | 8.295 | 9.073 | 0.015 | 62.0% | 74.928 |
+
+These client wall times include scheduling delays. They cannot isolate
+DynamoDB Local processing or predict managed DynamoDB performance.
+Next, compare thread CPU and wall time during request sending and response
+header processing to quantify how much time the worker spends off CPU.
+
 ## Ledger transport timing
 
 **Keep the existing connection pool settings.** Checkout accounted for
@@ -36,8 +73,7 @@ The second table divides cumulative HTTP time by operation.
 | 10 | independent | 19.9% | 27.2% | 16.5% | 15.0% | 21.4% |
 
 This single-runner DynamoDB Local test cannot isolate database execution
-from network and scheduling time. Next, split reservation HTTP time into
-connection setup, sending and waiting for response headers.
+from network and scheduling time. The [reservation profile](#reservation-http-timing) breaks down that HTTP call.
 
 ## Dedicated worker pools
 

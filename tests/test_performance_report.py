@@ -108,3 +108,21 @@ def test_transport_archive():
     for spans in data["transport"].values():
         assert sum(row["share"] for row in spans.values()) == pytest.approx(1)
     assert table() in Path("docs/PERFORMANCE.md").read_text()
+
+
+def test_reservation_evidence():
+    import json
+    import pytest
+    from benchmarks.reservation import report
+    from scripts.reservation_report import validate, table, ROOT, REVISION
+
+    result = validate()
+    assert result["accounting"]["settled"] == 196
+    assert result["accounting"]["reserved_nano"] == 0
+    assert len(result["reservation"]) == 4
+    assert table() in Path("docs/PERFORMANCE.md").read_text()
+    data = json.loads((ROOT / "bursts.json").read_bytes())
+    spans = data["bursts"][0]["samples"][0]["transport_ns"]
+    next(s for s in spans if s[1] == "getresponse")[2] = 10**15
+    with pytest.raises(ValueError, match="outside HTTP"):
+        report(data, REVISION)

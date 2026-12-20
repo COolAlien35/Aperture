@@ -366,3 +366,17 @@ Retries therefore invalidate this single-attempt profile. It also checks
 the original tenant schedule, overlapping requests and ledger reconciliation.
 Run `python3 -m scripts.transport_report` to verify the archive and reproduce
 the [transport results](PERFORMANCE.md#ledger-transport-timing).
+
+## Reservation HTTP timing
+
+The hosted tenant comparison adds `benchmarks/reservation-compose.yml` after
+the transport overlay and runs `python -m benchmarks.reservation run "$GITHUB_SHA"`
+inside the probe. Only the reservation call to DynamoDB Local records the
+additional botocore connection events. The verifier requires a request followed
+by response headers, optionally preceded in completion order by a nested
+connection setup. It subtracts setup from request duration and checks both
+the HTTP envelope and the five original ledger operations, including warm-ups.
+Only method labels and durations are added to the evidence.
+
+Run `python3 -m scripts.reservation_report` from the repository root to verify
+the archived configuration, samples, accounting and [timing table](PERFORMANCE.md#reservation-http-timing).

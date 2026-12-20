@@ -22,13 +22,17 @@ def validate(root=ROOT):
         "tenant_comparison.py",
         "rehearse.py",
     )
+    return validate_profile(root, REVISION, RUN, files, report)
+
+
+def validate_profile(root, revision, run, files, verifier):
     config = "".join(
         f"{sha256(path.read_bytes()).hexdigest()}  {path}\n"
         for path in (Path("benchmarks") / name for name in files)
     )
 
     def reproduce(data, revision, *, workers=False):
-        result = report(data, revision, workers=workers)
+        result = verifier(data, revision, workers=workers)
         saved = json.loads((root / "summary.json").read_bytes())
         # Python 3.12 changed float summation. Allow rounding noise only in ratios.
         for key, metrics in result["transport"].items():
@@ -41,7 +45,7 @@ def validate(root=ROOT):
         return result
 
     return validate_archive(
-        root, REVISION, RUN, extra_config=config, verifier=reproduce
+        root, revision, run, extra_config=config, verifier=reproduce
     )
 
 
