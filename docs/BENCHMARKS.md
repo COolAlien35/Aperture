@@ -328,3 +328,23 @@ for profile in smoke matrix; do
   python3 -m benchmarks.archive "docs/evidence/p16/89c3a35/$profile" "$profile" "$revision" "$run" || exit 1
 done
 ```
+
+## Dedicated worker pools
+
+The hosted matrix recreates the primary gateway after the tenant comparison
+with `benchmarks/pool-compose.yml` appended to the Compose files. Only the
+instrumented authentication, budget and settlement calls use the selected
+executor. The overlay copies the current context into each worker and echoes
+the selected pool and its configured thread limit. The default pool uses
+Python's default size in a dedicated executor. It does not share unrelated
+event-loop jobs. Thread limits describe capacity, not observed utilization.
+
+The probe runs `python -m benchmarks.tenant_comparison run "$GITHUB_SHA" workers`
+in the isolated stack. Each burst gets one fresh shared tenant and one key per
+request. At widths 4 and 10, the default, two-thread and twelve-thread pools
+each get one warm-up burst followed by six rounds covering all orderings.
+Projection must finish between bursts. The verifier checks overlapping
+requests, pool identity, stable capacity, dispatch counts, timings and
+settlement including warm-ups. Worker evidence uses a separate journal slice
+and tenant prefix. Run `python3 -m scripts.worker_report` from the repository
+root to verify the archived run and reproduce the [results](PERFORMANCE.md#dedicated-worker-pools).

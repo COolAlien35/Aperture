@@ -71,3 +71,28 @@ def test_tenant_comparison_rejects_changed_provider_charge():
     data["ledger"]["dispatches"][0][-1] += 1
     with pytest.raises(ValueError, match="provider mismatch"):
         verify(data, REVISION)
+
+
+def test_worker_archive():
+    from scripts.worker_report import validate, table
+
+    result = validate()
+    assert result["accounting"]["settled"] == 294
+    assert result["accounting"]["reserved_nano"] == 0
+    assert (
+        sum(r["requests"] for r in result["measured"].values() if isinstance(r, dict))
+        == 252
+    )
+    assert table() in Path("docs/PERFORMANCE.md").read_text()
+
+
+def test_worker_archive_rejects_pool_drift():
+    import json
+    import pytest
+    from benchmarks.tenant_comparison import verify
+    from scripts.worker_report import ROOT, REVISION
+
+    data = json.loads((ROOT / "bursts.json").read_bytes())
+    data["bursts"][-1]["samples"][0]["workers"] = 99
+    with pytest.raises(ValueError, match="wrong pool"):
+        verify(data, REVISION, workers=True)

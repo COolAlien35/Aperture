@@ -15,6 +15,10 @@ ROOT = Path("docs/evidence/p16") / DIRECTORY
 
 
 def validate(root=ROOT):
+    return validate_archive(root, REVISION, RUN)
+
+
+def validate_archive(root, revision, run, *, workers=False, extra_config=""):
     checksums(
         root,
         {
@@ -27,24 +31,26 @@ def validate(root=ROOT):
         },
     )
     require(
-        (root / "run.txt").read_text().strip() == RUN
-        and (root / "runner.log").read_text().splitlines()[0] == REVISION,
-        "tenant run mismatch",
+        (root / "run.txt").read_text().strip() == run
+        and (root / "runner.log").read_text().splitlines()[0] == revision,
+        "burst run mismatch",
     )
     require(
         (root / "configuration.sha256").read_text()
-        == configuration(timed=True, ledger=True, request=True),
-        "tenant workload mismatch",
+        == configuration(timed=True, ledger=True, request=True) + extra_config,
+        "burst workload mismatch",
     )
     require(
         (root / "cleanup.log").read_text().strip()
         == "Project containers, networks and volumes removed",
         "missing cleanup evidence",
     )
-    result = verify(json.loads((root / "bursts.json").read_bytes()), REVISION)
+    result = verify(
+        json.loads((root / "bursts.json").read_bytes()), revision, workers=workers
+    )
     require(
         result == json.loads((root / "summary.json").read_bytes()),
-        "tenant summary mismatch",
+        "burst summary mismatch",
     )
     return result
 

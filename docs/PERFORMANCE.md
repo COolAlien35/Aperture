@@ -1,5 +1,40 @@
 # Aperture performance and cost · 20 December 2026
 
+## Dedicated worker pools
+
+**Keep the existing worker settings.** At ten concurrent requests, twelve
+workers lowered gateway p95 from 145.674 to 128.354 ms but improved the
+median in only three of six rounds. At four requests, p95 rose to 167.894 ms.
+Only 24 observations per setting inform that smaller workload, so its p95
+is the second slowest sample. Two workers lost all six ten-request rounds
+and pushed handoff p95 to 150.773 ms. Every configuration missed the
+gateway p95 target of less than 50 ms.
+
+The [hosted comparison](https://github.com/COolAlien35/Aperture/actions/runs/50603427556/attempts/1) used one gateway and three dedicated pools
+on a single runner. The default-sized pool allowed eight threads. These
+limits apply only to instrumented worker calls. Production shares its default
+executor with other work. Each burst used fresh keys under one shared budget.
+All 294 requests across 42 tenants settled for 12,054 synthetic nano-USD
+with no outstanding holds. We excluded 42 warm-ups from latency calculations.
+
+Run `python3 -m scripts.worker_report` to verify the [archive](evidence/p16/63d0544/workers/)
+and regenerate the table. Times are milliseconds. Handoff sums submission
+and resumption per request before taking p95. Median change is the median
+of six paired differences in burst medians relative to the default at that
+width. Faster rounds count negative differences. Each ordering ran once.
+
+| Concurrent requests | Pool limit | n | Gateway p50 | Gateway p95 | Handoff p95 | Ledger p95 | Client p95 | Median change | Faster rounds |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 | default (8) | 24 | 55.037 | 70.152 | 12.392 | 48.439 | 97.019 | — | — |
+| 4 | 2 | 24 | 57.415 | 72.329 | 31.929 | 32.129 | 98.737 | +1.671 | 2/6 |
+| 4 | 12 | 24 | 56.173 | 167.894 | 89.084 | 58.421 | 195.619 | +2.671 | 2/6 |
+| 10 | default (8) | 60 | 115.421 | 145.674 | 47.643 | 72.421 | 248.677 | — | — |
+| 10 | 2 | 60 | 160.566 | 214.076 | 150.773 | 55.18 | 297.052 | +55.867 | 0/6 |
+| 10 | 12 | 60 | 109.408 | 128.354 | 42.59 | 63.173 | 198.75 | -0.712 | 3/6 |
+
+Next, separate time spent waiting for the ledger client's connections from
+time spent executing requests before changing concurrency or accounting.
+
 ## Shared and independent tenant budgets
 
 **Shared budgets showed no consistent latency penalty.** With four concurrent
@@ -51,9 +86,8 @@ from its shared counterpart. Positive values indicate slower shared requests.
 
 Worker submission and event-loop resumption together accounted for about
 31% of gateway time at ten concurrent requests in both layouts. The ledger
-remained the largest component. A controlled comparison of worker concurrency
-on the same runner would help distinguish scheduling pressure from contention
-on shared services. The six pairs per width are exploratory.
+remained the largest component. The [worker comparison](#dedicated-worker-pools) varies
+concurrency while holding the shared layout fixed. The six pairs per width are exploratory.
 
 ## Request time breakdown
 
