@@ -36,3 +36,27 @@ def test_nested_transport(fault):
         return
     with pytest.raises(ValueError):
         parts(sample)
+
+
+def test_fixture_wrappers_preserve_ledger_labels(monkeypatch):
+    import runpy
+    import sys
+    from types import SimpleNamespace
+    from urllib3.connectionpool import HTTPConnectionPool
+
+    def injected_fault_wrapper():
+        return overlay["operation"].get()
+
+    hold = SimpleNamespace(**{name: injected_fault_wrapper for name in OPERATIONS})
+    monkeypatch.setitem(sys.modules, "request_gateway", SimpleNamespace(app=None))
+    monkeypatch.setitem(
+        sys.modules, "gateway.budget.ledger", SimpleNamespace(Hold=hold)
+    )
+    for method in METHODS:
+        monkeypatch.setattr(
+            HTTPConnectionPool, method, getattr(HTTPConnectionPool, method)
+        )
+    overlay = runpy.run_path("benchmarks/transport_gateway.py")
+    for name in OPERATIONS:
+        assert getattr(hold, name)() == name
+        assert overlay["operation"].get() is None

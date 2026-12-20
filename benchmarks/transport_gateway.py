@@ -13,10 +13,10 @@ events = ContextVar("transport_events", default=None)
 operation = ContextVar("ledger_operation", default=None)
 
 
-def label(fn):
+def label(fn, name):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        token = operation.set(fn.__name__)
+        token = operation.set(name)
         try:
             return fn(*args, **kwargs)
         finally:
@@ -48,7 +48,7 @@ for method in (
     "settle",
     "commit_settlement",
 ):
-    setattr(Hold, method, label(getattr(Hold, method)))
+    setattr(Hold, method, label(getattr(Hold, method), method))
 for method in ("_get_conn", "_make_request"):
     setattr(HTTPConnectionPool, method, measure(getattr(HTTPConnectionPool, method)))
 
