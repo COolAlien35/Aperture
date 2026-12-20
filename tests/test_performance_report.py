@@ -126,3 +126,26 @@ def test_reservation_evidence():
     next(s for s in spans if s[1] == "getresponse")[2] = 10**15
     with pytest.raises(ValueError, match="outside HTTP"):
         report(data, REVISION)
+
+
+def test_reservation_cpu_archive():
+    import json
+    import pytest
+    from scripts.cpu_report import ROOT, REVISION, table, validate
+    from benchmarks.reservation_cpu import report
+
+    data = validate()
+    assert data["accounting"]["settled"] == 196
+    assert data["accounting"]["reserved_nano"] == 0
+    assert len(data["cpu"]) == 4
+    for key, phases in data["cpu"].items():
+        for phase in ("send", "headers"):
+            row = phases[phase]
+            assert row["wall_ns"] == data["reservation"][key]["totals_ns"][phase]
+            assert 0 < row["cpu_ns"] <= row["wall_ns"]
+    assert table() in Path("docs/PERFORMANCE.md").read_text()
+    raw = json.loads((ROOT / "bursts.json").read_bytes())
+    spans = raw["bursts"][0]["samples"][0]["transport_ns"]
+    next(span for span in spans if span[1] == "getresponse").pop()
+    with pytest.raises(ValueError, match="thread CPU"):
+        report(raw, REVISION)

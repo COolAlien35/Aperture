@@ -369,8 +369,8 @@ the [transport results](PERFORMANCE.md#ledger-transport-timing).
 
 ## Reservation HTTP timing
 
-The hosted tenant comparison adds `benchmarks/reservation-compose.yml` after
-the transport overlay and runs `python -m benchmarks.reservation run "$GITHUB_SHA"`
+The earlier reservation run (7dc4dc4) added `benchmarks/reservation-compose.yml` after
+the transport overlay and ran `python -m benchmarks.reservation run "$GITHUB_SHA"`
 inside the probe. Only the reservation call to DynamoDB Local records the
 additional botocore connection events. The verifier requires a request followed
 by response headers, optionally preceded in completion order by a nested
@@ -380,3 +380,17 @@ Only method labels and durations are added to the evidence.
 
 Run `python3 -m scripts.reservation_report` from the repository root to verify
 the archived configuration, samples, accounting and [timing table](PERFORMANCE.md#reservation-http-timing).
+
+## Reservation CPU timing
+
+The hosted tenant comparison loads `benchmarks/cpu-compose.yml` after the
+transport overlay and runs `python -m benchmarks.reservation_cpu run "$GITHUB_SHA"`
+in the probe. The fixture wraps the same three HTTP connection methods as
+the reservation profile. It reads the worker thread CPU clock inside each
+monotonic elapsed interval. Both clocks exclude nested connection setup from
+send time. The verifier checks every CPU interval including warm-ups, then
+replays the original reservation, transport and accounting checks on a copy.
+
+Run `python3 -m scripts.cpu_report` to verify the [archived profile](PERFORMANCE.md#reservation-cpu-timing).
+The off-CPU estimate is calculated for each sample before ranking. It includes
+blocking, scheduler delays and clock overhead. It cannot separate these causes.

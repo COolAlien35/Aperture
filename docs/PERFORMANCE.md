@@ -1,5 +1,42 @@
 # Aperture performance and cost · 20 December 2026
 
+## Reservation CPU timing
+
+**The reservation worker spent most of each HTTP phase off CPU.**
+Thread CPU accounted for 6.0–12.2% of cumulative send time and 3.6–5.6%
+of time waiting for and parsing response headers. Thread CPU p95 stayed
+below 0.41 ms in both phases across all groups. Gateway p95 exceeded 50 ms
+in every group. The four-request groups met the target in the previous run,
+so those earlier results did not repeat.
+
+The [hosted run](https://github.com/COolAlien35/Aperture/actions/runs/50632799798/attempts/1) settled all 196 requests across 112 tenants for
+8,036 synthetic nano-USD with no holds left. We excluded 28 warm-ups from
+timing results. Each group covers six measured bursts. Run
+`python3 -m scripts.cpu_report` to verify the [archive](evidence/p16/ec662c8/tenants/)
+and reproduce the table.
+
+Times are nearest-rank milliseconds. Off CPU is elapsed time minus worker
+thread CPU for each observation. CPU share divides total thread CPU by
+total elapsed time for the phase. Gateway p95 excludes provider time and
+is repeated for both phases of each group.
+
+| Concurrent requests | Budgets | Phase | n | Wall p95 | CPU p95 | Off CPU p95 | CPU share | Gateway p95 |
+|---:|---|---|---:|---:|---:|---:|---:|---:|
+| 4 | shared | send | 24 | 5.244 | 0.247 | 4.997 | 12.2% | 89.029 |
+| 4 | shared | headers | 24 | 16.444 | 0.369 | 16.14 | 3.6% | 89.029 |
+| 4 | independent | send | 24 | 5.373 | 0.404 | 5.146 | 11.3% | 77.521 |
+| 4 | independent | headers | 24 | 9.753 | 0.326 | 9.473 | 5.6% | 77.521 |
+| 10 | shared | send | 60 | 6.367 | 0.286 | 6.103 | 6.8% | 154.604 |
+| 10 | shared | headers | 60 | 10.574 | 0.323 | 10.277 | 4.7% | 154.604 |
+| 10 | independent | send | 60 | 8.407 | 0.27 | 8.117 | 6.0% | 119.049 |
+| 10 | independent | headers | 60 | 14.499 | 0.362 | 14.196 | 4.9% | 119.049 |
+
+This fixture cannot separate socket blocking, interpreter contention and
+OS scheduling delays. Other processes, including DynamoDB Local, can use
+CPU while the worker waits. Keep production settings unchanged. Next,
+compare Python thread switch intervals under matched load in the fixture
+to test whether scheduling affects gateway latency and throughput.
+
 ## Reservation HTTP timing
 
 **All 168 measured reservations reused a connection.** Waiting for and
@@ -34,8 +71,7 @@ the whole request excluding provider time. Percentiles do not add.
 
 These client wall times include scheduling delays. They cannot isolate
 DynamoDB Local processing or predict managed DynamoDB performance.
-Next, compare thread CPU and wall time during request sending and response
-header processing to quantify how much time the worker spends off CPU.
+The [worker CPU profile](#reservation-cpu-timing) measures these intervals.
 
 ## Ledger transport timing
 
