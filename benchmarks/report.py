@@ -26,12 +26,44 @@ def overhead(sample):
     return (before + after) / 1_000_000
 
 
+def ledger_parts(sample):
+    spans = sample.get("ledger_ns", [])
+    require(
+        [name for name, _ in spans]
+        == [
+            "check_outbox_age",
+            "reserve",
+            "mark_dispatch",
+            "commit_settlement",
+            "settle",
+        ],
+        "missing or repeated ledger operation",
+    )
+    require(all(type(ns) is int and ns > 0 for _, ns in spans), "invalid ledger timing")
+    age, reserve, intent, commit, settle = [ns for _, ns in spans]
+    before, _, after = sample["intervals_ns"]
+    require(
+        age < reserve and reserve + intent <= before and commit < settle <= after,
+        "ledger timing outside critical path",
+    )
+    return {
+        "age": age / 1e6,
+        "reservation": (reserve - age) / 1e6,
+        "intent": intent / 1e6,
+        "evidence": (settle - commit) / 1e6,
+        "commit": commit / 1e6,
+        "admission": (reserve + intent) / 1e6,
+        "settlement": settle / 1e6,
+        "other": (before + after - reserve - intent - settle) / 1e6,
+    }
+
+
 def report(lines, profile):
     header, *rows = [json.loads(line) for line in lines]
     require(
         profile in {"smoke", "matrix"}
         and header["profile"] == profile
-        and header["version"] in (1, 2),
+        and header["version"] in (1, 2, 3),
         "profile mismatch",
     )
     plan = BASELINE if profile == "smoke" else BASELINE + SWEEPS + (DIRECT_CASE,)
@@ -103,8 +135,13 @@ def report(lines, profile):
             ttft_ms=distribution([s["ttft_ms"] for s in raw]) if stream else {},
             max_lag_ms=max(s["lag_ms"] for s in raw) if rate else None,
         )
-        if header["version"] == 2 and not stream and name != DIRECT_CASE[0]:
+        if header["version"] >= 2 and not stream and name != DIRECT_CASE[0]:
             summary[name]["gateway_ms"] = distribution([overhead(s) for s in raw])
+            if header["version"] == 3:
+                parts = [ledger_parts(s) for s in raw]
+                summary[name]["ledger_ms"] = {
+                    key: distribution([part[key] for part in parts]) for key in parts[0]
+                }
     return summary
 
 

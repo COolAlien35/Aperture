@@ -57,3 +57,51 @@ async def test_fixture_request_isolation(monkeypatch):
     for headers in [first, second]:
         parts = list(map(int, headers[b"x-fixture-intervals-ns"].split(b",")))
         assert len(parts) == 3 and min(parts) > 0
+
+
+@pytest.fixture
+def ledger_sample():
+    return dict(
+        elapsed_ms=20,
+        intervals_ns=[6_000_000, 8_000_000, 6_000_000],
+        ledger_ns=[
+            ["check_outbox_age", 1_000_000],
+            ["reserve", 3_000_000],
+            ["mark_dispatch", 2_000_000],
+            ["commit_settlement", 3_000_000],
+            ["settle", 5_000_000],
+        ],
+    )
+
+
+def test_nested_ledger_calls_count_once(ledger_sample):
+    from benchmarks.report import ledger_parts
+
+    parts = ledger_parts(ledger_sample)
+    assert (
+        parts["age"] + parts["reservation"] + parts["intent"] == parts["admission"] == 5
+    )
+    assert parts["commit"] + parts["evidence"] == parts["settlement"] == 5
+    assert parts["other"] == 2
+    assert parts["admission"] + parts["settlement"] + parts["other"] == overhead(
+        ledger_sample
+    )
+
+
+@pytest.mark.parametrize(
+    "index,value", [(0, True), (0, 3000000), (2, 4000000), (3, 0), (4, 7000000)]
+)
+def test_invalid_ledger_interval(ledger_sample, index, value):
+    from benchmarks.report import ledger_parts
+
+    ledger_sample["ledger_ns"][index][1] = value
+    with pytest.raises(ValueError):
+        ledger_parts(ledger_sample)
+
+
+def test_missing_ledger_call(ledger_sample):
+    from benchmarks.report import ledger_parts
+
+    ledger_sample["ledger_ns"].pop()
+    with pytest.raises(ValueError):
+        ledger_parts(ledger_sample)

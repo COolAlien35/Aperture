@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      COMPOSE_FILE: integration/compose.yml:integration/benchmark-compose.yml
+      COMPOSE_FILE: integration/compose.yml:integration/benchmark-compose.yml:benchmarks/ledger-compose.yml
       COMPOSE_PROJECT_NAME: bench-${{ github.run_id }}-${{ github.run_attempt }}
       PROFILE: ${{ matrix.profile }}
     steps:
@@ -127,7 +127,7 @@ jobs:
           echo "Project containers, networks and volumes removed" > .reports/benchmark/cleanup.log
       - name: Bind evidence to the completed run
         run: |
-          python3 -c 'from benchmarks.archive import configuration; print(configuration(timed=True), end="")' > .reports/benchmark/configuration.sha256
+          python3 -c 'from benchmarks.archive import configuration; print(configuration(timed=True, ledger=True), end="")' > .reports/benchmark/configuration.sha256
           cd .reports/benchmark
           printf '%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" > run.txt
           sha256sum -- * > SHA256SUMS

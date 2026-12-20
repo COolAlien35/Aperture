@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runner-side coordination. No Docker socket or writable host mount in the probe.
 set -euo pipefail
-[[ "$COMPOSE_FILE" == integration/compose.yml:integration/benchmark-compose.yml && "$COMPOSE_PROJECT_NAME" =~ ^bench-[0-9]+-[0-9]+$ ]]
+[[ "$COMPOSE_FILE" == integration/compose.yml:integration/benchmark-compose.yml:benchmarks/ledger-compose.yml && "$COMPOSE_PROJECT_NAME" =~ ^bench-[0-9]+-[0-9]+$ ]]
 control=$(mktemp -d)
 chmod 755 "$control"
 output=.reports/benchmark
