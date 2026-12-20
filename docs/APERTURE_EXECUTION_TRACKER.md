@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-20, P17 offline backup verification on codex/p17-restore-verification, stacked on 66abb05.
-- **Review** · [Backup restore and replay](INCIDENT_RUNBOOKS.md#offline-backup-restore-and-replay). The simulated restore reconciles both retained settlements and detects a missing post-backup write. Live recovery objectives remain unverified.
-- **Next item** · Check offline Redis rebuild and Kafka replay offset coverage against P17.01.1. Keep live restore, teardown and cloud measurements separate.
+- **Date and state** · 2026-12-20, P17 offline Redis and Kafka recovery on codex/p17-redis-replay, stacked on 95afa29.
+- **Review** · [Redis rebuild and replay](INCIDENT_RUNBOOKS.md#offline-redis-rebuild-and-kafka-replay). A cold Redis budget check recovered the restored balance. Two simulated consumer passes reconciled to two settlements.
+- **Next item** · Review P17.02 offline cleanup and retention checks against the existing disposition validator. Live recovery, resource changes and cloud measurements remain open.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -402,6 +402,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 
 - [ ] P17.01 Restore an authorized DynamoDB backup/PITR into an isolated table.
   - [x] P17.01.1 [Offline restore checks](INCIDENT_RUNBOOKS.md#offline-backup-restore-and-replay). Simulated backup lineage, schema, missing writes, duplicate replay, ledger and key balances, recovery timeline calculations.
+  - [x] P17.01.1 [Offline Redis budget rebuild and bounded Kafka replay](INCIDENT_RUNBOOKS.md#offline-redis-rebuild-and-kafka-replay). Local Redis, simulated offsets, duplicate replay and post-drain audit.
   - [ ] P17.01.1 Verify schema, access and ledger integrity. Rebuild Redis and replay Kafka from safe offsets while measuring interruption, drain and restoration times.
   - [x] P17.01.2 [Offline rehearsal and incident procedures](INCIDENT_RUNBOOKS.md) for all seven incidents.
   - [ ] P17.01.2 Live follow-up. Verify runbooks for stuck holds, ledger mismatch, DLQ, provider outage, leaked keys, excessive cost and broken deploy. Record measured recovery objectives and limitations.

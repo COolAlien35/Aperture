@@ -76,3 +76,43 @@ offset selection, broker replay and measured recovery objectives still
 require an authorized rehearsal. The staging [ledger configuration](../infra/terraform/ledger.tf)
 currently disables point-in-time recovery. Confirm an approved recovery
 source before planning a live restore.
+
+## Offline Redis rebuild and Kafka replay
+
+With the test dependencies and `redis-server` installed, run the drill from
+the repository root. A skipped test provides no recovery evidence.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_ledger.py::test_restore_budget_and_bounded_replay
+```
+
+The drill restores a Moto backup with two settlements. The relay published
+both events before backup, but the consumer projected only the first.
+A third settlement after backup leaves the source and target with different
+balances. The fixture uses a temporary Redis Unix socket, simulated Kafka
+records and commits, and the application consumer and ledger projection.
+
+1. **Rebuild the advisory balance.** The cold budget Lua check requests a
+   consistent ledger read. The restored table supplies 278 nano-USD, enough
+   for a 270 nano-USD hold. The source would supply only 237. Verify the
+   month-specific key expires within 60 seconds and an absent month returns
+   503 without creating an entry. DynamoDB still authorizes reservations.
+2. **Validate the backup checkpoint.** The [read-only planner](../scripts/restore_replay.py)
+   checks every partition against its retained range. Partition 0 has an
+   empty window. Partition 1 includes offsets 40 and 41 and stops before 42.
+   A later group position of 43 would skip an unprojected settlement.
+   Check topic, partition, offset, tenant key and decoded event against the
+   restored sent outboxes before passing any records to the consumer.
+3. **Replay twice and reconcile.** Each simulated commit advances to the
+   next offset only after the processing marker exists. Both passes end at
+   42. The restored ledger must report two settlements totaling 82 nano-USD,
+   with no pending delivery or duplicate usage. Offset 42 belongs to the
+   later source write. Account for that missing write separately before
+   considering any live recovery complete.
+
+The planner assumes a trusted backup checkpoint, a complete sent-outbox
+inventory for the drill and contiguous offsets in an isolated usage topic.
+It rejects holes, expired ranges, missing partitions and changed payloads.
+It cannot infer a safe checkpoint from a live group or handle compaction
+and transactional gaps. The drill does not reset a broker, restore unrelated
+Redis state or establish live recovery times.
