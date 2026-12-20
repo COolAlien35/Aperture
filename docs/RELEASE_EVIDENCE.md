@@ -1,10 +1,10 @@
-# Release evidence inventory · 19 December 2026
+# Release evidence inventory · 20 December 2026
 
 **Pre-release review only.** No candidate SHA or image digest has been approved. Each result below belongs to its own revision. A green historical run cannot sign off another revision.
 
 ## Verify the archived evidence
 
-Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all twelve checksum manifests, verifies expected files and recomputes reports. The ten later profiles additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
+Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all fourteen checksum manifests, verifies expected files and recomputes reports. The twelve later profiles additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
 
 | Revision | Archived evidence | Scope |
 |---|---|---|
@@ -13,6 +13,9 @@ Run `python3 -m scripts.evidence_inventory` from the repository root with the ma
 | [89c3a35](evidence/p16/89c3a35/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50443871826/attempts/1) | Accounting and replay |
 | [f4d3cfc](evidence/p16/f4d3cfc/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50452592432/attempts/1) | Accounting plus JSON timing |
 | [ba018de](evidence/p16/ba018de/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50501443851/attempts/1) | Provider setup follow-up and accounting |
+| [45489a6](evidence/p16/45489a6/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50595149505/attempts/1) | Ledger timing baseline |
+| [3b3aaf7](evidence/p16/3b3aaf7/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50595772808/attempts/1) | Single-worker experiment, reverted |
+| [bea1a33](evidence/p16/bea1a33/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50598301943/attempts/1) | Authentication, Redis, scheduling and ledger timing |
 
 At [43ece25](https://github.com/COolAlien35/Aperture/commit/43ece25), [CI](https://github.com/COolAlien35/Aperture/actions/runs/50454296396) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50454296387) passed. CI included the clean mock demo and offline drills. Hosted reports can expire. These links do not establish durable retention.
 
@@ -33,7 +36,7 @@ At [43ece25](https://github.com/COolAlien35/Aperture/commit/43ece25), [CI](https
 | G10 Documentation | [README](../README.md) and [architecture](ARCHITECTURE.md) | Contributor review, licensing and approved release notes |
 | G11 Cost | [Staging estimate](STAGING_PLAN.md) | Approved spend, actual costs and verified cleanup or retention |
 
-JSON gateway p95 fell from 268.205 to 140.344 ms across two hosted runs and still exceeded 50 ms. The subsequent ledger baseline measured 116.199 ms and the single-worker experiment measured 116.307 ms. Cache reduction reached 22.22% against 40%. The 204-request gateway workload does not demonstrate production capacity.
+JSON gateway p95 fell from 268.205 to 140.344 ms across two hosted runs and still exceeded 50 ms. The subsequent ledger baseline measured 116.199 ms and the single-worker experiment measured 116.307 ms. The [request profile](PERFORMANCE.md#request-time-breakdown) measured 148.629 ms. Cache reduction reached 22.22% against 40%. The 204-request gateway workload does not demonstrate production capacity.
 
 ## Branch and attribution review
 

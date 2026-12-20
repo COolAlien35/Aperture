@@ -31,3 +31,14 @@ def test_ledger_comparison_matches_archives():
     assert result in Path("docs/PERFORMANCE.md").read_text()
     assert result.count("| Pooled |") == 2
     assert "direct-mock" not in result and "baseline-sse" not in result
+
+
+def test_request_profile_reconciles_every_archived_json_request():
+    import math
+    from benchmarks.report import overhead
+    from scripts.request_profile import REQUEST, components, groups, table
+
+    samples = groups(*REQUEST)["Pooled"]
+    assert len(samples) == 189
+    assert all(math.isclose(sum(components(s)), overhead(s)) for s in samples)
+    assert table() in Path("docs/PERFORMANCE.md").read_text()

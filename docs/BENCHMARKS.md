@@ -52,6 +52,14 @@ and DynamoDB waits. The verifier checks call order, positive intervals, nesting
 and pre/post-provider bounds. See the [comparison](PERFORMANCE.md).
 Changes to budget middleware or ledger code also trigger both profiles.
 
+Version 4 adds [worker and Redis timings](../benchmarks/request_gateway.py).
+The isolated fixture records the key metadata read and the three expected Redis
+commands before dispatch. It measures submission, execution and event loop
+resumption for authentication, reservation, dispatch intent and settlement.
+No Redis arguments or credential values enter the timing header. A different
+call sequence, invalid duration or nested worker mismatch fails validation.
+Run `python3 -m scripts.request_profile` to regenerate the [breakdown](PERFORMANCE.md#request-time-breakdown).
+
 ## Failure criteria and evidence
 
 The workflow verifies the internal Docker network. The generator checks

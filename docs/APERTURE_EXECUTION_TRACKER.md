@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-20, P16 ledger profiling on codex/p16-ledger-profile, stacked on 8d5773e.
-- **Review** · [Ledger comparison](PERFORMANCE.md). Reverted single-worker admission after pooled gateway p95 measured 116.307 ms versus 116.199 ms. Four archives verified.
-- **Next item** · Profile authentication, Redis and queue delays under concurrency. The 50 ms pooled target remains open.
+- **Date and state** · 2026-12-20, P16 request timing on codex/p16-request-profile, stacked on 0d05494.
+- **Review** · [Request breakdown](PERFORMANCE.md#request-time-breakdown). Verified both bea1a33 profiles. Ledger calls reached 50 ms on 21 of 189 JSON requests. Pooled p95 remains above target.
+- **Next item** · Compare shared and independent tenant budgets at matched concurrency to isolate contention. Keep the accounting and admission checks intact.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -384,6 +384,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P16.02.2 [Hosted mock report](PERFORMANCE.md). Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals.
   - [x] P16.02.2 [Default TLS context reuse and matched hosted measurements](PERFORMANCE.md#provider-setup-follow-up). Pooled latency remains above target.
   - [x] P16.02.2 [Admission and settlement profiling](PERFORMANCE.md) with separate trial of worker scheduling.
+  - [x] P16.02.2 [Authentication, Redis and scheduling profile](PERFORMANCE.md#request-time-breakdown).
   - [ ] P16.02.2 AWS follow-up. Measure sustained throughput and actual spend. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 

@@ -1,4 +1,65 @@
-# Aperture performance and cost · 19 December 2026
+# Aperture performance and cost · 20 December 2026
+
+## Request time breakdown
+
+**Ledger calls accounted for 67.1% of pooled gateway time.** The [hosted matrix](https://github.com/COolAlien35/Aperture/actions/runs/50598301943/attempts/1)
+at [bea1a33](evidence/p16/bea1a33/) measured 148.629 ms p95 across 189 JSON requests.
+All 19 slowest requests came from ten-request bursts. Ledger calls alone reached
+50 ms on 21 requests, yielding a ledger-only p95 of 98.080 ms. Holding those
+durations fixed, eliminating every other gateway cost would still miss the
+target. The next experiment should isolate DynamoDB Local contention by
+comparing one shared tenant with independent tenants at the same concurrency.
+
+This run added fixture instrumentation only. It completed all 204 measured
+gateway requests. Including fault drills, the matrix reconciled 839 settlements,
+66 zero-charge hits and two expected lost-acknowledgement holds. The smoke
+profile reconciled all eight attempts. Timing differences across separately
+scheduled hosted runners cannot establish a regression or speedup.
+
+### JSON p95 by component, milliseconds
+
+Auth read measures the blocking DynamoDB key lookup. Redis sums admission,
+breaker and budget commands per request before ranking. Submit includes
+executor queueing and worker startup. Resume measures the return to the event
+loop. Both sum across four worker calls. Ledger includes reservation,
+dispatch intent and settlement. Residual covers the remaining gateway work,
+including parsing, telemetry and timing wrappers. Provider wait and work
+after response start are excluded. Percentiles in a row can come from
+different requests, so they do not add up to gateway p95.
+
+The second table divides cumulative component time by total gateway time
+for each population. The slowest group rounds 10% of the pooled count up
+and ranks by gateway duration. This is elapsed time including waits.
+Reproduce all three tables with `python3 -m scripts.request_profile`.
+
+| Case | n | Auth read | Redis | Submit | Resume | Ledger | Residual | Gateway |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| baseline-json | 3 | 3.353 | 1.031 | 0.779 | 3.784 | 38.411 | 3.105 | 48.992 |
+| smoke10 | 30 | 33.803 | 23.71 | 16.248 | 25.199 | 117.276 | 8.911 | 177.147 |
+| rate2 | 24 | 3.237 | 1.016 | 0.534 | 0.368 | 26.145 | 2.714 | 33.763 |
+| rate5 | 60 | 3.835 | 2.06 | 1.345 | 1.468 | 28.352 | 2.709 | 38.461 |
+| clients1 | 36 | 1.755 | 0.627 | 0.379 | 0.341 | 18.027 | 2.09 | 23.497 |
+| clients4 | 36 | 10.3 | 8.567 | 6.178 | 7.246 | 49.3 | 6.475 | 80.622 |
+| Pooled | 189 | 10.936 | 16.084 | 9.441 | 14.262 | 98.08 | 6.064 | 148.629 |
+
+### Share of total gateway time
+
+| Population | n | Auth read | Redis | Submit | Resume | Ledger | Residual |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pooled | 189 | 9.0% | 6.9% | 4.5% | 6.6% | 67.1% | 6.0% |
+| Slowest 10% | 19 | 8.6% | 8.1% | 6.8% | 6.6% | 67.0% | 2.9% |
+
+### Requests at or above 50 ms
+
+| Case | Total | Gateway | Ledger alone | In slowest 10% of all JSON requests |
+|---|---:|---:|---:|---:|
+| baseline-json | 3 | 0 | 0 | 0 |
+| smoke10 | 30 | 30 | 19 | 19 |
+| rate2 | 24 | 0 | 0 | 0 |
+| rate5 | 60 | 1 | 1 | 0 |
+| clients1 | 36 | 0 | 0 | 0 |
+| clients4 | 36 | 15 | 1 | 0 |
+| Pooled | 189 | 46 | 21 | 19 |
 
 ## Ledger timing and worker scheduling · 20 December 2026
 
@@ -50,8 +111,7 @@ Shares divide summed per-request durations by total gateway time across
 189 JSON requests. They describe elapsed time including waits, not CPU
 utilization. Ledger work accounted for 67.0% of the original total.
 The two largest measured components were reservation and settlement commit.
-Separate authentication, queue delay and Redis timing next before changing
-durable write boundaries.
+The request profile above breaks down the remaining time.
 
 ## Provider setup follow-up
 

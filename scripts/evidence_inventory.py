@@ -6,6 +6,7 @@ from benchmarks.archive import EARLY, EXPANDED, validate
 from scripts.ledger_profile import PROFILES
 from scripts.performance_report import REVISION, RUN
 from scripts.provider_comparison import SETUP, SETUP_RUN
+from scripts.request_profile import REQUEST
 
 ROOT = Path("docs/evidence/p16")
 AUDIT = "89c3a3581688cf175fffa9c82477d1046e42b95b"
@@ -21,6 +22,7 @@ def inventory(root=ROOT):
         (REVISION, RUN),
         (SETUP, SETUP_RUN),
         *PROFILES,
+        REQUEST,
     ):
         for profile in ("smoke", "matrix"):
             expected[f"{rev[:7]}/{profile}"] = (rev, profile, run)
