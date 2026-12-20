@@ -83,6 +83,7 @@ async def complete(http, token, stream):
                     for field in response.headers["x-fixture-ledger-ns"].split(",")
                     for name, value in [field.split("=")]
                 ]
+                row["request_ns"] = json.loads(response.headers["x-fixture-request-ns"])
                 data = response.json()
                 row["ok"] = (
                     data["choices"][0]["message"]["content"] == "fixture"
@@ -264,7 +265,7 @@ async def main(profile):
 
     table = get_dynamodb_client().Table(TABLE_NAME)
     emit(
-        version=3,
+        version=4,
         profile=profile,
         utc=datetime.now(timezone.utc).isoformat(),
         python=sys.version.split()[0],

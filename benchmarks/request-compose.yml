@@ -1,0 +1,5 @@
+services:
+  gateway:
+    volumes:
+      - ../benchmarks/request_gateway.py:/app/request_gateway.py:ro
+    command: ["python", "-m", "uvicorn", "request_gateway:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

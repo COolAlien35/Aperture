@@ -58,12 +58,64 @@ def ledger_parts(sample):
     }
 
 
+def request_parts(sample):
+    """Partition the same critical path as overhead(), counting nested calls once."""
+    ledger_parts(sample)
+    events = sample.get("request_ns")
+    labels = [
+        "auth",
+        "admission",
+        "breaker",
+        "preflight",
+        "reserve",
+        "intent",
+        "settle",
+    ]
+    require(
+        isinstance(events, list) and len(events) == len(labels),
+        "missing request timings",
+    )
+    for label, event in zip(labels, events):
+        require(
+            isinstance(event, list)
+            and len(event)
+            == (2 if label in ("admission", "breaker", "preflight") else 4)
+            and event[0] == label
+            and all(type(ns) is int and ns > 0 for ns in event[1:]),
+            "invalid request timing",
+        )
+    auth, admission, breaker, preflight, reserve, intent, settle = events
+    workers = (auth, reserve, intent, settle)
+    _, hold_ns, intent_ns, _, settle_ns = [ns for _, ns in sample["ledger_ns"]]
+    require(
+        reserve[2] >= hold_ns and intent[2] >= intent_ns and settle[2] >= settle_ns,
+        "ledger call exceeds worker time",
+    )
+    before, _, after = sample["intervals_ns"]
+    require(
+        sum(sum(event[1:]) for event in events[:-1]) <= before
+        and sum(settle[1:]) <= after,
+        "request timings outside critical path",
+    )
+    parts = dict(
+        auth=auth[2],
+        redis_admission=admission[1],
+        redis_breaker=breaker[1],
+        redis_budget=preflight[1],
+        submit=sum(e[1] for e in workers),
+        resume=sum(e[3] for e in workers),
+        ledger=hold_ns + intent_ns + settle_ns,
+    )
+    parts["residual"] = before + after - sum(parts.values())
+    return {key: ns / 1e6 for key, ns in parts.items()}
+
+
 def report(lines, profile):
     header, *rows = [json.loads(line) for line in lines]
     require(
         profile in {"smoke", "matrix"}
         and header["profile"] == profile
-        and header["version"] in (1, 2, 3),
+        and header["version"] in (1, 2, 3, 4),
         "profile mismatch",
     )
     plan = BASELINE if profile == "smoke" else BASELINE + SWEEPS + (DIRECT_CASE,)
@@ -137,10 +189,16 @@ def report(lines, profile):
         )
         if header["version"] >= 2 and not stream and name != DIRECT_CASE[0]:
             summary[name]["gateway_ms"] = distribution([overhead(s) for s in raw])
-            if header["version"] == 3:
+            if header["version"] >= 3:
                 parts = [ledger_parts(s) for s in raw]
                 summary[name]["ledger_ms"] = {
                     key: distribution([part[key] for part in parts]) for key in parts[0]
+                }
+            if header["version"] >= 4:
+                timings = [request_parts(s) for s in raw]
+                summary[name]["request_ms"] = {
+                    key: distribution([part[key] for part in timings])
+                    for key in timings[0]
                 }
     return summary
 

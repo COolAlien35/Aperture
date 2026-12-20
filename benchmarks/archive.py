@@ -44,7 +44,7 @@ CONFIG = [
 ]
 
 
-def configuration(*, timed=False, ledger=False):
+def configuration(*, timed=False, ledger=False, request=False):
     paths = CONFIG + (
         ["benchmarks/timed_gateway.py", "integration/benchmark-compose.yml"]
         if timed
@@ -52,6 +52,10 @@ def configuration(*, timed=False, ledger=False):
     )
     if ledger:
         paths.extend(["benchmarks/ledger_gateway.py", "benchmarks/ledger-compose.yml"])
+    if request:
+        paths.extend(
+            ["benchmarks/request_gateway.py", "benchmarks/request-compose.yml"]
+        )
     return "".join(
         f"{hashlib.sha256(Path(name).read_bytes()).hexdigest()}  {name}\n"
         for name in paths
@@ -224,7 +228,7 @@ def validate(root, profile, revision, run=None):
     version = json.loads(read("samples.jsonl").splitlines()[0])["version"]
     require(
         read("configuration.sha256")
-        == configuration(timed=version >= 2, ledger=version >= 3),
+        == configuration(timed=version >= 2, ledger=version >= 3, request=version >= 4),
         "workload configuration mismatch",
     )
     totals = verify(root, profile, revision)

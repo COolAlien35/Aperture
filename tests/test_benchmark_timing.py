@@ -105,3 +105,98 @@ def test_missing_ledger_call(ledger_sample):
     ledger_sample["ledger_ns"].pop()
     with pytest.raises(ValueError):
         ledger_parts(ledger_sample)
+
+
+@pytest.fixture
+def request_sample(ledger_sample):
+    ledger_sample["request_ns"] = [
+        ["auth", 10000, 200000, 20000],
+        ["admission", 50000],
+        ["breaker", 50000],
+        ["preflight", 50000],
+        ["reserve", 10000, 3001000, 20000],
+        ["intent", 10000, 2001000, 20000],
+        ["settle", 10000, 5001000, 20000],
+    ]
+    return ledger_sample
+
+
+def test_request_components_cover_gateway_only(request_sample):
+    from benchmarks.report import request_parts
+
+    parts = request_parts(request_sample)
+    assert parts["auth"] == 0.2
+    assert parts["submit"] == 0.04 and parts["resume"] == 0.08
+    assert parts["ledger"] == 10
+    assert sum(parts.values()) == pytest.approx(overhead(request_sample))
+
+
+@pytest.mark.parametrize(
+    "i,j,value",
+    [
+        (0, 2, True),
+        (1, 0, "breaker"),
+        (3, 1, -1),
+        (4, 2, 2999999),
+        (5, 3, 2000000),
+        (6, 1, 1000001),
+    ],
+)
+def test_request_components_reject_invalid_spans(request_sample, i, j, value):
+    from benchmarks.report import request_parts
+
+    request_sample["request_ns"][i][j] = value
+    with pytest.raises(ValueError):
+        request_parts(request_sample)
+
+
+@pytest.mark.asyncio
+async def test_request_fixture_isolates_workers_and_redacts_commands(monkeypatch):
+    import json
+    from redis.asyncio import Redis
+    from gateway.auth import key_management
+    from gateway.budget import ledger
+    from gateway.middleware import admission, budget
+    from gateway.routing import shared
+
+    async def execute(self, *args, **kwargs):
+        await asyncio.sleep(0)
+
+    async def gateway(scope, receive, send):
+        await key_management.asyncio.to_thread(str, "private")
+        redis = Redis()
+        await redis.register_script(admission.SCRIPT)(keys=["private"])
+        await redis.eval(shared.SCRIPT, 1, "private")
+        await redis.evalsha(budget.BUDGET_SCRIPT_SHA, 1, "private")
+        await send(
+            {
+                "type": "http.response.start",
+                "headers": [(b"x-fixture-ledger-ns", b"ok")],
+            }
+        )
+
+    for module in (key_management, budget, ledger):
+        monkeypatch.setattr(module, "asyncio", asyncio)
+    monkeypatch.setattr(Redis, "execute_command", execute)
+    monkeypatch.setitem(sys.modules, "ledger_gateway", SimpleNamespace(app=gateway))
+    spec = importlib.util.spec_from_file_location(
+        "requests_fixture", Path("benchmarks/request_gateway.py")
+    )
+    fixture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fixture)
+
+    async def run():
+        async def collect(message):
+            raw = dict(message["headers"])[b"x-fixture-request-ns"]
+            assert b"private" not in raw
+            assert [event[0] for event in json.loads(raw)] == [
+                "auth",
+                "admission",
+                "breaker",
+                "preflight",
+            ]
+
+        await fixture.app(dict(type="http", path="/v1/chat/completions"), None, collect)
+        assert fixture.events.get() is None
+
+    await asyncio.gather(run(), run())
