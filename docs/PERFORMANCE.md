@@ -1,6 +1,47 @@
 # Aperture performance and cost · 19 December 2026
 
-**Both measured performance targets were missed.** Across 189 JSON requests, gateway p95 was **268.205 ms** against a target below 50 ms. Every JSON case exceeded the limit. Even the 2 and 5 RPS cases reached 56–57 ms. The ten-request burst reached 336 ms. Profile admission and settlement waits under concurrency next. These timings alone cannot identify the bottleneck.
+## Provider setup follow-up
+
+**Pooled JSON gateway p95 reached 140.344 ms, still above the 50 ms target.**
+The [follow-up run](https://github.com/COolAlien35/Aperture/actions/runs/50501443851/attempts/1)
+at [ba018de](evidence/p16/ba018de/) completed all 204 gateway requests. Compared with
+the [f4d3cfc baseline](evidence/p16/f4d3cfc/), pooled p95 was 47.7% lower. The four-client
+case narrowly missed the target and the ten-request burst remains the slowest case.
+Both runs used the same short workloads on separate hosted runners. Runner variability
+limits how much of the difference we can attribute to this change.
+
+The gateway now reuses HTTPX's default TLS trust context across requests. Each request
+still creates its own client with separate headers, cookies and connections. Custom
+SSL_CERT_FILE or SSL_CERT_DIR settings retain per-client trust loading. Restart workers
+to pick up changes to the bundled CA store. The fixture uses HTTP, so the benchmark
+includes client initialization but does not measure a live TLS handshake.
+
+The local setup-only comparison alternated 100 trials per version after warmup.
+Median setup and close time fell from 3.201 to 0.149 ms and p95 from 3.647 to 0.344 ms.
+Run `python3 -m benchmarks.provider_setup` with project dependencies to repeat it.
+
+Run `python3 -m scripts.provider_comparison` to verify both matrices and regenerate
+the nearest-rank JSON results in milliseconds. Each sample count applies to each run.
+The pooled row excludes streams and direct mock traffic.
+
+| Case | n | Gateway p50 before | After | Gateway p95 before | After | Client p95 before | After |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| baseline-json | 3 | 62.057 | 38.119 | 68.373 | 42.287 | 77.116 | 48.163 |
+| smoke10 | 30 | 214.113 | 100.409 | 336.007 | 198.554 | 416.677 | 229.559 |
+| rate2 | 24 | 38.297 | 22.223 | 56.101 | 31.425 | 66.632 | 43.046 |
+| rate5 | 60 | 38.122 | 20.44 | 56.885 | 30.591 | 65.608 | 40.78 |
+| clients1 | 36 | 43.559 | 17.242 | 71.714 | 22.522 | 82.024 | 27.512 |
+| clients4 | 36 | 88.448 | 43.909 | 185.549 | 52.641 | 223.248 | 65.733 |
+| Pooled | 189 | 51.613 | 23.497 | 268.205 | 140.344 | 364.525 | 163.787 |
+
+The follow-up matrix including drills reconciled 839 settlements, 66 zero-charge hits
+and two expected lost-acknowledgement holds totaling 540 nano-USD. The smoke profile
+settled all eight attempts. The next measurement should separate admission and
+settlement waits during bursts.
+
+## Original hosted baseline
+
+**Both measured performance targets were missed.** Across 189 JSON requests, gateway p95 was **268.205 ms** against a target below 50 ms. Every JSON case exceeded the limit. Even the 2 and 5 RPS cases reached 56–57 ms. The ten-request burst reached 336 ms. These timings alone cannot identify the bottleneck.
 
 Semantic mode avoided **48 of 216 calls (22.22%)**, 17.78 percentage points below the 40% target. Reaching 40% would require 39 more valid hits at this volume. All 48 hits matched labels, including 18 exact hits. Each mode repeated the same 36 synthetic pairs three times with fresh tenants. Repeated observations give limited evidence about production quality. Keep the semantic threshold under review.
 

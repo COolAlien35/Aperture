@@ -1,0 +1,4 @@
+Kafka stopped: two durably settled pending events, two blocked requests, capacity 2
+Relay stopped after Kafka acknowledged partition 1 offset 332
+{"case": "kafka-recovered", "replay_ms": 10134, "deliveries": 3, "before_new_admission": {"month": "2026-12", "attempts": 2, "settled_attempts": 2, "reserved_nano": 0, "settled_nano": 82, "opening_settled_nano": 0, "limit_nano": 1080, "pending": {}, "issues": {}, "passed": true}, "audit": {"month": "2026-12", "attempts": 3, "settled_attempts": 3, "reserved_nano": 0, "settled_nano": 123, "opening_settled_nano": 0, "limit_nano": 1080, "pending": {}, "issues": {}, "passed": true}}
+Kafka restart through audited recovery: 21s

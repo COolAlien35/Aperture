@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-19, P11.02.2 cost sensitivity on codex/p11-cache-economics, stacked on a2fd6a3.
-- **Review** · [Break-even results](CACHE_COST.md). The 0.94 fixture saved 1,968 nano-USD versus off and 1,230 versus exact before incremental costs. Net scenarios are illustrative.
-- **Next item** · Prepare the P11.02 independent label review and acceptance workflow. Human decisions and representative deployment costs remain open.
+- **Date and state** · 2026-12-20, P16 provider setup on codex/p16-provider-setup, stacked on 65d8895.
+- **Review** · [Provider setup comparison](PERFORMANCE.md#provider-setup-follow-up). Both ba018de profiles verified. Pooled JSON gateway p95 reached 140.344 ms against a target below 50 ms.
+- **Next item** · Measure admission and settlement waits under concurrency. P11 independent labeling and operating costs remain open.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -382,6 +382,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P16.02.1 Hosted mock profiles · [Independent audit and archives](BENCHMARKS.md#accounting-results-on-19-december-2026) cover dispatches, charges, holds, duplicates, reporting, drained outboxes, synthetic cost, environment and configuration.
   - [ ] P16.02.1 Cloud · Repeat the audit for each authorized cloud workload with approved data handling and actual cost evidence.
   - [x] P16.02.2 [Hosted mock report](PERFORMANCE.md). Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals.
+  - [x] P16.02.2 [Default TLS context reuse and matched hosted measurements](PERFORMANCE.md#provider-setup-follow-up). Pooled latency remains above target.
   - [ ] P16.02.2 AWS follow-up. Measure sustained throughput and actual spend. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 

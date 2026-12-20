@@ -1,9 +1,10 @@
-"""Recompute the six historical P16 archives from a trusted repository root."""
+"""Recompute the historical P16 archives from a trusted repository root."""
 
 from pathlib import Path
 
 from benchmarks.archive import EARLY, EXPANDED, validate
 from scripts.performance_report import REVISION, RUN
+from scripts.provider_comparison import SETUP, SETUP_RUN
 
 ROOT = Path("docs/evidence/p16")
 AUDIT = "89c3a3581688cf175fffa9c82477d1046e42b95b"
@@ -14,7 +15,7 @@ AUDIT_RUN = (
 
 def inventory(root=ROOT):
     expected = {rev[:7]: (rev, "matrix", None) for rev in (EARLY, EXPANDED)}
-    for rev, run in ((AUDIT, AUDIT_RUN), (REVISION, RUN)):
+    for rev, run in ((AUDIT, AUDIT_RUN), (REVISION, RUN), (SETUP, SETUP_RUN)):
         for profile in ("smoke", "matrix"):
             expected[f"{rev[:7]}/{profile}"] = (rev, profile, run)
 
