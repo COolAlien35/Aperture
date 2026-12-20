@@ -27,7 +27,7 @@ jobs:
       matrix:
         profile: ${{ fromJSON(github.event_name == 'push' && '["smoke","matrix"]' || inputs.profile == 'matrix' && '["matrix"]' || '["smoke"]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       COMPOSE_FILE: integration/compose.yml:integration/benchmark-compose.yml:benchmarks/ledger-compose.yml:benchmarks/request-compose.yml
       COMPOSE_PROJECT_NAME: bench-${{ github.run_id }}-${{ github.run_attempt }}
@@ -130,6 +130,15 @@ jobs:
           timeout 480 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
             python -m benchmarks.tenant_comparison run "$GITHUB_SHA" workers > .reports/workers/bursts.json
           python3 -m benchmarks.tenant_comparison verify "$GITHUB_SHA" workers < .reports/workers/bursts.json | tee .reports/workers/summary.json
+      - name: Compare thread switch intervals after the main snapshot
+        if: env.PROFILE == 'matrix'
+        run: |
+          mkdir -p .reports/switches
+          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/switch-compose.yml"
+          docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
+          timeout 480 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.switch_comparison run "$GITHUB_SHA" > .reports/switches/bursts.json
+          python3 -m benchmarks.switch_comparison verify "$GITHUB_SHA" < .reports/switches/bursts.json | tee .reports/switches/summary.json
       - name: Remove disposable stack and volumes
         if: always()
         run: |
@@ -192,5 +201,21 @@ jobs:
         with:
           name: aperture-workers-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/workers/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save matched scheduling evidence
+        if: success() && env.PROFILE == 'matrix'
+        run: |
+          cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/switches/
+          sha256sum benchmarks/{switch_gateway.py,switch-compose.yml,switch_comparison.py,transport.py,tenant_comparison.py,rehearse.py} >> .reports/switches/configuration.sha256
+          cd .reports/switches
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload matched scheduling evidence
+        if: success() && env.PROFILE == 'matrix'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aperture-switches-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/switches/
           if-no-files-found: error
           retention-days: 7
