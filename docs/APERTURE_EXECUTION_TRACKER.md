@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-20, P16 worker pools on codex/p16-worker-pools, stacked on 666c223.
-- **Review** · [Worker results](PERFORMANCE.md#dedicated-worker-pools). All 294 requests reconciled. No pool met the 50 ms p95 target. Keep production settings unchanged.
-- **Next item** · Measure ledger client connection wait and request execution separately under matched load.
+- **Date and state** · 2026-12-20, P16 ledger transport on codex/p16-ledger-transport, stacked on b245aa0.
+- **Review** · [Ledger transport](PERFORMANCE.md#ledger-transport-timing). All 196 requests reconciled. Checkout used under 2% of ledger time. Gateway p95 still exceeds 50 ms.
+- **Next item** · Split reservation HTTP time into connection setup, sending and response header wait.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -387,6 +387,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P16.02.2 [Authentication, Redis and scheduling profile](PERFORMANCE.md#request-time-breakdown).
   - [x] P16.02.2 [Matched shared and independent tenant bursts](PERFORMANCE.md#shared-and-independent-tenant-budgets) at concurrency 4 and 10.
   - [x] P16.02.2 [Dedicated worker pools](PERFORMANCE.md#dedicated-worker-pools) at concurrency 4 and 10.
+  - [x] P16.02.2 [Ledger transport timing](PERFORMANCE.md#ledger-transport-timing) at concurrency 4 and 10.
   - [ ] P16.02.2 AWS follow-up. Measure sustained throughput and actual spend. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 

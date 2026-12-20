@@ -96,3 +96,15 @@ def test_worker_archive_rejects_pool_drift():
     data["bursts"][-1]["samples"][0]["workers"] = 99
     with pytest.raises(ValueError, match="wrong pool"):
         verify(data, REVISION, workers=True)
+
+
+def test_transport_archive():
+    from scripts.transport_report import validate, table
+    import pytest
+
+    data = validate()
+    assert data["accounting"]["settled"] == 196
+    assert data["accounting"]["reserved_nano"] == 0
+    for spans in data["transport"].values():
+        assert sum(row["share"] for row in spans.values()) == pytest.approx(1)
+    assert table() in Path("docs/PERFORMANCE.md").read_text()

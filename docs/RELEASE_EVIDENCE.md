@@ -4,7 +4,7 @@
 
 ## Verify the archived evidence
 
-Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all sixteen checksum manifests, verifies expected files and recomputes reports. The fourteen later archives additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
+Run `python3 -m scripts.evidence_inventory` from the repository root with the matching benchmark configuration. The command requires all seventeen checksum manifests, verifies expected files and recomputes reports. The fifteen later archives additionally verify the run reference and reconcile sanitized ledger evidence. This checks consistency within a trusted checkout. It cannot authenticate a replaced checkout.
 
 | Revision | Archived evidence | Scope |
 |---|---|---|
@@ -18,6 +18,7 @@ Run `python3 -m scripts.evidence_inventory` from the repository root with the ma
 | [bea1a33](evidence/p16/bea1a33/) | [Smoke and matrix](https://github.com/COolAlien35/Aperture/actions/runs/50598301943/attempts/1) | Authentication, Redis, scheduling and ledger timing |
 | [250fdfa](evidence/p16/250fdfa/) | [Paired tenant bursts](https://github.com/COolAlien35/Aperture/actions/runs/50600590767/attempts/1) | Shared and independent budgets, separate post-snapshot accounting |
 | [63d0544](evidence/p16/63d0544/) | [Dedicated worker pools](https://github.com/COolAlien35/Aperture/actions/runs/50603427556/attempts/1) | Balanced pool limits, 294 settlements across 42 tenants |
+| [16e8c53](evidence/p16/16e8c53/) | [Ledger transport](https://github.com/COolAlien35/Aperture/actions/runs/50626328006/attempts/1) | Five HTTP exchanges per request, 196 settlements |
 
 At [43ece25](https://github.com/COolAlien35/Aperture/commit/43ece25), [CI](https://github.com/COolAlien35/Aperture/actions/runs/50454296396) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50454296387) passed. CI included the clean mock demo and offline drills. Hosted reports can expire. These links do not establish durable retention.
 

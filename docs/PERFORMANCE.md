@@ -1,5 +1,44 @@
 # Aperture performance and cost · 20 December 2026
 
+## Ledger transport timing
+
+**Keep the existing connection pool settings.** Checkout accounted for
+0.59–1.95% of ledger time across the four groups. At ten concurrent requests,
+checkout p95 was below 0.2 ms for both layouts. HTTP execution accounted for
+80–86% of ledger time. Reservation had the largest share of HTTP time in
+every group. All gateway p95 values exceeded the 50 ms target.
+
+The [hosted run](https://github.com/COolAlien35/Aperture/actions/runs/50626328006/attempts/1) settled 196 requests across 112 tenants for 8,036
+synthetic nano-USD with no outstanding holds. Six measured rounds per layout
+and width contributed 168 requests. The other 28 warmed the fixture.
+Run `python3 -m scripts.transport_report` to verify the [archive](evidence/p16/16e8c53/tenants/)
+and reproduce both tables.
+
+The first table shows nearest-rank milliseconds after summing each request's
+five operations. Percentiles cannot be added. Shares use cumulative ledger
+time. Checkout includes pool lookup and connection selection. HTTP includes
+connection establishment when needed, sending the request and waiting for
+response headers. Other time includes SDK processing and response body reads.
+The second table divides cumulative HTTP time by operation.
+
+| Concurrent requests | Budgets | n | Gateway p95 | Ledger p95 | Checkout p95 | HTTP p95 | Other p95 | Checkout share | HTTP share |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 | shared | 24 | 79.697 | 58.925 | 3.817 | 48.587 | 11.372 | 1.95% | 80.25% |
+| 4 | independent | 24 | 87.634 | 64.998 | 1.633 | 48.777 | 12.571 | 1.31% | 81.04% |
+| 10 | shared | 60 | 170.213 | 109.453 | 0.176 | 98.378 | 7.403 | 0.60% | 86.07% |
+| 10 | independent | 60 | 127.699 | 68.611 | 0.155 | 61.594 | 8.441 | 0.59% | 86.12% |
+
+| Concurrent requests | Budgets | Outbox query | Reservation | Dispatch intent | Evidence | Commit |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | shared | 18.2% | 27.7% | 16.7% | 14.5% | 23.0% |
+| 4 | independent | 14.7% | 29.7% | 18.2% | 14.5% | 22.8% |
+| 10 | shared | 19.1% | 29.8% | 15.6% | 15.1% | 20.5% |
+| 10 | independent | 19.9% | 27.2% | 16.5% | 15.0% | 21.4% |
+
+This single-runner DynamoDB Local test cannot isolate database execution
+from network and scheduling time. Next, split reservation HTTP time into
+connection setup, sending and waiting for response headers.
+
 ## Dedicated worker pools
 
 **Keep the existing worker settings.** At ten concurrent requests, twelve
@@ -32,8 +71,7 @@ width. Faster rounds count negative differences. Each ordering ran once.
 | 10 | 2 | 60 | 160.566 | 214.076 | 150.773 | 55.18 | 297.052 | +55.867 | 0/6 |
 | 10 | 12 | 60 | 109.408 | 128.354 | 42.59 | 63.173 | 198.75 | -0.712 | 3/6 |
 
-Next, separate time spent waiting for the ledger client's connections from
-time spent executing requests before changing concurrency or accounting.
+The [transport profile](#ledger-transport-timing) examines connection checkout separately.
 
 ## Shared and independent tenant budgets
 

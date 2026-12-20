@@ -18,7 +18,9 @@ def validate(root=ROOT):
     return validate_archive(root, REVISION, RUN)
 
 
-def validate_archive(root, revision, run, *, workers=False, extra_config=""):
+def validate_archive(
+    root, revision, run, *, workers=False, extra_config="", verifier=verify
+):
     checksums(
         root,
         {
@@ -45,7 +47,7 @@ def validate_archive(root, revision, run, *, workers=False, extra_config=""):
         == "Project containers, networks and volumes removed",
         "missing cleanup evidence",
     )
-    result = verify(
+    result = verifier(
         json.loads((root / "bursts.json").read_bytes()), revision, workers=workers
     )
     require(

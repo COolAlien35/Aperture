@@ -348,3 +348,21 @@ requests, pool identity, stable capacity, dispatch counts, timings and
 settlement including warm-ups. Worker evidence uses a separate journal slice
 and tenant prefix. Run `python3 -m scripts.worker_report` from the repository
 root to verify the archived run and reproduce the [results](PERFORMANCE.md#dedicated-worker-pools).
+
+## Ledger transport timing
+
+The matrix adds `benchmarks/transport-compose.yml` only during matched
+tenant bursts. Run `python -m benchmarks.transport run "$GITHUB_SHA"` in
+the isolated probe. The gateway records urllib3 pool checkout (`_get_conn`)
+and HTTP execution (`_make_request`) against the DynamoDB Local host within
+each of five ledger operations. The operation label follows nested calls
+so the outbox query and settlement transaction are counted once. Authentication
+and background work are outside the capture. Only labels and durations
+are added to the archived samples.
+
+The verifier requires one checkout and one HTTP exchange per operation
+in order, with positive durations bounded by the enclosing operation.
+Retries therefore invalidate this single-attempt profile. It also checks
+the original tenant schedule, overlapping requests and ledger reconciliation.
+Run `python3 -m scripts.transport_report` to verify the archive and reproduce
+the [transport results](PERFORMANCE.md#ledger-transport-timing).
