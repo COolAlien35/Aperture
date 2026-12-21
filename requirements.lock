@@ -14,10 +14,15 @@ anyio==4.16.0
     #   watchfiles
 async-timeout==5.0.1 ; python_full_version < '3.11.3'
     # via redis
-boto3==1.45.0
+aws-msk-iam-sasl-signer-python==1.0.2
     # via -r requirements.txt
+boto3==1.45.0
+    # via
+    #   -r requirements.txt
+    #   aws-msk-iam-sasl-signer-python
 botocore==1.45.0
     # via
+    #   aws-msk-iam-sasl-signer-python
     #   boto3
     #   s3transfer
 certifi==2026.11.20
@@ -28,7 +33,9 @@ certifi==2026.11.20
 charset-normalizer==3.5.3
     # via requests
 click==8.5.1
-    # via uvicorn
+    # via
+    #   aws-msk-iam-sasl-signer-python
+    #   uvicorn
 fastapi==0.168.1
     # via -r requirements.txt
 googleapis-common-protos==1.76.0

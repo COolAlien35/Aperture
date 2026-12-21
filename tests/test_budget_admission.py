@@ -142,3 +142,47 @@ async def test_reservation_timeout_before_commit_does_not_record_dispatch_intent
     assert error.value.status_code == 503
     dynamo.update_item.assert_not_called()
     assert not getattr(request.state, "reserved", False)
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_reservation_skips_dispatch_intent(monkeypatch):
+    import asyncio
+    from threading import Event
+    from gateway.middleware import budget
+
+    entered, release, done = Event(), Event(), Event()
+    original = asyncio.to_thread
+
+    def pause_reserve(**kwargs):
+        entered.set()
+        assert release.wait(timeout=5)
+
+    async def track_worker(fn, *args, **kwargs):
+        def run():
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                done.set()
+        return await original(run)
+
+    store = AsyncMock()
+    store.evalsha.return_value = 1
+    dynamo = MagicMock()
+    dynamo.transact_write_items.side_effect = pause_reserve
+    request = SimpleNamespace(
+        state=SimpleNamespace(team_id="tenant", request_id="attempt", key_id="key",
+                              billing_route=("openai", "gpt-4", 12)),
+        app=SimpleNamespace(state=SimpleNamespace(redis=store, budget_script_sha="sha", dynamo=dynamo)),
+    )
+    monkeypatch.setattr(budget.asyncio, "to_thread", track_worker)
+    task = asyncio.create_task(budget_check_middleware(request))
+    try:
+        assert await original(entered.wait, 3)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        release.set()
+    assert await original(done.wait, 3)
+    dynamo.update_item.assert_not_called()
+    assert not getattr(request.state, "reserved", False)

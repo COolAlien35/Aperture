@@ -1,0 +1,7 @@
+
+> dashboard@0.0.0 test:browser
+> playwright test
+
+{"name":"team lead reads ledger, refreshes and filters paged usage","status":"passed","duration_ms":766,"errors":[]}
+{"name":"admin issues, edits and revokes a tenant key","status":"passed","duration_ms":1219,"errors":[]}
+{"name":"tenant and role boundaries are enforced by the same-origin API","status":"passed","duration_ms":258,"errors":[]}

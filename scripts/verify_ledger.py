@@ -185,7 +185,10 @@ def main():
         parser.error("Expected a nonnegative attempt count")
     if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", args.month) or args.limit_nano < 0:
         parser.error("Expected YYYY-MM and a nonnegative integer limit")
-    db = boto3.resource("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"))
+    # Archived rollback workers import read_rows without the current gateway.
+    from gateway.cloud import dynamo_options
+
+    db = boto3.resource("dynamodb", **dynamo_options())
     table = db.Table(os.getenv("DYNAMODB_TABLE", "aperture_data"))
     try:
         journal = json.loads(args.dispatch_journal.read_text()) if args.dispatch_journal else None

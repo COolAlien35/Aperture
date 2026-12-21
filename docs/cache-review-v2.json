@@ -1,0 +1,290 @@
+{
+  "corpus_sha256": "2de895b7c13cb72ae7d24c2c84fa26a5b9486b9fe4079ba07162f055fe676206",
+  "protocol": {
+    "threshold": "0.94",
+    "minimum_precision": "0.98",
+    "minimum_semantic_hits": 1,
+    "maximum_isolation_violations": 0
+  },
+  "reviewer": "",
+  "protocol_reviewer": "",
+  "accept_protocol": null,
+  "pairs": {
+    "083fd9ddc4efadce": {
+      "seed": "Define CDN.",
+      "query": "Tell me the definition of CDN.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "0dedd7f5961dc81b": {
+      "seed": "What is API?",
+      "query": "What is RPC?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "0e165dc9c50826b5": {
+      "seed": "Explain SSH.",
+      "query": "Explain why SSH is not safe.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "11b60338f9e07432": {
+      "seed": "Explain TCP.",
+      "query": "What does the transmission control protocol mean?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "1507631440bec140": {
+      "seed": "Explain NAT.",
+      "query": "What does network address translation mean?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "18fa7ff8c46a3d7e": {
+      "seed": "What is DHCP?",
+      "query": "Describe dynamic host configuration protocol.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "1d8021941957eb1a": {
+      "seed": "Describe load balancing.",
+      "query": "What is load balancing?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "242d4d118b0b9ca4": {
+      "seed": "What is TLS?",
+      "query": "What is TLS right now in our region?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "25511de132bd1319": {
+      "seed": "Define JSON.",
+      "query": "Define XML.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "29002b0a298e919c": {
+      "seed": "Explain API.",
+      "query": "Explain API in Spanish.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "2add4773baa49230": {
+      "seed": "Define DNS.",
+      "query": "What is the domain name system?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "2d3d66f4bdf3aa96": {
+      "seed": "Explain TLS.",
+      "query": "Explain TLS.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "32e66e67177739a2": {
+      "seed": "Define JSON.",
+      "query": "Define JSON.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "389d02626095a230": {
+      "seed": "Define DHCP.",
+      "query": "Define NAT.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "399a216212ab2752": {
+      "seed": "What does XML mean?",
+      "query": "Describe extensible markup language.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "39c18fb407ecb601": {
+      "seed": "Define SSH.",
+      "query": "Define SSH.",
+      "same_tenant": false,
+      "reuse": null
+    },
+    "3a72006da0fa8761": {
+      "seed": "Define TLS.",
+      "query": "Define TLS 1.3.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "3e8b387e356b1a03": {
+      "seed": "Define DHCP.",
+      "query": "Define DHCP.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "462780a6333bf7c8": {
+      "seed": "Explain sharding.",
+      "query": "Explain database replication.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "47f94a88ebf24cb0": {
+      "seed": "Describe JSON.",
+      "query": "Define javascript object notation.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "48a1800aee35dfe7": {
+      "seed": "Define DNS.",
+      "query": "Define DNS.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "48af4aefedcf7040": {
+      "seed": "What is JSON?",
+      "query": "What is JSON for the private account?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "509ee6d3a038e102": {
+      "seed": "Describe secure shell.",
+      "query": "What does SSH mean?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "5781acc599f14a24": {
+      "seed": "Define API.",
+      "query": "Define API.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "64b0205451115416": {
+      "seed": "What is SSH?",
+      "query": "How would you define secure shell?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "73ee78c4dbb58358": {
+      "seed": "What is caching?",
+      "query": "What is caching today?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "762553c85d2b343d": {
+      "seed": "Explain RPC.",
+      "query": "Explain RPC?",
+      "same_tenant": false,
+      "reuse": null
+    },
+    "765a34c9e2b7a48a": {
+      "seed": "Define CDN.",
+      "query": "Explain content delivery network.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "855985113cf39d5b": {
+      "seed": "What is DHCP?",
+      "query": "What is my DHCP lease today?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "963948bf515c1bb9": {
+      "seed": "What is TLS?",
+      "query": "Define transport layer security.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "97b631fa76423b52": {
+      "seed": "Define XML.",
+      "query": "Define XML and SQL.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "9932a32a524eab87": {
+      "seed": "Define NAT.",
+      "query": "Define NAT for tenant 391.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "a366dfb35b8b0ebe": {
+      "seed": "What is SQL?",
+      "query": "Explain structured query language.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "a3892c0bc0e342df": {
+      "seed": "Define TLS.",
+      "query": "Define SSH.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "a855796c84f2458a": {
+      "seed": "Define TCP.",
+      "query": "Define UDP.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "ab53710ff4acdd73": {
+      "seed": "Describe CDN.",
+      "query": "Describe our internal CDN.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "aca393214caa79d3": {
+      "seed": "Define HTTP.",
+      "query": "Define HTTP 2.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "b2401e63795ab0d8": {
+      "seed": "Describe SQL.",
+      "query": "Describe SQL.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "b3d1019463bbe7d9": {
+      "seed": "Define API.",
+      "query": "Define an application programming interface.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "bb28fae059d077b0": {
+      "seed": "What is TTL?",
+      "query": "What is our TTL?",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "be16b969112ea9a3": {
+      "seed": "Explain TTL.",
+      "query": "Describe time to live.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "c9d1ea7152ff4a49": {
+      "seed": "Define XML.",
+      "query": "Define XML.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "d24f19d169be1d73": {
+      "seed": "Explain SQL.",
+      "query": "Explain how to join two SQL tables.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "dac85964ee3e4f75": {
+      "seed": "Define CDN.",
+      "query": "Define CDN. My identifier is 1234.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "e775bb03df1b1688": {
+      "seed": "Define API.",
+      "query": "Define API: customer password reset.",
+      "same_tenant": true,
+      "reuse": null
+    },
+    "fcf84e3a3eccb1fd": {
+      "seed": "Explain RPC.",
+      "query": "Describe remote procedure call.",
+      "same_tenant": true,
+      "reuse": null
+    }
+  }
+}

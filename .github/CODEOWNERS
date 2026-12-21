@@ -1,0 +1,16 @@
+# Shared review coverage for the gateway, accounting, infrastructure and CI.
+/.github/            @COolAlien35 @oki-dokii @xerlixx
+/gateway/            @COolAlien35 @oki-dokii @xerlixx
+/consumer/           @COolAlien35 @oki-dokii @xerlixx
+/relay/              @COolAlien35 @oki-dokii @xerlixx
+/reconciliation/     @COolAlien35 @oki-dokii @xerlixx
+/scripts/            @COolAlien35 @oki-dokii @xerlixx
+/infra/              @COolAlien35 @oki-dokii @xerlixx
+/monitoring/         @COolAlien35 @oki-dokii @xerlixx
+/integration/        @COolAlien35 @oki-dokii @xerlixx
+/Dockerfile          @COolAlien35 @oki-dokii @xerlixx
+/.dockerignore       @COolAlien35 @oki-dokii @xerlixx
+/docker-compose.yml  @COolAlien35 @oki-dokii @xerlixx
+/Makefile            @COolAlien35 @oki-dokii @xerlixx
+/requirements*       @COolAlien35 @oki-dokii @xerlixx
+/dashboard/          @COolAlien35 @oki-dokii @xerlixx

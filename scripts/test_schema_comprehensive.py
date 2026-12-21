@@ -22,6 +22,10 @@ TABLE_NAME = "aperture_data"
 
 
 def get_table():
+    if os.getenv("APERTURE_ENV", "local") != "local" or any(
+        os.getenv(k) for k in ("ECS_CONTAINER_METADATA_URI", "ECS_CONTAINER_METADATA_URI_V4")
+    ):
+        raise ValueError("This script requires a local environment")
     ddb = boto3.resource(
         "dynamodb",
         endpoint_url=DYNAMODB_ENDPOINT,

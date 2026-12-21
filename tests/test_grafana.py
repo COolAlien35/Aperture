@@ -9,7 +9,7 @@ from gateway.observability import registry
 from scripts.test_dashboard_queries import DASHBOARDS
 
 
-@pytest.mark.parametrize("name", ["gateway", "providers", "pipeline"])
+@pytest.mark.parametrize("name", ["gateway", "providers", "pipeline", "infrastructure"])
 def test_dashboard(name):
     doc = json.loads((DASHBOARDS / f"{name}.json").read_text())
     assert doc["uid"] == "aperture-" + name
@@ -17,7 +17,7 @@ def test_dashboard(name):
     assert variable["type"] == "datasource" and variable["query"] == "prometheus"
     source = {"type": "prometheus", "uid": "${" + variable["name"] + "}"}
     suffix = {"counter": "_total", "histogram": "_bucket", "gauge": ""}
-    metrics = {metric.name + suffix[metric.type] for metric in registry.collect()} | {"up"}
+    metrics = {metric.name + suffix[metric.type] for metric in registry.collect()} | {"up", "scrape_duration_seconds", "scrape_samples_scraped"}
     occupied = set()
     assert len({p["id"] for p in doc["panels"]}) == len(doc["panels"]) > 0
     for panel in doc["panels"]:
@@ -38,6 +38,8 @@ def test_dashboard(name):
             for metric, job in selectors:
                 if name == "pipeline":
                     assert job == "pipeline"
+                elif name == "infrastructure":
+                    assert job == "nodes" and metric.startswith("node_")
                 else:
                     assert job == "gateway" and metric in metrics
 

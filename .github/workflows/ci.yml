@@ -5,14 +5,28 @@ on:
     branches: [main, "codex/**"]
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
+  schedule:
+    - cron: "43 3 * * 3"
   workflow_dispatch:
+    inputs:
+      exercise_cleanup:
+        description: Fail after smoke to verify diagnostics and cleanup on main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+# Cancel obsolete PR and feature runs. Keep each main, queue and manual run independent.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/') && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/')) }}
 
 jobs:
   python:
@@ -36,6 +50,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends redis-server
       - name: Lint, check formatting and types, test and enforce coverage
         run: make test-python-ci
+      - name: Rehearse seven offline incident runbooks
+        run: .venv/bin/python -m scripts.rehearse_runbooks
       - name: Save Python reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -155,12 +171,40 @@ jobs:
       - name: Evaluate alert fixtures and dashboard queries
         run: make test-alerts test-dashboards PROMTOOL="$RUNNER_TEMP/promtool"
 
+      - name: Verify alert routing and resolution on loopback
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/alertmanager.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/prometheus/alertmanager/releases/download/v0.35.1/alertmanager-0.35.1.linux-amd64.tar.gz -o "$archive"
+          echo "626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069  $archive" | sha256sum --check
+          tar -C "$RUNNER_TEMP" -xzf "$archive" --strip-components=1 alertmanager-0.35.1.linux-amd64/alertmanager
+          timeout 90 .venv/bin/python scripts/test_alert_delivery.py "$RUNNER_TEMP/alertmanager"
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.0.2
+        with:
+          node-version-file: .node-version
+      - name: Install locked browser tools
+        working-directory: dashboard
+        run: |
+          npm ci
+          npx --no-install playwright install --with-deps chromium
+      - name: Render provisioned Grafana dashboards with fixture data
+        run: bash scripts/render_grafana.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: grafana-rendering
+          path: .reports/grafana/
+          if-no-files-found: error
+          retention-days: 7
+
   integration:
     name: Isolated settlement integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      COMPOSE_FILE: integration/compose.yml
+      FULL_FAULTS: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}
+      COMPOSE_FILE: integration/compose.yml:integration/trace-compose.yml
       COMPOSE_PROJECT_NAME: aperture-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -171,7 +215,7 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose build gateway
-          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock
+          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock collector
       - name: Initialize disposable schema and topic
         run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
       - name: Start gateway and workers
@@ -181,16 +225,29 @@ jobs:
         run: |
           mkdir -p .reports/integration
           timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+      - name: Verify OTLP lineage, operation logs and metric labels
+        shell: bash
+        run: |
+          docker compose logs --no-color gateway relay consumer | timeout 30 docker compose exec -T collector python -m trace_probe | tee .reports/integration/tracing.log
+      - name: Exercise failure after successful smoke
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.exercise_cleanup
+        run: |
+          echo 'Intentional cleanup drill' | tee .reports/integration/drill.log
+          exit 1
       - name: Verify quarantine acknowledgements, replay and rebalance
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           timeout 240 docker compose run --rm --no-deps probe python -m quarantine_probe | tee .reports/integration/quarantine.log
       - name: Verify Redis failure and restart with both gateways running
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
           gateways=$(docker compose ps -q gateway gateway-peer)
-          running=$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)
+          mapfile -t gateway_ids <<< "$gateways"
+          test "${#gateway_ids[@]}" -eq 2
+          running=$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "${gateway_ids[@]}")
           timeout 30 docker compose run --rm --no-deps probe python -m probe redis-prepare
           docker compose stop redis
           timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
@@ -198,9 +255,10 @@ jobs:
           docker compose start redis
           timeout 75 docker compose run --rm --no-deps probe python -m probe redis-recovery | tee -a .reports/integration/redis.log
           test "$(docker compose ps -q gateway gateway-peer)" = "$gateways"
-          test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' $gateways)" = "$running"
+          test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "${gateway_ids[@]}")" = "$running"
           printf 'Redis start through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/redis.log
       - name: Verify projection recovery, late pricing and consumer rollback
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           legacy_worker=$(mktemp -d "$RUNNER_TEMP/aperture-legacy.XXXXXX")
@@ -210,25 +268,39 @@ jobs:
             -v "$legacy_worker:/app/legacy-consumer:ro" probe python -m recovery \
             | tee .reports/integration/recovery.log
       - name: Verify shared budgets across gateway replicas
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/integration/contention.log
       - name: Verify UTC rollover during a live stream
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           timeout 90 docker compose run --rm --no-deps probe python -m rollover | tee .reports/integration/rollover.log
       - name: Verify gateway permissions, tenant boundaries, and revocation
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: timeout 75 docker compose run --rm --no-deps probe python -m permissions | tee .reports/integration/permissions.log
       - name: Verify provider failover and recovery probe fencing across gateway replicas
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: timeout 90 docker compose run --rm --no-deps probe python -m provider_routes | tee .reports/integration/provider-routes.log
       - name: Compare uncached, exact and semantic cache workloads
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
-          docker compose up -d --no-build --wait --wait-timeout 90 cache-gateway
-          timeout 120 docker compose run --rm --no-deps probe python -m cache_probe | tee .reports/integration/cache-probe.log
+          export COMPOSE_FILE="$COMPOSE_FILE:integration/cache-sweep.yml"
+          thresholds=(0.94 0.90 0.98)
+          for round in 0 1 2; do
+            for slot in 0 1 2; do
+              export CACHE_THRESHOLD="${thresholds[(round + slot) % 3]}"
+              docker compose up -d --no-build --force-recreate --no-deps --wait --wait-timeout 90 cache-gateway
+              docker compose exec -T cache-gateway python -c 'from gateway.semantic import threshold; import sys; assert threshold() == float(sys.argv[1])' "$CACHE_THRESHOLD"
+              timeout 120 docker compose run --rm --no-deps probe python -m cache_probe "$round" "$slot" | tee -a .reports/integration/cache-probe.log
+            done
+          done
       - name: Verify Kafka outage, bounded admission and relay crash recovery
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         env:
           APERTURE_OUTBOX_MAX_PENDING: 2
@@ -245,6 +317,7 @@ jobs:
           timeout 95 docker compose run --rm --no-deps probe python -m outages kafka-recovered | tee -a .reports/integration/kafka-outage.log
           printf 'Kafka restart through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/kafka-outage.log
       - name: Verify DynamoDB outage, projection offsets and throttled admission
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           timeout 35 docker compose run --rm --no-deps probe python -m outages dynamo-prepare
@@ -255,6 +328,7 @@ jobs:
           trap - EXIT
           timeout 95 docker compose run --rm --no-deps probe python -m outages dynamo-recovered | tee -a .reports/integration/dynamo-outage.log
       - name: Verify request admission across gateway replicas
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         env:
           APERTURE_CHAT_BODY_BYTES: 512
@@ -266,7 +340,13 @@ jobs:
           docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
           timeout 90 docker compose run --rm --no-deps probe python -m request_limits | tee .reports/integration/request-limits.log
       # Stream fault fixtures can open the shared provider circuit.
+      - name: Verify SIGTERM admission, stream drain and uncertain billing
+        if: env.FULL_FAULTS == 'true'
+        shell: bash
+        run: |
+          timeout 90 docker compose run --rm --no-deps shutdown-probe | tee .reports/integration/shutdown.log
       - name: Verify hosted SSE lifecycle and proxy forwarding
+        if: env.FULL_FAULTS == 'true'
         shell: bash
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 stream-gateway stream-proxy
@@ -280,12 +360,105 @@ jobs:
           docker compose logs --no-color --tail 100 | python3 integration/diagnostics.py | tee .reports/integration/diagnostics.log
       - name: Remove disposable stack and volumes
         if: always()
-        run: docker compose down --volumes --remove-orphans --timeout 15
+        run: |
+          docker compose down --volumes --remove-orphans --timeout 15
+          filter="label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+          for kind in container network volume; do
+            options=(-q --filter "$filter")
+            if [[ "$kind" == container ]]; then options+=(-a); fi
+            remaining=$(docker "$kind" ls "${options[@]}")
+            test -z "$remaining"
+          done
+          echo "Project containers, networks and volumes removed" > .reports/integration/cleanup.log
       - name: Save sanitized integration evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: aperture-integration-${{ github.sha }}
           path: .reports/integration/
+          if-no-files-found: error
           include-hidden-files: true
           retention-days: 7
+
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify actionlint and check every workflow
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/actionlint.tar.gz" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  terraform:
+    name: Terraform network
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TF_IN_AUTOMATION: "true"
+      AWS_EC2_METADATA_DISABLED: "true"
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify dashboard proxy paths and request metadata
+        run: node --test infra/terraform/tests/strip-api.test.cjs
+      - name: Verify Terraform distribution
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://releases.hashicorp.com/terraform/1.13.5/terraform_1.13.5_linux_amd64.zip -o terraform.zip
+          echo '0dbe3fcc268eb670801af6a6456799d1ae26e72e73797f6c6167e18aafd1fd9a  terraform.zip' | sha256sum --check
+          unzip -q terraform.zip terraform
+      - name: Validate without a backend and plan against mock AWS
+        run: |
+          cmp infra/bootstrap/.terraform.lock.hcl infra/terraform/.terraform.lock.hcl
+          export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/terraform-plugins"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for root in infra/bootstrap infra/terraform; do
+            "$RUNNER_TEMP/terraform" -chdir="$root" init -backend=false -input=false -lockfile=readonly
+            "$RUNNER_TEMP/terraform" -chdir="$root" validate -no-color
+            "$RUNNER_TEMP/terraform" -chdir="$root" test -no-color
+          done
+      - name: Check Terraform formatting
+        if: always()
+        working-directory: infra
+        run: '"$RUNNER_TEMP/terraform" fmt -recursive -check -diff'
+      - name: Verify and extract Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o trivy.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz' | sha256sum --check
+          tar -xzf trivy.tar.gz trivy
+      - name: Scan both Terraform roots with bundled Trivy checks
+        run: |
+          for root in infra/bootstrap infra/terraform; do
+            report="$RUNNER_TEMP/${root##*/}.json"
+            "$RUNNER_TEMP/trivy" config --skip-check-update --misconfig-scanners terraform \
+              --ignorefile /dev/null --include-non-failures --format json --output "$report" "$root"
+          done
+          python3 scripts/check_iac.py "$RUNNER_TEMP" --branch-baseline infra/trivy-baseline.json
+
+  required:
+    name: Aperture CI gate
+    needs: [python, frontend, browser, monitoring, integration, workflows, terraform]
+    if: always()
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every expected dependency to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            (keys == (["python", "frontend", "browser", "monitoring", "integration", "workflows", "terraform"] | sort)) and
+            all(.[]; .result == "success")
+          ' <<< "$RESULTS" > /dev/null

@@ -34,3 +34,6 @@ boto3>=1.35.0
 # Distributed tracing
 opentelemetry-sdk==1.46.1
 opentelemetry-exporter-otlp-proto-http==1.46.1
+
+# IAM authentication for staging MSK
+aws-msk-iam-sasl-signer-python>=1.0.2,<2

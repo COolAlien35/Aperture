@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import boto3
+from gateway.cloud import dynamo_options, staging
 import redis
 from botocore.exceptions import ClientError
 
@@ -112,11 +113,11 @@ def main():
             if args.opening_spend_usd is not None
             else None
         )
-        client = boto3.client(
-            "dynamodb",
-            region_name=args.region,
-            endpoint_url=os.environ.get("DYNAMODB_ENDPOINT"),
-        )
+        options = dynamo_options()
+        if staging() and (args.table != os.environ["DYNAMODB_TABLE"] or args.region != options["region_name"]):
+            raise ValueError("Budget target differs from staging")
+        options["region_name"] = args.region
+        client = boto3.client("dynamodb", **options)
         result = change_budget(
             client,
             args.table,

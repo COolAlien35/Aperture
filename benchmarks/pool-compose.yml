@@ -1,0 +1,5 @@
+services:
+  gateway:
+    volumes:
+      - ../benchmarks/pool_gateway.py:/app/pool_gateway.py:ro
+    command: ["python", "-m", "uvicorn", "pool_gateway:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

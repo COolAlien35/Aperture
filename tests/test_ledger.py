@@ -750,7 +750,7 @@ def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
     from scripts.pipeline_metrics import ledger_snapshot
 
     client, hold = ledger
-    now = datetime.now(timezone.utc)
+    now = datetime(2026, 1, 15, tzinfo=timezone.utc)
     with boto3.Session(region_name="us-east-1").resource("dynamodb").Table("ledger").batch_writer() as batch:
         for i in range(105):
             batch.put_item(Item={**hold.key(f"OUTBOX#{i}"), "state": "pending",
@@ -762,8 +762,13 @@ def test_pipeline_snapshot_counts_only_open_records_across_pages(ledger):
             "state": state, "reason": "provider_evidence_missing",
         }))
     hold.reserve(client, "ledger")
+    for team, month, amount in [("TEAM#a", "2026-01", 1250000000), ("TEAM#b", "2026-01", 2),
+                                ("TEAM#a", "2025-11", 100), ("KEY#x", "2026-01", 900)]:
+        client.put_item(TableName="ledger", Item=encode({
+            "PK": team, "SK": "BUDGET#" + month, "settled_nano": amount,
+        }))
     assert ledger_snapshot(client, "ledger", now) == dict(
-        outbox_pending=105, outbox_oldest_seconds=104, holds=2,
+        monthly_settled_usd=1.250000002, outbox_pending=105, outbox_oldest_seconds=104, holds=2,
         holds_oldest_seconds=300, holds_overdue=1, holds_missing_evidence=1)
     assert balance(client, hold)["reserved_nano"] == 270
 
@@ -1046,3 +1051,302 @@ def test_authoritative_zero_releases_hold_but_unknown_usage_does_not(ledger):
     }
     outbox = client.get_item(TableName="ledger", Key=encode(hold.key("OUTBOX#r")))["Item"]
     assert outbox["cost_nano"] == {"N": "0"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("late_write", [False, True])
+async def test_isolated_backup_restore_and_replay(ledger, late_write):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from consumer.handler import project
+    from gateway.models import UsageEvent
+    from relay.main import drain
+    from scripts.restore_checks import verify_table, verify_drain, recovery_window
+    from scripts.verify_ledger import read_rows
+
+    client, hold = ledger
+    resource = boto3.resource("dynamodb", region_name="us-east-1")
+    source = resource.Table("ledger")
+    target = resource.Table("ledger-rehearsal")
+    source.update_item(
+        Key=hold.key("BUDGET#" + hold.month),
+        UpdateExpression="SET available_nano = :limit",
+        ExpressionAttributeValues={":limit": 810},
+    )
+    journal = []
+    events = []
+
+    def settle(identity):
+        item = replace(hold, attempt=identity, request_id="request-" + identity)
+        item.reserve(client, source.name)
+        item.mark_dispatch(client, source.name)
+        item.settle(client, source.name, 10, 3)
+        journal.append(
+            dict(
+                attempt_id=identity,
+                provider="mock",
+                model="text",
+                input_tokens=10,
+                output_tokens=3,
+                cost_nano=41,
+            )
+        )
+
+    async def flush(table):
+        async def deliver(topic, key, value, headers):
+            event = UsageEvent.model_validate(value)
+            events.append(event)
+            project(client, table.name, event)
+
+        producer = AsyncMock()
+        producer.send_and_wait.side_effect = deliver
+        await drain(client, table.name, producer, asyncio.Event())
+
+    settle("first")
+    await flush(source)
+    settle("pending")
+    snapshot = source.scan(ConsistentRead=True)["Items"]
+    backup = client.create_backup(TableName=source.name, BackupName="offline-drill")[
+        "BackupDetails"
+    ]["BackupArn"]
+    if late_write:
+        settle("late")
+    before = source.scan(ConsistentRead=True)["Items"]
+    client.restore_table_from_backup(TargetTableName=target.name, BackupArn=backup)
+    description = client.describe_table(TableName=target.name)["Table"]
+    arn = source.table_arn.rsplit("/", 1)[0] + "/" + target.name
+    verify_table(description, source.table_arn, backup, arn)
+    assert target.scan(ConsistentRead=True)["Items"] == snapshot
+    recovered = [
+        row["attempt"]
+        for row in read_rows(target, hold.team)
+        if row["SK"].startswith("ATTEMPT#") and row["state"] == "settled"
+    ]
+    writes = [(entry["attempt_id"], i * 100) for i, entry in enumerate(journal, 1)]
+    fault = writes[-1][1] + 50
+    window = recovery_window(
+        writes,
+        recovered,
+        fault_ms=fault,
+        ready_ms=fault + 200,
+        audited_ms=fault + 250,
+        rto_ms=200,
+        rpo_ms=100,
+    )
+    assert window["frontier"] == "pending"
+    assert window["missing"] == (["late"] if late_write else [])
+    assert window["point_gap_ms"] == (150 if late_write else 50)
+    assert window["within_rpo"] is not late_write
+
+    def check(dispatches):
+        return verify_drain(target, hold.team, hold.month, 810, dispatches)
+
+    with pytest.raises(ValueError, match="ledger mismatch"):
+        check(journal[:2])
+    await flush(target)
+    assert [event.attempt_id for event in events] == ["first", "pending"]
+    for event in events:
+        project(client, target.name, event)
+    await flush(target)
+    assert len(events) == 2
+    assert check(journal[:2])["settled_nano"] == 82
+    if late_write:
+        with pytest.raises(ValueError, match="ledger mismatch"):
+            check(journal)
+    else:
+        assert check(journal)["passed"]
+    target.update_item(
+        Key={"PK": "KEY#" + hold.key_id, "SK": "METADATA"},
+        UpdateExpression="SET #used = :wrong",
+        ExpressionAttributeNames={"#used": "committed_" + hold.month},
+        ExpressionAttributeValues={":wrong": 83},
+    )
+    with pytest.raises(ValueError, match="key balance mismatch"):
+        check(journal[:2])
+    assert source.scan(ConsistentRead=True)["Items"] == before
+
+
+@pytest.mark.asyncio
+async def test_restore_budget_and_bounded_replay(ledger, socket_path, monkeypatch):
+    import asyncio
+    import json
+    from decimal import Decimal
+    from unittest.mock import AsyncMock
+    from aiokafka import TopicPartition
+    from fastapi import HTTPException
+    from redis.asyncio import Redis
+    from consumer import main as consumer
+    from consumer.handler import project
+    from gateway.middleware import budget
+    from relay.main import drain
+    from scripts.restore_checks import verify_drain
+    from scripts.restore_replay import replay_plan
+    from scripts.verify_ledger import read_rows
+
+    client, hold = ledger
+    resource = boto3.resource("dynamodb", region_name="us-east-1")
+    source = resource.Table("ledger")
+    target = resource.Table("ledger-replay")
+    month = hold.month
+    source.update_item(
+        Key=hold.key("BUDGET#" + month),
+        UpdateExpression="SET available_nano = :limit",
+        ExpressionAttributeValues={":limit": 360},
+    )
+    records = []
+    dispatches = []
+
+    async def publish(topic, key, value, headers):
+        records.append(
+            SimpleNamespace(
+                topic=topic,
+                key=key.encode(),
+                value=json.dumps(value).encode(),
+                partition=1,
+                offset=40 + len(records),
+            )
+        )
+
+    producer = AsyncMock()
+    producer.send_and_wait.side_effect = publish
+
+    async def settle(identity):
+        item = replace(hold, attempt=identity, request_id="req-" + identity)
+        item.reserve(client, source.name)
+        item.mark_dispatch(client, source.name)
+        item.settle(client, source.name, 10, 3)
+        dispatches.append(
+            dict(
+                attempt_id=identity,
+                provider="mock",
+                model="text",
+                input_tokens=10,
+                output_tokens=3,
+                cost_nano=41,
+            )
+        )
+        await drain(client, source.name, producer, asyncio.Event())
+
+    await settle("projected")
+    project(client, source.name, consumer.decode_usage(records[0].value))
+    await settle("unprojected")
+    topic = records[0].topic
+    checkpoint = {0: (8, 8), 1: (40, 42)}
+    arn = client.create_backup(TableName=source.name, BackupName="offline-offsets")[
+        "BackupDetails"
+    ]["BackupArn"]
+    await settle("after-backup")
+    client.restore_table_from_backup(TargetTableName=target.name, BackupArn=arn)
+    assert [m.offset for m in records] == [40, 41, 42]
+
+    async with Redis(unix_socket_path=socket_path) as cache:
+        cache_key = f"budget:recovered:{hold.team}:{month}"
+        args = (
+            3,
+            f"usage:{hold.team}:{month}",
+            f"budget:limit:{hold.team}",
+            cache_key,
+            "CHECK",
+            str(hold.dollars),
+        )
+        sha = await cache.script_load(budget.BUDGET_SCRIPT)
+        assert await cache.evalsha(sha, *args) == -2
+        assert await budget.recover_budget(cache, client, target.name, hold, cache_key)
+        assert Decimal((await cache.get(cache_key)).decode()) == Decimal("0.000000278")
+        assert 0 < await cache.ttl(cache_key) <= budget.RECOVERED_BUDGET_SECONDS
+        assert await cache.evalsha(sha, *args) == 1
+        # Source has only 237 nano-USD left. It must not be used for the restore.
+        assert not await budget.recover_budget(
+            cache, client, source.name, hold, "source-control"
+        )
+        assert await cache.evalsha(sha, *args) == 1
+        with pytest.raises(HTTPException) as exc:
+            await budget.recover_budget(
+                cache,
+                client,
+                target.name,
+                replace(hold, month="2025-11"),
+                "other-month",
+            )
+        assert exc.value.status_code == 503 and not await cache.exists("other-month")
+
+    rows = list(read_rows(target, hold.team))
+    outboxes = [r for r in rows if r["SK"].startswith("OUTBOX#")]
+    retained = {0: (5, 9), 1: (39, 43)}
+
+    def plan(messages, windows=checkpoint):
+        return replay_plan(topic, windows, retained, messages, outboxes)
+
+    with pytest.raises(ValueError, match="ledger mismatch"):
+        verify_drain(target, hold.team, month, 360, dispatches[:2])
+    with pytest.raises(ValueError, match="unexpected replay"):
+        plan(records)
+    with pytest.raises(ValueError, match="missing settlement"):
+        plan([], {0: (8, 8), 1: (43, 43)})
+    with pytest.raises(ValueError, match="incomplete replay"):
+        plan(records[:1])
+    with pytest.raises(ValueError, match="differs"):
+        plan(
+            [
+                records[0],
+                SimpleNamespace(**(vars(records[1]) | {"value": records[2].value})),
+            ]
+        )
+    for bounds in [(38, 42), (40, 44), (42, 40), (True, 42)]:
+        with pytest.raises(ValueError, match="unsafe offset"):
+            plan([], {0: (8, 8), 1: bounds})
+    with pytest.raises(ValueError, match="partition inventory"):
+        plan(records[:2], {1: (40, 42)})
+    for change in (dict(offset=42), dict(partition=0), dict(topic="other")):
+        with pytest.raises(ValueError, match="unexpected replay"):
+            plan([records[0], SimpleNamespace(**(vars(records[1]) | change))])
+    altered = json.loads(records[1].value)
+    altered["model"] = "different"
+    for change in (dict(key=b"other"), dict(value=json.dumps(altered).encode())):
+        with pytest.raises(ValueError, match="differs"):
+            plan([records[0], SimpleNamespace(**(vars(records[1]) | change))])
+    duplicate = SimpleNamespace(**(vars(records[1]) | dict(offset=42)))
+    assert plan([*records[:2], duplicate], {0: (8, 8), 1: (40, 43)})["duplicates"] == 1
+    result = plan(records[:2])
+    assert result["settlements"] == 2
+    partition = TopicPartition(topic, 1)
+    start, stop = result["windows"][1]
+    batch = [m for m in records if start <= m.offset < stop]
+    commits = []
+
+    async def handle(event):
+        project(client, target.name, event)
+
+    monkeypatch.setattr(consumer, "handle_event", handle)
+
+    async def run_batch():
+        shutdown = asyncio.Event()
+        reader = AsyncMock()
+        reader.getmany.return_value = {partition: batch}
+
+        async def commit(offsets):
+            position = offsets[partition]
+            identity = "projected" if position == 41 else "unprojected"
+            assert "Item" in target.get_item(
+                Key=hold.key("PROCESSED#" + identity), ConsistentRead=True
+            )
+            commits.append(position)
+            if position == stop:
+                shutdown.set()
+
+        reader.commit.side_effect = commit
+        await asyncio.wait_for(
+            consumer._consume_batch(
+                reader, shutdown, AsyncMock(), "unused", consumer.AssignmentFence()
+            ),
+            5,
+        )
+
+    await run_batch()
+    await run_batch()
+    assert commits == [41, 42, 41, 42]
+    assert (
+        verify_drain(target, hold.team, month, 360, dispatches[:2])["settled_nano"]
+        == 82
+    )
+    assert len(records) == 3

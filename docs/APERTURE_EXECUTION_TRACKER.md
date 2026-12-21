@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-17, P00–P10 and P11.01 complete.
-- **Last verified implementation** · `main@4c2c85f` after [PR #43](https://github.com/COolAlien35/Aperture/pull/43).
-- **Next item** · P11.02, independently review the glossary equivalence labels and run a representative cost comparison.
+- **Incoming maintainer** · [COolAlien35 handoff and remaining work](MAINTAINER_HANDOFF.md). Continue on `codex/p18-team-c-review` from the verified 9cbb789 snapshot. AWS release blocked pending review, implementation and live evidence.
+- **Review** · [Team C comparison](ATTRIBUTION.md#team-c-reconciliation), [unlabeled cache worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and [main rules check](CI.md#read-only-main-rules-check) are available. No branch settings changed.
+- **Next item** · Obtain independent labels from oki-dokii and threshold, contributor credit and license decisions from COolAlien35. Verify required PR checks and staging protections after administrator setup. AWS remains the intended release scope.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -257,7 +257,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Phase note** · 2026-12-17, [PR #41](https://github.com/COolAlien35/Aperture/pull/41) adds the clean-checkout demo and Chromium gate.
 
 - **P10.01** · Hosted Ubuntu 24.04 amd64 built the static assets and started the mock stack from a fresh checkout. The OpenAI SDK checked liveness and readiness, then verified a 41 nano-USD charge in the tenant dashboard. The job removed the disposable containers, networks and credential file. [Demo runbook](DEMO.md) · [Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
-- **P10.02.1–P10.02.2** · Three Chromium scenarios passed. Coverage includes exact balances, loading and error feedback, filters, pagination, keyboard focus, key issuance and reveal, role and cap updates, revocation and tenant isolation. The table labels billed usage as actual charges. P11 owns cache savings measurements. [Browser evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
+- **P10.02.1–P10.02.2** · Three Chromium scenarios passed. Coverage includes exact balances, loading and error feedback, filters, pagination, keyboard focus, key issuance and reveal, role and cap updates, revocation and tenant isolation. The table labels billed usage as actual charges. The follow-up budget view explicitly marks estimated savings unavailable because hit audits store no avoided price. P11 owns cache savings measurements. [Browser evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
 - **P10.02.3 / closeout** · The runbook records same-origin HTTPS hosting through an ingress with a private gateway origin. The demo verifies the same API path on loopback. P15 owns live staging ingress and browser smoke. All 27 PR checks passed. GitHub recorded no independent reviewer approval. [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49982293059) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49982293037)
 
 ## P11 — Validate semantic cache quality and net savings
@@ -268,34 +268,47 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [x] P11.01.1 Confirm isolation by tenant and compatible request attributes, sensitive/time-dependent exclusion, opt-out, TTL, eviction, stampede fencing and audit behavior.
   - [x] P11.01.2 Validate timeout/outage and corrupt-cache behavior. Confirm a safe uncached path still enforces auth, rate and budget controls.
 - [ ] P11.02 Build a human-reviewed corpus with separate tuning and evaluation splits and hard negatives.
-  - [ ] P11.02.1 Set the precision acceptance threshold before measuring. Report sample size, exact and semantic hit rates, precision, false hits, coverage and latency across thresholds.
-  - [ ] P11.02.2 Run a matched uncached baseline and publish provider call reduction and net cost including matching/embedding and infrastructure. Verify zero cross-tenant or incompatible hits in the test suite.
+  - [x] P11.02.1 Report sample size, exact and semantic hit rates, precision, false hits, coverage and latency across three thresholds against the preliminary 98% precision target.
+  - [x] P11.02.1 Prepare the [unlabeled review worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and disagreement checks.
+  - [ ] P11.02.1 Obtain independent corpus review and agree the acceptance threshold before confirmatory evaluation.
+  - [x] P11.02.2 Matched mock baseline, provider call reduction, [cost sensitivity](CACHE_COST.md) and isolation tests.
+  - [ ] P11.02.2 Measure representative net savings with actual avoided charges and incremental matching, embedding, storage and infrastructure costs.
 - [ ] **Close P11** when the agreed quality threshold and isolation tests pass and measurements with methodology, cost and limitations are published.
 
 **Phase note** · 2026-12-17, the gateway uses the 20-concept `glossary-en-v2` local embedding and a bounded Redis index with up to five independently expiring phrasings per compatible group. The unit suite compares the sparse matcher with exhaustive dense cosine and exercises cache isolation and safe bypass. All 372 local Python tests and 27 PR checks passed. GitHub recorded no independent reviewer approval. [PR #43](https://github.com/COolAlien35/Aperture/pull/43) · [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/49984826316) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/49984826260)
 
 - **P11.02 preliminary evidence** · At 0.94, the 36-pair synthetic evaluation observed 6 exact hits, 10 semantic hits and zero false hits. Each hosted mode replayed 72 requests. The provider received 72 uncached, 66 exact-mode and 56 semantic-mode calls. Every cache hit had a zero-cost audit. [Methodology and measurements](CACHE_EVALUATION.md)
-- **P11.02 remaining evidence** · Independently review the corpus labels, measure latency across thresholds and calculate net savings on a representative workload with managed infrastructure and actual provider prices.
+- **P11.02 remaining evidence** · Independently review the corpus labels and calculate net savings on a representative workload with managed infrastructure and actual provider prices.
 
 ## P12 — Validate instrumentation, alerts and shutdown
 
 **Depends on** · P08, P09. **Spec** · §§8, 11 OPS-01–02, 12. **Gate** · G8.
 
-- [ ] P12.01 Exercise trace propagation from gateway to relay/Kafka to consumer with a collector. Verify structured, redacted logs and bounded metric labels and sampling.
-- [ ] P12.02 Validate dashboard rendering and operational thresholds.
-  - [ ] P12.02.1 Include gateway, provider, cache, ledger, outbox, Kafka, DLQ, infrastructure and cost signals. Define reporting lag and reconciliation objectives.
-  - [ ] P12.02.2 Link alarms to runbooks and test notification routing with an isolated receiver. Record hosted results and the staging notification drill in P15.
-- [ ] P12.03 Test readiness on SIGTERM, bounded stream drain, pool closure and persisted uncertain attempts. Document shutdown and ALB timing assumptions.
-- [ ] **Close P12** when hosted instrumentation, alert rules, dashboards and shutdown checks pass and the staging verification cases are recorded for P15.
+- [x] P12.01 Exercise trace propagation from gateway to relay/Kafka to consumer with a collector. Verify structured, redacted logs and bounded metric labels and sampling.
+- [x] P12.02 Validate dashboard rendering and operational thresholds.
+  - [x] P12.02.1 Include gateway, provider, cache, ledger, outbox, Kafka, DLQ, infrastructure and cost signals. Define reporting lag and reconciliation objectives.
+  - [x] P12.02.2 Link alarms to runbooks and test notification routing with an isolated receiver. Hosted results below. Staging delivery tracked in P15.02.2.
+- [x] P12.03 Test readiness on SIGTERM, bounded stream drain, pool closure and persisted uncertain attempts. Document shutdown and ALB timing assumptions.
+- [x] **Close P12** when hosted instrumentation, alert rules, dashboards and shutdown checks pass and the staging verification cases are recorded for P15.
 
-**Phase note** · Record trace example, dashboard evidence, alert thresholds and drain timing here.
+**Phase note** · 2026-12-17 · P12.01 · Codex · [Hosted OTLP verification](https://github.com/COolAlien35/Aperture/actions/runs/50081540280/job/154403348235) passed as a step on `d125384` before the job was cancelled. JSON and SSE produced two sampled roots, two relay publications and three consumer projections including replay. The [fixture](INTEGRATION.md#settlement-trace-verification-p1201) checks log correlation and metric labels with worker root sampling disabled. Local `make test-python-ci` passed 375 tests including three verifier regressions. P15 must repeat with a deployed collector.
+
+**P12.02.2** · 2026-12-17 · Codex · [Hosted routing drill](https://github.com/COolAlien35/Aperture/actions/runs/50083398628/job/154409897104) at `1b27a9b` verified six critical and four warning alerts, each firing and resolving with its runbook. Local `make test-python-ci` passed 377 tests. The [test configuration](ALERTS.md#hosted-notification-drill) has no external recipients. New alarms must pass the same drill.
+
+**P12.02.1 and P12.02** · 2026-12-17 · Codex · [Hosted monitoring](https://github.com/COolAlien35/Aperture/actions/runs/50086086757/job/154419819816) at `0bc2588` passed 81 query cases, alert fixtures, loopback routing and Chromium rendering of 37 panels. Local `make test-python-ci` passed 378 tests. [Reporting and reconciliation objectives](GRAFANA.md#operating-objectives) are initial targets. P15 must validate deployed sources, managed infrastructure, AWS costs and redacted staging screenshots. The new settled spend gauge reuses the existing scan. No migration is needed. Revert collector and panel changes together.
+
+**P12.03** · 2026-12-17 · Codex · [Hosted SIGTERM drill](https://github.com/COolAlien35/Aperture/actions/runs/50093558769/job/154445933710) at `48b5156` exited in 15.18 seconds. Readiness and admission returned 503 while liveness returned 200. One stream settled, one retained a recoverable hold and shared clients closed. Local `make test-python-ci` passed 381 tests. The separate demo job hit a registry timeout fetching Redis. [Timing and staging checks](INTEGRATION.md#gateway-shutdown-p1203) cover P15. Roll back using the previous gateway image. No schema changes.
+
+**P12 closure · 2026-12-21** · On c86186d, [integration](https://github.com/COolAlien35/Aperture/actions/runs/50726700911/job/156531084332) passed OTLP lineage, log and metric checks plus SIGTERM admission, drain and uncertain billing. [Monitoring](https://github.com/COolAlien35/Aperture/actions/runs/50726700911/job/156531083785) passed alert fixtures, routing, resolution and dashboard rendering. P15.02.2 records the live verification cases. G8 remains open.
 
 ## P13 — Enforce repository governance and CI
 
 **Depends on** · P00 for final enforcement. Start workflow review during P00. **External** · GitHub repository administrator. **Spec** · §§0, 10, 17. **Gate** · G7.
 
 - [ ] P13.01 Protect the integration/main path.
-  - [ ] P13.01.1 Add or agree CODEOWNERS for accounting, security and infrastructure. Require review and green checks, block direct/force pushes, and verify stale-review behavior.
+  - [x] P13.01.1 Prepare the [ruleset proposal and read-only comparison](CI.md#read-only-main-rules-check).
+  - [x] P13.01.1 Add oki-dokii and xerlixx alongside COolAlien35 to existing CODEOWNERS paths.
+  - [ ] P13.01.1 Require review and green checks, block direct/force pushes, and verify stale-review behavior.
   - [ ] P13.01.2 Exercise a required check failure and verify merge is blocked. Verify a corrected candidate can pass. Record required job names and resulting checks.
 - [ ] P13.02 Review workflow safety and quality.
   - [ ] P13.02.1 Confirm minimal permissions, pinned actions, dependency update rules, timeouts, cancellation/concurrency, log redaction, artifact retention and always-run cleanup.
@@ -306,26 +319,44 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P13.02.6 Wire the full hosted fault suite to trusted scheduled and manual runs. Exercise a failing scenario and verify cleanup, bounded retries and accessible evidence. Keep a fast subset on PRs.
 - [ ] **Close P13** when GitHub demonstrably enforces review and required checks and trusted/untrusted workflow boundaries are verified. Final OIDC and rollback proof is required in P15 for G7.
 
-**Phase note** · Record rule settings, admin owner and failing/passing example PRs here.
+**Phase note** · 2026-12-17 · P13.01.1, P13.01.2 and P13.02.4 · Codex · GitHub reported main unprotected and no active rules. The connected account has push access without admin permissions. GitHub returned no CODEOWNERS validation errors on `0670578`. The repository owner is the initial reviewer pending independent maintainer assignment. [Admin handoff and required checks](CI.md#required-checks-and-administrator-handoff).
+
+The [lint job](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154455042624) caught two unquoted shell expansions. The [CI gate](https://github.com/COolAlien35/Aperture/actions/runs/50096056966/job/154460228287) failed with all five other dependencies green. The [Security gate](https://github.com/COolAlien35/Aperture/actions/runs/50096057024) passed with eight successful checks. The fix passes two quoted container IDs to Docker. Local policy tests exercise failed, canceled, missing and skipped dependencies. Branch pushes cannot demonstrate blocked merges or stale approval dismissal. Keep P13 open until ruleset and PR testing, protected environments and trusted fault runs are verified.
+
+**P13.02.1, P13.02.4–6** · 2026-12-17 · Codex · [CI](https://github.com/COolAlien35/Aperture/actions/runs/50099739352) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50099739211) passed on `490f41e`. Both read-only scans ran and publication was skipped as intended. The full feature push produced a verified cleanup receipt. Local `make test-python-ci` passed 394 tests including simulated cleanup failures. [Workflow policy](CI.md#integration-scope) retains smoke on PRs and adds weekly and manual full runs on main. GitHub still needs to exercise PR synchronization, fork, queue, main publishing and [intentional failure cleanup](INTEGRATION.md#fault-and-cleanup-runs). No staging environment or ruleset changes were made.
+
+**P13.02.3** · 2026-12-17 · Codex · [Staging contract](STAGING.md) and 29 offline tests cover review, plan expiry, account and revision binding, image identity, checksums, tag conflicts and rollback prerequisites. `make test-python-ci` passed 423 tests. The read-only GitHub audit found no active main protection and no visible staging environment. The connected account cannot configure these controls. Keep the item open until independently approved settings pass verification. Trusted build, signature verification and AWS operations remain P14/P15 work.
 
 ## P14 — Build and review AWS infrastructure as code
 
 **Depends on** · P00. Planning and code can proceed while application phases run. **Spec** · §§9–10, 16. **Gates** · G6, G7, G11.
 
 - [ ] P14.01 Design and implement one-region staging topology.
-  - [ ] P14.01.1 Define VPC/subnets, security groups, HTTPS ALB/TLS, private service connectivity, egress, dashboard hosting, secrets and task IAM.
-  - [ ] P14.01.2 Define DynamoDB Standard with provisioned capacity within the account’s available free-tier allocation, including indexes, alongside the DynamoDB schema and encryption, Redis or Valkey persistence/eviction settings, MSK durability/TLS/IAM, retention and CloudWatch tooling. Check the cost of any added backup features before enabling them.
-  - [ ] P14.01.3 Define independent ECS gateway, relay, consumer and reconciliation services/tasks. Configure at least two gateway tasks, bounded scaling, health/drain settings, and environment-specific defaults.
+  - [x] P14.01.1 Define VPC/subnets, security groups, HTTPS ALB/TLS, private service connectivity, egress, dashboard hosting, secrets and task IAM.
+  - [x] P14.01.2 Define DynamoDB Standard with provisioned capacity within the account’s available free-tier allocation, including indexes, alongside the DynamoDB schema and encryption, Redis or Valkey persistence/eviction settings, MSK durability/TLS/IAM, retention and CloudWatch tooling. Check the cost of any added backup features before enabling them.
+  - [x] P14.01.3 Define independent ECS gateway, relay, consumer and reconciliation services/tasks. Configure at least two gateway tasks, bounded scaling, health/drain settings, and environment-specific defaults.
   - [ ] P14.01.4 Pin Terraform and providers, commit the lockfile and bootstrap private encrypted, versioned and locked remote state separately. Test environment validation, two-AZ routing, DNS/certificate inputs and service-specific permissions. Keep state and saved plans private.
-  - [ ] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
+  - [x] P14.01.5 Align endpoint settings across gateway, workers, scripts and Compose. Reject local credentials/endpoints, debug settings and legacy seeds in AWS mode. Verify Redis TLS and reconnect, Kafka auth refresh, and cloud SDK credentials with controlled fixtures.
 - [ ] P14.02 Implement trusted image/deployment workflows and infrastructure checks.
-  - [ ] P14.02.1 Run Terraform fmt/validate, IaC scan and actionlint. Review protected state, least-privilege GitHub OIDC trust, immutable ECR image/SBOM/provenance, serialized deployments and rollback inputs.
-  - [ ] P14.02.2 Document cost estimate, allowed resources/tags, migration order, safe cleanup and rollback. Prepare a reviewed plan for the approved account/region when access is available.
-  - [ ] P14.02.3 Implement the trusted build, apply, deployment, rollback and cleanup contracts above. Separate infrastructure and deployment roles, scope OIDC to approved repository/environment, and test rejection of untrusted refs, stale plans, wrong targets and digest mismatches in dry runs.
-  - [ ] P14.02.4 Implement protected release validation before candidate selection. Dry-run a valid manifest and verify missing evidence, stale checks, mismatched digests and conflicting tags block publication.
+  - [x] P14.02.1 Run Terraform fmt/validate, IaC scan and actionlint. Review protected state, least-privilege GitHub OIDC trust, immutable ECR image/SBOM/provenance, serialized deployments and rollback inputs.
+  - [x] P14.02.2 Document [cost estimate, allowed resources/tags, migration order, safe cleanup and rollback](STAGING_PLAN.md).
+  - [ ] P14.02.2 Live review · Validate the calculator estimate and quotas and prepare a reviewed saved plan for the approved account, region and budget when access is available.
+  - [x] P14.02.3 [Dry-run contracts](STAGING.md#p14023-staging-operations) for build, apply, deployment, rollback and cleanup with separate role identities, exact OIDC trust and rejection tests.
+  - [ ] P14.02.3 Live integration · Provision protected identities after approval, implement credentialed adapters and verify end-to-end deployment, recovery and cleanup. The rehearsal uses fixtures only.
+  - [x] P14.02.4 [Release validation](STAGING.md#p14024-release-validation) before candidate selection and publication. Dry runs cover missing evidence, superseded attempts, wrong digests, conflicting tags and safe retries. P18 retains live approval and publication.
 - [ ] **Close P14** when IaC and workflows pass PR checks and the reviewed design defines provisioning, rollback and teardown. Apply authorization is recorded in P15.
 
-**Phase note** · Record architecture ADR, Terraform/workflow PRs, cost estimate and approved-plan location here.
+**Phase note** · 2026-12-17 · P14.01.1 and P14.01.4 · Codex · [Network design and boundaries](../infra/terraform/README.md). Hosted Terraform validation passed with mocked AWS on `68c2a1d`. Five Node fixtures exercise dashboard path handling. The branch defines two-zone routes, security groups, HTTPS ingress, CloudFront with private S3, empty secret containers and distinct task identities. Leave P14.01.1 open for scoped runtime policies against P14.01.2–3 ARNs. Live remote state bootstrap, IaC scanning, cost approval, real TLS and connectivity tests remain open. No live plan or apply.
+
+**P14.01.1 follow-up · 2026-12-21** · The [runtime policies](../infra/terraform/README.md#dashboard-and-identities) now reference ledger, cache, topic, consumer group, secret, image and log resources. The [Terraform job](https://github.com/COolAlien35/Aperture/actions/runs/50726700911/job/156531084350) passed mock planning, formatting and scans of both roots. Remote state bootstrap and runtime verification remain open.
+
+**P14.01.2** · 2026-12-17 · Codex · [Managed data definitions](../infra/terraform/README.md#managed-data-and-monitoring). Terraform mock tests passed on `ee32ed9`, including excess capacity and wrong-account alarm rejection. Local `make test-python-ci` passed 423 tests. No new backup features enabled. Recheck actual unused capacity, sizing, costs, subscription and regional engine support before apply. The topic contract still requires a private initializer. No cloud resources, subscriptions or data were created.
+
+**P14.01.3** · 2026-12-18 · Codex · [Fargate services](../infra/terraform/README.md#fargate-services) define four task families, execution permissions, private networking, bounded scaling, rolling rollback and service floor alarms. Local Python suite passed 423 tests. Hosted plan fixtures include image-free bootstrap, private services, tag rejection and empty price rejection. P15 must prove placement, workload health, scaling and rollback on the deployed digest.
+
+**P14.01.4** · 2026-12-18 · Codex · [Bootstrap and migration runbook](../infra/bootstrap/README.md). Both roots validate with matched provider locks. Three bootstrap and nineteen staging mock plans passed on `ca0b86f`. Local Python suite passed 426 tests. State uses a separate versioned S3 bucket and native lock file. Keep this item open until an approved administrator provisions the backend and verifies live access, versioning and concurrent writer exclusion. No AWS plan, migration or apply occurred.
+
+P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connection IAM signing for Valkey, and shared MSK IAM token refresh for relay and consumer. See [runtime settings](../infra/terraform/README.md#kafka) and [controlled fixtures](../tests/test_cloud_clients.py). Compose keeps its local defaults. Private topic provisioning still requires a separate authorized operator.
 
 ## P15 — Deploy and verify AWS staging
 
@@ -338,7 +369,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [ ] P15.01.3 Establish a healthy baseline deployment and save its task definitions and digest before the rollback drill. For a first deployment, use the verified healthy revision as the recovery target for a deliberately failing readiness revision.
 - [ ] P15.02 Run staging validation at the deployed digest.
   - [ ] P15.02.1 Exercise authenticated SDK JSON/SSE and persisted usage, managed DynamoDB budget contention, routing/failover, replay and dashboard login/roles. Run bounded authorized OpenAI and Anthropic smoke and reconcile real usage/prices where supported.
-  - [ ] P15.02.2 Verify traces and dashboards render, one safe alarm reaches its intended recipient, scaling/drain works within configured limits, and ALB streaming policies behave as documented.
+  - [ ] P15.02.2 Verify traces and dashboards render, the [staging notification drill](ALERTS.md#staging-drill) delivers and resolves one safe alarm with timestamps and redacted evidence, scaling/drain works within configured limits, and ALB streaming policies behave as documented.
   - [ ] P15.02.3 Exercise a bad deployment and controlled rollback to a known-good digest. Verify API, worker and ledger compatibility after rollback and record recovery time.
   - [ ] P15.02.4 Prove traffic reaches both tasks via traces. Test negative authorization, cache isolation, budget rejection, managed database conflicts, Redis recovery, broker reconnect/rebalance and outbox drain. Recheck the selected healthy candidate after drills. Separate capped live provider checks from all synthetic loads.
 - [ ] **Close P15** when approved staging has passing smoke and fault evidence, exact SHA/digest and rollback record, including the outcomes of any real-provider checks.
@@ -350,24 +381,40 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Depends on** · P04, P09, P11 for P16.01.1. P15 for cloud runs and closure. **Spec** · §§11–13, 15–16. **Gate** · G9.
 
 - [ ] P16.01 Build a manually triggered benchmark workflow and reproducible mock-provider harness with versioned workloads and preset thresholds. Verify provider isolation, generator capacity, steady-state windows and machine-readable audit outputs.
-  - [ ] P16.01.1 Repeat the P00 baseline under comparable conditions. Run local smoke, rate/concurrency sweeps, SSE, contention and fault/drain profiles. Confirm the generator cannot reach live providers and prove a failed invariant fails the run.
+  - [x] P16.01.1 Repeat the P00 baseline under comparable conditions. Run local smoke, rate/concurrency sweeps, SSE, contention and fault/drain profiles. Confirm the generator cannot reach live providers and prove a failed invariant fails the run.
   - [ ] P16.01.2 Run the approved AWS matrix at 1, 2 and 4 replicas with comparable per-task resources and workloads. Record admitted successes, 402/429/5xx, failures, dropped iterations, peak in-flight, p50/p95/p99, TTFT, full SSE and gateway overhead. Fix the intended success, latency and resource envelope before the run.
-  - [ ] P16.01.3 Map runs to B0–B10 in §13. Include cold start, rolling deployment, autoscaling, synchronized single-tenant pressure, duplicate replay, failure under load and matched cache runs. Reuse P11 and P15 measurements only for equivalent conditions. Restore the normal replica count after each scaling experiment.
+  - [x] P16.01.3 Local · [Map B0–B10](BENCHMARKS.md#b0b10-coverage). Exercise synchronized shared limits, replay, matched caching, relay interruption and same-image gateway replacements under bounded traffic.
+  - [ ] P16.01.3 Cloud · Verify full-scale synchronized pressure, cold starts, rolling deployment, autoscaling, failure under load and restoration of the normal replica count. Reuse evidence only for equivalent conditions.
 - [ ] P16.02 Publish measured throughput, latency, scaling, contention, cache and cost results.
-  - [ ] P16.02.1 Audit attempts, charges, duplicates, unresolved holds, reporting mismatches and outbox drain after each applicable run. Retain raw sanitized data, configuration, costs and environment/revision links.
-  - [ ] P16.02.2 Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals. Report speedup and efficiency per replica count.
+  - [x] P16.02.1 Hosted mock profiles · [Independent audit and archives](BENCHMARKS.md#accounting-results-on-19-december-2026) cover dispatches, charges, holds, duplicates, reporting, drained outboxes, synthetic cost, environment and configuration.
+  - [ ] P16.02.1 Cloud · Repeat the audit for each authorized cloud workload with approved data handling and actual cost evidence.
+  - [x] P16.02.2 [Hosted mock report](PERFORMANCE.md). Report stretch targets against actuals, including 2,000 in-flight requests, 2,000 successful RPS, 1M+ arrivals, p95 gateway overhead under 50 ms and 40% cache call reduction. Disclose any misses and sample/population definitions. Separate attempted rate, successful completions and expected rejects. Compute percentiles from raw samples and gateway overhead from critical-path intervals.
+  - [x] P16.02.2 [Default TLS context reuse and matched hosted measurements](PERFORMANCE.md#provider-setup-follow-up). Pooled latency remains above target.
+  - [x] P16.02.2 [Admission and settlement profiling](PERFORMANCE.md) with separate trial of worker scheduling.
+  - [x] P16.02.2 [Authentication, Redis and scheduling profile](PERFORMANCE.md#request-time-breakdown).
+  - [x] P16.02.2 [Matched shared and independent tenant bursts](PERFORMANCE.md#shared-and-independent-tenant-budgets) at concurrency 4 and 10.
+  - [x] P16.02.2 [Dedicated worker pools](PERFORMANCE.md#dedicated-worker-pools) at concurrency 4 and 10.
+  - [x] P16.02.2 [Ledger transport timing](PERFORMANCE.md#ledger-transport-timing) at concurrency 4 and 10.
+  - [x] P16.02.2 [Reservation HTTP timing](PERFORMANCE.md#reservation-http-timing) at concurrency 4 and 10.
+  - [x] P16.02.2 [Reservation CPU timing](PERFORMANCE.md#reservation-cpu-timing) at concurrency 4 and 10.
+  - [x] P16.02.2 [Thread switch intervals](PERFORMANCE.md#python-thread-switch-intervals) at concurrency 4 and 10.
+  - [ ] P16.02.2 AWS follow-up. Measure sustained throughput and actual spend. Report speedup and efficiency per replica count.
 - [ ] **Close P16** when the measurement matrix and independent audit are reproducible and all correctness criteria pass. Stretch-target misses are documented outcomes.
 
-**Phase note** · Record run IDs, raw data links, thresholds, independent audit and benchmark report here.
+**Phase note** · [P16.01.1 hosted rehearsal](BENCHMARKS.md) · [Matrix](https://github.com/COolAlien35/Aperture/actions/runs/50235733855), [CI](https://github.com/COolAlien35/Aperture/actions/runs/50235733921) and [Security](https://github.com/COolAlien35/Aperture/actions/runs/50235733816) passed on a129ecf. Shared-runner microbenchmarks only. AWS and sustained-load gates remain open.
 
 ## P17 — Rehearse disaster recovery and teardown
 
 **Depends on** · P15 for restore. P16 and P18.01 for final cleanup. **External** · Approved isolated cloud recovery and cleanup scope. **Spec** · §§12, 15–17. **Gates** · G4, G6, G8, G11.
 
 - [ ] P17.01 Restore an authorized DynamoDB backup/PITR into an isolated table.
+  - [x] P17.01.1 [Offline restore checks](INCIDENT_RUNBOOKS.md#offline-backup-restore-and-replay). Simulated backup lineage, schema, missing writes, duplicate replay, ledger and key balances, recovery timeline calculations.
+  - [x] P17.01.1 [Offline Redis budget rebuild and bounded Kafka replay](INCIDENT_RUNBOOKS.md#offline-redis-rebuild-and-kafka-replay). Local Redis, simulated offsets, duplicate replay and post-drain audit.
   - [ ] P17.01.1 Verify schema, access and ledger integrity. Rebuild Redis and replay Kafka from safe offsets while measuring interruption, drain and restoration times.
-  - [ ] P17.01.2 Verify runbooks for stuck holds, ledger mismatch, DLQ, provider outage, leaked keys, excessive cost and broken deploy. Record measured recovery objectives and limitations.
+  - [x] P17.01.2 [Offline rehearsal and incident procedures](INCIDENT_RUNBOOKS.md) for all seven incidents.
+  - [ ] P17.01.2 Live follow-up. Verify runbooks for stuck holds, ledger mismatch, DLQ, provider outage, leaked keys, excessive cost and broken deploy. Record measured recovery objectives and limitations.
 - [ ] P17.02 Exercise scoped teardown or explicit retention.
+  - [x] P17.02.1–2 [Offline cleanup rehearsal](OFFLINE_BUNDLE.md#offline-cleanup-rehearsal). Verify pre-cleanup evidence, simulated hook and key state, approved removal scope, remaining resources and retention policies.
   - [ ] P17.02.1 Verify the P18.01 archive, disable fault hooks and revoke demo keys. Validate account, region, tags and the authorized resource list before executing cleanup.
   - [ ] P17.02.2 Compare the final inventory to the approved retention list. Record each retained resource, accepted budget, owner and follow-up date for delayed billing.
 - [ ] **Close P17** when the restore/replay exercise reconciles and completed teardown or approved ongoing retention is documented and verified.
@@ -378,9 +425,15 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 **Depends on** · Draft early. P16 and P17.01 for P18.01, then P17.02 before P18.02. **Spec** · §§14–18. **Gates** · G0–G11.
 
+- [x] P18.01 [Repository readiness review](RELEASE_EVIDENCE.md#release-readiness-audit) of four branch tips, archived evidence, phase status and GitHub settings.
 - [ ] P18.01 Merge source documentation before P15.00 and finalize the external evidence bundle after measurements. Finish README, architecture/sequence/schema diagrams, API and SDK examples, testing, security, deployment, monitoring, performance, disaster recovery, costs and cleanup documentation.
-  - [ ] P18.01.1 Review contributor-specific PR links, attribution/licensing, changelog, known limits, measured performance claims and sanitized demo.
+  - [x] P18.01 [Source guide](../README.md), [architecture](ARCHITECTURE.md) and [historical evidence inventory](RELEASE_EVIDENCE.md) prepared for review.
+  - [x] P18.01.1 Review [implementation and PR credit, known limits, measured results and sanitized demo](ATTRIBUTION.md) and [runtime licenses](DEPENDENCIES.md).
+  - [x] P18.01.1 [Reconcile seven Team C commits](ATTRIBUTION.md#team-c-reconciliation) against the cumulative implementation.
+  - [ ] P18.01.1 Confirm team credit, project license and final notices. Publish changelog only after release gates pass.
+  - [x] P18.01.2 [Offline index and historical archive rehearsal](OFFLINE_BUNDLE.md).
   - [ ] P18.01.2 Archive all live evidence before cleanup. Link the candidate SHA and digest to CI/coverage, benchmarks, fault timelines, ledger audit, staging, rollback and restore. Verify access and checksums, and reserve the cleanup entry for P18.02.
+- [x] P18.02 Offline rehearsal of archive, phase closure, inventory and billing checks with synthetic inputs.
 - [ ] P18.02 Append P17 cleanup or retention proof. Verify P00–P17 closures and G0–G11 against the candidate with team review. Keep final results and signatures in the release evidence bundle so tracking updates do not move the tag target. If the candidate changes, invalidate superseded evidence and repeat candidate checks and applicable deployment, benchmark, recovery and cleanup steps before signing.
 - [ ] P18.03 Tag the verified candidate SHA explicitly and publish its existing artifacts and notes through the protected release process. Record final resource and cost disposition and update the handoff for maintenance.
 - [ ] **Close P18** when all gates below are signed off, release evidence matches the published artifact, and final cleanup or ongoing ownership is recorded. If the team explicitly chooses a local-only release, label it accordingly and leave the applicable AWS v1 gates and this closure open.

@@ -3,6 +3,7 @@ import argparse
 import os
 import re
 import boto3
+from gateway.cloud import dynamo_options
 from gateway.auth.key_management import generate_virtual_key, lookup_id
 from gateway.auth.rbac import Role
 
@@ -38,7 +39,7 @@ def main():
     remove.add_argument("team")
     remove.add_argument("identifier")
     args = parser.parse_args()
-    table = boto3.resource("dynamodb", endpoint_url=os.environ.get("DYNAMODB_ENDPOINT")).Table(
+    table = boto3.resource("dynamodb", **dynamo_options()).Table(
         os.environ.get("DYNAMODB_TABLE", "aperture_data"))
     if args.command == "issue":
         token = issue(table, args.team, Role(args.role))

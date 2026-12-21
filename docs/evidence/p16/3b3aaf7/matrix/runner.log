@@ -1,0 +1,17 @@
+3b3aaf7cf8f49e5eeb21e02d47152c9a9b103e6e
+sha256:e3abe73235be2ad8624d2c1221d769840f6a204f5da75ac3315037d3eef7d7b4
+aperture-integration:local
+aperture-integration:local
+mirror.gcr.io/library/nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+aperture-integration:local
+mirror.gcr.io/apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+aperture-integration:local
+aperture-integration:local
+aperture-integration:local
+aperture-integration:local
+aperture-integration:local
+aperture-integration:local
+mirror.gcr.io/amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+mirror.gcr.io/library/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+4
+MemTotal:       16367500 kB

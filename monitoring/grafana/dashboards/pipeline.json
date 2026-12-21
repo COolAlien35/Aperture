@@ -6,7 +6,7 @@
     "pipeline"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "timezone": "utc",
   "refresh": "30s",
   "time": {
@@ -681,6 +681,171 @@
           "refId": "B",
           "expr": "max(aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
           "legendFormat": "Kafka",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Quarantine offset span",
+      "description": "Across retained Kafka partitions. Offset spans can include gaps.",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_quarantine_retained_offsets{job=\"aperture-pipeline\"} and (aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Quarantine offset span",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Oldest quarantine record",
+      "description": "Across retained Kafka partitions. Offset spans can include gaps.",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_quarantine_oldest_seconds{job=\"aperture-pipeline\"} and (aperture_kafka_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Oldest quarantine record",
+          "instant": false,
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "editorMode": "code"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Monthly settled spend",
+      "description": "Sum of team budgets settled this UTC month including opening balances. Excludes holds and infrastructure costs.",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(aperture_monthly_settled_usd{job=\"aperture-pipeline\"} and (aperture_ledger_snapshot_ok{job=\"aperture-pipeline\"} == 1) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) >= 0) and ((time() - aperture_pipeline_snapshot_timestamp_seconds{job=\"aperture-pipeline\"}) <= 120))",
+          "legendFormat": "Settled USD",
           "instant": false,
           "range": true,
           "datasource": {

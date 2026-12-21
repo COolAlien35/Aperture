@@ -1,0 +1,1 @@
+"""Disposable mock-stack benchmarks."""

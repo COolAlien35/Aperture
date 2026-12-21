@@ -1,0 +1,63 @@
+{
+  "B6": {
+    "admitted": 6,
+    "rejected": 24,
+    "peak_held_nano": 540
+  },
+  "B8": {
+    "off": {
+      "requests": 216,
+      "calls": 216,
+      "exact_hits": 0,
+      "semantic_hits": 0,
+      "reduction_pct": 0.0,
+      "settled_nano": 8856,
+      "latency_ms": {
+        "p50": 19.774,
+        "p95": 27.602,
+        "p99": 36.507
+      }
+    },
+    "exact": {
+      "requests": 216,
+      "calls": 198,
+      "exact_hits": 18,
+      "semantic_hits": 0,
+      "reduction_pct": 8.33,
+      "settled_nano": 8118,
+      "latency_ms": {
+        "p50": 20.324,
+        "p95": 30.964,
+        "p99": 36.945
+      }
+    },
+    "semantic": {
+      "requests": 216,
+      "calls": 168,
+      "exact_hits": 18,
+      "semantic_hits": 30,
+      "reduction_pct": 22.22,
+      "settled_nano": 6888,
+      "latency_ms": {
+        "p50": 20.165,
+        "p95": 33.069,
+        "p99": 40.438
+      }
+    }
+  },
+  "B9+B10": {
+    "requests": 34,
+    "pending_during_pause": 14,
+    "latency_ms": {
+      "p50": 29.32,
+      "p95": 130.06,
+      "p99": 155.59
+    },
+    "audit_ms": 372.83,
+    "compose_wait_ms": {
+      "initial": 3726,
+      "replace-0": 4036,
+      "replace-1": 3992
+    }
+  }
+}

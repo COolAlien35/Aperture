@@ -173,3 +173,18 @@ vite.config.ts.timestamp-*
 
 # Local CI output
 /.reports/
+
+# Terraform runtime data and private inputs. Commit provider locks.
+**/.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.plan
+crash*.log
+.terraformrc
+terraform.rc
+*.tfbackend
+*.tfbackend.json
+*.tfplan.json
+*.tfstate.d/

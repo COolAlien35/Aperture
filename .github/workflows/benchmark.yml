@@ -1,0 +1,221 @@
+name: Mock benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Fixed isolated mock workload
+        type: choice
+        options: [smoke, matrix]
+        default: smoke
+  push:
+    branches: ["codex/**"]
+    paths: ["gateway/middleware/budget.py", "gateway/budget/ledger.py", "benchmarks/**", "integration/benchmark-compose.yml", ".github/workflows/benchmark.yml", "tests/test_benchmark*.py"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  benchmark:
+    name: Isolated mock rehearsal (${{ matrix.profile }})
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(github.event_name == 'push' && '["smoke","matrix"]' || inputs.profile == 'matrix' && '["matrix"]' || '["smoke"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: integration/compose.yml:integration/benchmark-compose.yml:benchmarks/ledger-compose.yml:benchmarks/request-compose.yml
+      COMPOSE_PROJECT_NAME: bench-${{ github.run_id }}-${{ github.run_attempt }}
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build and confirm internal networking
+        run: |
+          case "$PROFILE" in smoke|matrix) ;; *) exit 1 ;; esac
+          mkdir -p .reports/benchmark
+          docker compose build gateway
+          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock
+          test "$(docker network inspect --format '{{.Internal}}' "${COMPOSE_PROJECT_NAME}_default")" = true
+          {
+            echo "$GITHUB_SHA"
+            docker image inspect aperture-integration:local --format '{{.Id}}'
+            docker compose config --images
+            nproc
+            grep MemTotal /proc/meminfo
+          } > .reports/benchmark/runner.log
+          timeout 120 docker compose run --rm --no-deps probe python -m probe init
+          started=$(date +%s%3N)
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+          printf 'initial %d\n' "$(( $(date +%s%3N) - started ))" > .reports/benchmark/readiness-ms.txt
+      - name: Repeat the original uncached smoke and ledger replay
+        run: timeout 180 docker compose run --rm --no-deps probe | tee .reports/benchmark/smoke.log
+      - name: Rehearse fixed workloads and audit every tenant
+        run: |
+          timeout 540 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.rehearse "$PROFILE" | tee .reports/benchmark/samples.jsonl
+      - name: Recompute results and reject incomplete or inconsistent reports
+        run: |
+          python3 -m benchmarks.report "$PROFILE" < .reports/benchmark/samples.jsonl | tee .reports/benchmark/summary.json
+      - name: Prove an altered settlement fails validation
+        run: |
+          jq -c 'if .case == "baseline-json" and .repeat == 1 then .audit.settled_nano += 1 else . end' \
+            .reports/benchmark/samples.jsonl > "$RUNNER_TEMP/wrong-charge.jsonl"
+          if python3 -m benchmarks.report "$PROFILE" < "$RUNNER_TEMP/wrong-charge.jsonl" 2> "$RUNNER_TEMP/rejection.log"; then
+            echo "Incorrect settlement was accepted"
+            exit 1
+          fi
+          grep -Fx 'ValueError: ledger mismatch' "$RUNNER_TEMP/rejection.log" | tee .reports/benchmark/negative-control.log
+      - name: Check two-replica budget contention
+        if: env.PROFILE == 'matrix'
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
+          timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/benchmark/contention.log
+      - name: Replace each gateway and pause the relay during bounded traffic
+        if: env.PROFILE == 'matrix'
+        run: timeout 260 bash benchmarks/continuity.sh
+      - name: Race synchronized clients and compare the same labeled cache corpus
+        if: env.PROFILE == 'matrix'
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 cache-gateway
+          timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.scenarios comparisons | tee .reports/benchmark/comparisons.jsonl
+          docker compose stop cache-gateway
+      - name: Validate comparison and recovery evidence
+        if: env.PROFILE == 'matrix'
+        run: python3 -m benchmarks.scenario_report .reports/benchmark | tee .reports/benchmark/scenarios.json
+      - name: Verify Kafka outage, bounded admission and relay crash recovery
+        if: env.PROFILE == 'matrix'
+        shell: bash
+        env:
+          APERTURE_OUTBOX_MAX_PENDING: 2
+        run: |
+          docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
+          docker compose stop relay consumer kafka
+          timeout 45 docker compose run --rm --no-deps probe python -m outages kafka-offline | tee .reports/benchmark/kafka-outage.log
+          restart_started=$SECONDS
+          docker compose up -d --no-recreate --wait --wait-timeout 75 kafka
+          crash_code=0
+          timeout 30 docker compose run --rm --no-deps probe python -m outages relay-crash | tee -a .reports/benchmark/kafka-outage.log || crash_code=$?
+          test "$crash_code" -eq 87
+          docker compose start relay consumer
+          timeout 95 docker compose run --rm --no-deps probe python -m outages kafka-recovered | tee -a .reports/benchmark/kafka-outage.log
+          printf 'Kafka restart through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/benchmark/kafka-outage.log
+      - name: Export sanitized fixture records and reconcile against provider dispatches
+        run: |
+          timeout 120 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.snapshot "$GITHUB_SHA" | gzip -n > .reports/benchmark/ledger.json.gz
+          python3 -m benchmarks.accounting .reports/benchmark "$PROFILE" "$GITHUB_SHA" | tee .reports/benchmark/accounting.json
+      - name: Compare tenant layouts after the main snapshot
+        if: env.PROFILE == 'matrix'
+        run: |
+          mkdir -p .reports/tenants
+          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/transport-compose.yml:benchmarks/cpu-compose.yml"
+          docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
+          timeout 360 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.reservation_cpu run "$GITHUB_SHA" > .reports/tenants/bursts.json
+          python3 -m benchmarks.reservation_cpu verify "$GITHUB_SHA" < .reports/tenants/bursts.json | tee .reports/tenants/summary.json
+      - name: Compare worker pools after the main snapshot
+        if: env.PROFILE == 'matrix'
+        run: |
+          mkdir -p .reports/workers
+          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/pool-compose.yml"
+          docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
+          timeout 480 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.tenant_comparison run "$GITHUB_SHA" workers > .reports/workers/bursts.json
+          python3 -m benchmarks.tenant_comparison verify "$GITHUB_SHA" workers < .reports/workers/bursts.json | tee .reports/workers/summary.json
+      - name: Compare thread switch intervals after the main snapshot
+        if: env.PROFILE == 'matrix'
+        run: |
+          mkdir -p .reports/switches
+          export COMPOSE_FILE="$COMPOSE_FILE:benchmarks/switch-compose.yml"
+          docker compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 gateway
+          timeout 480 docker compose run -T --rm --no-deps -v "$PWD/benchmarks:/app/benchmarks:ro" probe \
+            python -m benchmarks.switch_comparison run "$GITHUB_SHA" > .reports/switches/bursts.json
+          python3 -m benchmarks.switch_comparison verify "$GITHUB_SHA" < .reports/switches/bursts.json | tee .reports/switches/summary.json
+      - name: Remove disposable stack and volumes
+        if: always()
+        run: |
+          mkdir -p .reports/benchmark
+          docker compose down --volumes --remove-orphans --timeout 15
+          filter="label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+          for kind in container network volume; do
+            options=(-q --filter "$filter")
+            if [[ "$kind" == container ]]; then options+=(-a); fi
+            remaining=$(docker "$kind" ls "${options[@]}")
+            test -z "$remaining"
+          done
+          echo "Project containers, networks and volumes removed" > .reports/benchmark/cleanup.log
+      - name: Bind evidence to the completed run
+        run: |
+          python3 -c 'from benchmarks.archive import configuration; print(configuration(timed=True, ledger=True, request=True), end="")' > .reports/benchmark/configuration.sha256
+          cd .reports/benchmark
+          printf '%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" > run.txt
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cd ../..
+          python3 -m benchmarks.archive .reports/benchmark "$PROFILE" "$GITHUB_SHA" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+      - name: Save sanitized benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: aperture-benchmark-${{ matrix.profile }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/benchmark/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+      - name: Save matched tenant evidence
+        if: success() && env.PROFILE == 'matrix'
+        run: |
+          cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/tenants/
+          sha256sum benchmarks/{transport_gateway.py,transport-compose.yml,transport.py,cpu_gateway.py,cpu-compose.yml,reservation.py,reservation_cpu.py,tenant_comparison.py,rehearse.py} >> .reports/tenants/configuration.sha256
+          cd .reports/tenants
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload matched tenant evidence
+        if: success() && env.PROFILE == 'matrix'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aperture-tenants-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/tenants/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save matched worker evidence
+        if: success() && env.PROFILE == 'matrix'
+        run: |
+          cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/workers/
+          sha256sum benchmarks/{pool_gateway.py,pool-compose.yml,tenant_comparison.py,rehearse.py} >> .reports/workers/configuration.sha256
+          cd .reports/workers
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload matched worker evidence
+        if: success() && env.PROFILE == 'matrix'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aperture-workers-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/workers/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save matched scheduling evidence
+        if: success() && env.PROFILE == 'matrix'
+        run: |
+          cp .reports/benchmark/{runner.log,configuration.sha256,cleanup.log,run.txt} .reports/switches/
+          sha256sum benchmarks/{switch_gateway.py,switch-compose.yml,switch_comparison.py,transport.py,tenant_comparison.py,rehearse.py} >> .reports/switches/configuration.sha256
+          cd .reports/switches
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload matched scheduling evidence
+        if: success() && env.PROFILE == 'matrix'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: aperture-switches-${{ github.sha }}-${{ github.run_attempt }}
+          path: .reports/switches/
+          if-no-files-found: error
+          retention-days: 7

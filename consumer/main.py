@@ -30,6 +30,7 @@ from botocore.exceptions import (
 from gateway.telemetry import operation, trace, kafka_parent
 from consumer.handler import ProjectionConflict, handle_event
 from consumer.kafka import connection_options
+from gateway.cloud import dynamo_options
 from consumer.quarantine import InvalidUsage, decode_usage, quarantine, quarantine_topic
 
 logging.basicConfig(
@@ -153,6 +154,8 @@ async def consume() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, _signal_handler)
 
+    dynamo_options()
+    kafka = connection_options(KAFKA_BROKER)
     logger.info(
         "Starting consumer | broker=%s topic=%s group=%s",
         KAFKA_BROKER,
@@ -161,7 +164,6 @@ async def consume() -> None:
     )
 
     dlq_topic = quarantine_topic(KAFKA_TOPIC)
-    kafka = connection_options(KAFKA_BROKER)
     async with AIOKafkaProducer(
         **kafka,
         acks="all",

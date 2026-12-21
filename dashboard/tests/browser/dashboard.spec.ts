@@ -26,6 +26,7 @@ test('team lead reads ledger, refreshes and filters paged usage', async ({ page 
     await expect(page.getByText(amount, { exact: true }).and(page.locator('.metric-value'))).toBeVisible()
   }
   await expect(page.getByRole('columnheader', { name: 'Actual charge' })).toBeVisible()
+  await expect(page.getByText(/Estimated cache savings are unavailable/)).toBeVisible()
   await expect(page.getByRole('columnheader', { name: /estimated savings/i })).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Reporting can lag behind the ledger.')
 

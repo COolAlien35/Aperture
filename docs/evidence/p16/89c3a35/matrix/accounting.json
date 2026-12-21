@@ -1,0 +1,20 @@
+{
+  "profile": "matrix",
+  "revision": "89c3a3581688cf175fffa9c82477d1046e42b95b",
+  "tenants": 58,
+  "attempts": 846,
+  "settled": 844,
+  "settled_nano": 34604,
+  "expected_holds": {
+    "dispatch-intent-lost-ack": 1,
+    "reservation-lost-ack": 1
+  },
+  "reserved_nano": 540,
+  "direct_mock_calls": 120,
+  "zero_charge_hits": 66,
+  "broker_deliveries": [
+    1,
+    1,
+    2
+  ]
+}

@@ -2,7 +2,7 @@
 
 The [Security workflow](../.github/workflows/security.yml) runs on pull requests
 to main and pushes to main or codex branches. Once merged to the default branch,
-it also runs Mondays at 04:17 UTC and supports manual dispatch. Jobs use read-only repository access by default. Only CodeQL jobs receive
+it also runs Mondays at 04:17 UTC and supports manual dispatch. Jobs use read-only repository access by default. Only the main-branch CodeQL publishing jobs receive
 permission to write security events. The results become merge requirements only after maintainers
 enable the job checks in branch protection.
 
@@ -49,8 +49,11 @@ one-way lookup identifier does not trigger the custom rule.
 ## CodeQL
 
 Separate Python and JavaScript/TypeScript jobs run the extended security query
-suite without building the application. The analysis step publishes results to
-GitHub code scanning. The local SARIF check in each job fails on missing runs,
+suite without building the application. PRs, merge groups and feature branches
+run the read-only matrix with upload disabled. Main pushes, schedules and
+manual runs on main select the publishing matrix instead. Both use the same
+steps and language list. The Security gate independently checks the event
+and ref and permits exactly the inactive matrix to be skipped. The local SARIF check in each job fails on missing runs,
 a security severity of 7.0 or higher, or an error-level result. Review other
 findings in GitHub Security. Check that default setup is disabled if GitHub
 reports a conflict with this advanced workflow. Avoid enabling both modes.

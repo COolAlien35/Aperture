@@ -87,6 +87,26 @@ if replay risks data loss, and reconcile missing events against the durable ledg
 Avoid arbitrary offset resets. Confirm committed positions and audit projected
 spend before closing.
 
+## Hosted notification drill
+
+The Prometheus and Grafana CI job checks alert expressions and hold times with
+promtool. A second check runs a checksum-pinned Alertmanager on loopback with
+[isolated receivers](../monitoring/alertmanager.test.yml). It injects synthetic
+alerts from each rule into the v2 alerts API, waits for firing webhooks, then
+ends the same alerts and waits for resolution. It verifies labels, annotations,
+runbook paths, status and receiver. No paging credentials are required.
+
+[Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/50083398628/job/154409897104)
+shows six critical and four warning alerts delivered and resolved at the
+on-call and operations test endpoints respectively. This checks routing
+separately from rule evaluation. The staging drill must cover the connection
+from the deployed evaluator through to an authorized test recipient.
+
+For a missing delivery, inspect the failed rule name, route matchers,
+receiver path and `send_resolved` setting. Keep both test ports (19093 and
+19094) free on the runner. Never use the loopback configuration in staging.
+Reverting this CI step has no effect on deployed alarm configuration.
+
 ## Staging drill
 
 On an isolated mock stack with a test notification receiver, record the revision,
@@ -106,3 +126,51 @@ Check the source position and failure category, then follow the
 [quarantine and replay runbook](KAFKA_QUARANTINE.md). Retained envelopes
 remain visible after a successful replay until broker retention deletes
 them. Use the incident record to track which coordinates were reviewed.
+
+## Staging ledger
+
+CloudWatch alarms on any read or write throttle event in one minute,
+separately for the table and the team index. Check consumed units and the
+affected partition keys without exporting tenant identifiers. Pause synthetic
+traffic and reduce reconciliation or relay concurrency before changing capacity.
+Check the total approved read and write allowances including the index.
+Confirm outbox drain and reconcile held attempts after recovery.
+
+## Staging cache
+
+Each Valkey node alarms at 80% memory usage for three consecutive minutes.
+Check both nodes, replica lag, expiring cache volume and failed writes.
+Disable optional cache traffic first. Preserve admission keys and holds.
+Do not flush the replication group or enable eviction to clear the alarm.
+Verify reconnect, script loading and budget admission after recovery.
+
+## Staging broker
+
+One offline partition in any minute triggers the cluster alarm. Inspect
+partition leaders, in-sync replicas and broker logs. A single broker loss
+can also block new writes with both replicas required even when leaders are
+available. Check the relay backlog and oldest pending age. Stop load before
+the admission cap, restore replication and verify delivery and offsets.
+Do not lower minimum ISR or force an unclean election to resume writes.
+
+All seven staging alarms send alarm and recovery transitions to an approved
+same-account SNS topic. P15 must verify the topic policy, confirmed test
+subscription and actual delivery. Missing cache or broker data warrants a
+telemetry check. Missing throttle series alone cannot establish ledger health.
+
+## Staging tasks
+
+Each ECS service alarms when the minimum running task count is below its
+floor for three consecutive one-minute periods. Missing data counts as a
+breach. The gateway floor is two. Relay, consumer and reconciliation each
+require one. Check Container Insights telemetry and ECS service events
+before attributing the alert to a task crash. Review stopped task reasons,
+health checks, subnet capacity, image pulls and secret access. Do not print
+task environment values.
+
+During a rollout, confirm the circuit breaker restored the last stable
+revision. Verify the running digest, readiness in both zones, admitted
+requests, persisted usage, consumer lag and hold recovery. Stop the rollout
+and escalate if the original revision cannot recover. Running task counts
+alone do not show that workers are making progress. Check relay, consumer
+and reservation alerts as well.

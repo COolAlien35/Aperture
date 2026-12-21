@@ -1,0 +1,4 @@
+services:
+  cache-gateway:
+    environment:
+      APERTURE_SEMANTIC_THRESHOLD: "${CACHE_THRESHOLD:?Set the isolated sweep threshold}"

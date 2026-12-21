@@ -36,6 +36,7 @@ import logging
 import os
 
 
+from consumer.kafka import connection_options
 from aiokafka import AIOKafkaProducer
 from aiokafka.errors import KafkaConnectionError, KafkaError
 
@@ -70,7 +71,7 @@ async def get_producer() -> AIOKafkaProducer | None:
             return _producer
         try:
             producer = AIOKafkaProducer(
-                bootstrap_servers=KAFKA_BROKER,
+                **connection_options(KAFKA_BROKER),
                 # Fire-and-forget: acks=1 means leader-acknowledged only
                 acks=1,
                 # Fail fast so we never block the response path

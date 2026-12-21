@@ -17,6 +17,14 @@ def inputs():
         selector = f'job="aperture-{job}"' + ("," + labels if labels else "")
         series.append({"series": f"{metric}{{{selector}}}", "values": values})
 
+    node = 'instance="fixture"'
+    add("node_cpu_seconds_total", "0+15x10", node + ',mode="idle"', "nodes")
+    add("node_memory_MemAvailable_bytes", "25+0x10", node, "nodes")
+    add("node_memory_MemTotal_bytes", "100+0x10", node, "nodes")
+    for direction in ("receive", "transmit"):
+        add(f"node_network_{direction}_bytes_total", "0+600x10", node + ',device="eth0"', "nodes")
+    add("scrape_duration_seconds", "0.1+0x10")
+    add("scrape_samples_scraped", "30+0x10")
     add("up", "1+0x10")
     add("aperture_active_streams", "3+0x10")
     provider = 'provider="anthropic",mode="stream"'
@@ -36,7 +44,7 @@ def inputs():
     add("aperture_pipeline_snapshot_timestamp_seconds", "0+60x6 360+0x3", job="pipeline")
     add("aperture_kafka_snapshot_ok", "1+0x5 0+0x4", job="pipeline")
     add("aperture_ledger_snapshot_ok", "1+0x10", job="pipeline")
-    for metric in ("holds", "holds_overdue", "holds_missing_evidence", "holds_oldest_seconds",
+    for metric in ("quarantine_oldest_seconds", "quarantine_retained_offsets", "monthly_settled_usd", "holds", "holds_overdue", "holds_missing_evidence", "holds_oldest_seconds",
                    "outbox_pending", "outbox_oldest_seconds", "consumer_lag_offsets",
                    "consumer_max_partition_lag_offsets", "consumer_invalid_offsets"):
         add("aperture_" + metric, "7+0x10", job="pipeline")
@@ -58,9 +66,9 @@ def checks():
                 if path.stem != "pipeline":
                     continue
                 yield dict(expr=expr, eval_time="9m", exp_samples=[])
-                if "aperture_consumer_" in expr:
+                if "aperture_consumer_" in expr or "aperture_quarantine_" in expr:
                     yield dict(expr=expr, eval_time="6m", exp_samples=[])
-                if "aperture_holds" in expr or "aperture_outbox" in expr:
+                if "aperture_monthly" in expr or "aperture_holds" in expr or "aperture_outbox" in expr:
                     yield dict(expr=expr, eval_time="6m", exp_samples=[dict(labels="{}", value=7)])
 
 

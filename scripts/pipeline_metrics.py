@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 
 import boto3
+from gateway.cloud import dynamo_options
 from aiokafka import AIOKafkaConsumer, TopicPartition
 from botocore.config import Config
 from prometheus_client import CollectorRegistry, Gauge, write_to_textfile
@@ -17,21 +18,27 @@ from gateway.budget.ledger import encode
 
 
 def ledger_snapshot(client, table, now):
+    settled = 0
     values = dict(outbox_pending=0, outbox_oldest_seconds=0, holds=0,
                   holds_oldest_seconds=0, holds_overdue=0, holds_missing_evidence=0)
     pages = client.get_paginator("scan").paginate(
-        TableName=table, ProjectionExpression="SK, created_at, reason",
+        TableName=table, ProjectionExpression="SK, created_at, reason, settled_nano",
         FilterExpression=(
+            "(SK = :budget AND begins_with(PK, :team)) OR "
             "(begins_with(SK, :outbox) AND #s = :pending) OR "
             "(begins_with(SK, :attempt) AND #s = :held)"
         ),
         ExpressionAttributeNames={"#s": "state"},
-        ExpressionAttributeValues=encode({":outbox": "OUTBOX#", ":pending": "pending",
+        ExpressionAttributeValues=encode({":budget": now.strftime("BUDGET#%Y-%m"), ":team": "TEAM#",
+                                          ":outbox": "OUTBOX#", ":pending": "pending",
                                           ":attempt": "ATTEMPT#", ":held": "held"}),
         PaginationConfig={"PageSize": 100},
     )
     for page in pages:
         for row in page["Items"]:
+            if row["SK"]["S"].startswith("BUDGET#"):
+                settled += int(row.get("settled_nano", {"N": "0"})["N"])
+                continue
             created = datetime.fromisoformat(row["created_at"]["S"])
             age = max(0, (now - created).total_seconds())
             if row["SK"]["S"].startswith("OUTBOX#"):
@@ -44,12 +51,13 @@ def ledger_snapshot(client, table, now):
                     row.get("reason", {}).get("S") == "provider_evidence_missing")
                 oldest = "holds_oldest_seconds"
             values[oldest] = max(values[oldest], age)
+    values["monthly_settled_usd"] = settled / 1_000_000_000
     return values
 
 
 def read_ledger():
     config = Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 2})
-    with boto3.client("dynamodb", endpoint_url=os.getenv("DYNAMODB_ENDPOINT"), config=config) as db:
+    with boto3.client("dynamodb", **dynamo_options(), config=config) as db:
         return ledger_snapshot(db, os.getenv("DYNAMODB_TABLE", "aperture_data"),
                                datetime.now(timezone.utc))
 
