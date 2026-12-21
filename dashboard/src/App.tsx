@@ -42,6 +42,7 @@ export function Budget({ budget }: { budget: Balance | null }) {
       <MetricCard label="Reserved" value={dollars(budget.reserved)} />
       <MetricCard label="Available" value={dollars(budget.available)} />
     </div>
+    <p>Settled spend shows actual charges. Cache hits incur no provider charge. Estimated cache savings are unavailable.</p>
     <div className="bar" aria-hidden="true">
       {(['settled', 'reserved'] as const).map(name => <div key={name} className={name}
         style={{width: total ? Number(BigInt(budget[name]) * 10000n / total) / 100 + '%' : '0%'}} />)}

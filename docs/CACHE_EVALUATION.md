@@ -155,3 +155,29 @@ Run `.venv/bin/python -m pytest tests/test_semantic_cache.py -q -s` with redis-s
 | 0.98 | 13/20 | 1 | 1 | 0 | 5% |
 
 At 0.94 the matcher accepted 9 of 10 equivalent pairs and rejected all 10 negatives. Observed precision was 9/9. The unsupported wording “Describe caching” caused the missed equivalent pair. At one simulated provider call per miss the workload would require 31 calls against 40 with caching disabled. The small synthetic sample cannot establish production savings or general-language accuracy. Independent human labels, representative workloads, latency and infrastructure cost measurements remain open.
+
+## Independent reviewer worksheet
+
+The team designated `oki-dokii` for independent labeling. Corpus author
+`COolAlien35` reviews the threshold separately. Neither decision is recorded yet.
+Give the reviewer a copy of the [unlabeled worksheet](cache-review-v2.json).
+It mixes all 46 tuning and evaluation pairs without the current labels,
+split names or model scores. For each pair, set `reuse` to true only if the
+seed answer can safely answer the query unchanged. A different tenant
+always forbids reuse. Mark ambiguous or context-dependent requests false
+and record disputed IDs for discussion. After labeling, `oki-dokii` fills in `reviewer`.
+After reviewing the proposed thresholds, `COolAlien35` fills in
+`protocol_reviewer` and records a boolean decision in `accept_protocol`.
+Keep the response separate from this blank worksheet.
+
+```sh
+.venv/bin/python -m scripts.cache_review compare /path/to/completed-review.json
+```
+
+The comparison rejects edited inputs, changed protocol fields and missing
+decisions. It lists disagreements by ID and returns nonzero for disagreement
+or a rejected protocol. Resolve disputed labels through review and version
+any changed corpus before another run. Preserve the original trial evidence.
+A matching response cannot prove independence. Record reviewer identity,
+date, decision and corpus digest externally before confirmatory testing.
+Representative cost measurements remain a separate requirement.

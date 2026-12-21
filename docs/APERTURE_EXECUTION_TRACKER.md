@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-21, P18 readiness review on codex/p18-readiness, stacked on c86186d. Release blocked.
-- **Review** · [Readiness audit](RELEASE_EVIDENCE.md#release-readiness-audit). P12 hosted criteria and P14.01.1 definitions verified. P11 and P13–P17 remain open before P18 sign-off. All twelve gates await independent review.
-- **Next item** · Reconcile Team C's seven branch-only commits against the current implementation and record any missing behavior before candidate selection. Confirm contributor credit and license terms with maintainers.
+- **Date and state** · Release preparation on codex/p18-team-c-review, stacked on 9e23404. Release blocked.
+- **Review** · [Team C comparison](ATTRIBUTION.md#team-c-reconciliation), [unlabeled cache worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and [main rules check](CI.md#read-only-main-rules-check) are available. No branch settings changed.
+- **Next item** · Obtain independent labels from oki-dokii and threshold, contributor credit and license decisions from COolAlien35. Verify required PR checks and staging protections after administrator setup. AWS remains the intended release scope.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -257,7 +257,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Phase note** · 2026-12-17, [PR #41](https://github.com/COolAlien35/Aperture/pull/41) adds the clean-checkout demo and Chromium gate.
 
 - **P10.01** · Hosted Ubuntu 24.04 amd64 built the static assets and started the mock stack from a fresh checkout. The OpenAI SDK checked liveness and readiness, then verified a 41 nano-USD charge in the tenant dashboard. The job removed the disposable containers, networks and credential file. [Demo runbook](DEMO.md) · [Hosted evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
-- **P10.02.1–P10.02.2** · Three Chromium scenarios passed. Coverage includes exact balances, loading and error feedback, filters, pagination, keyboard focus, key issuance and reveal, role and cap updates, revocation and tenant isolation. The table labels billed usage as actual charges. P11 owns cache savings measurements. [Browser evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
+- **P10.02.1–P10.02.2** · Three Chromium scenarios passed. Coverage includes exact balances, loading and error feedback, filters, pagination, keyboard focus, key issuance and reveal, role and cap updates, revocation and tenant isolation. The table labels billed usage as actual charges. The follow-up budget view explicitly marks estimated savings unavailable because hit audits store no avoided price. P11 owns cache savings measurements. [Browser evidence](https://github.com/COolAlien35/Aperture/actions/runs/49980738401/job/154061036183)
 - **P10.02.3 / closeout** · The runbook records same-origin HTTPS hosting through an ingress with a private gateway origin. The demo verifies the same API path on loopback. P15 owns live staging ingress and browser smoke. All 27 PR checks passed. GitHub recorded no independent reviewer approval. [Merged CI](https://github.com/COolAlien35/Aperture/actions/runs/49982293059) · [Merged Security](https://github.com/COolAlien35/Aperture/actions/runs/49982293037)
 
 ## P11 — Validate semantic cache quality and net savings
@@ -269,6 +269,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
   - [x] P11.01.2 Validate timeout/outage and corrupt-cache behavior. Confirm a safe uncached path still enforces auth, rate and budget controls.
 - [ ] P11.02 Build a human-reviewed corpus with separate tuning and evaluation splits and hard negatives.
   - [x] P11.02.1 Report sample size, exact and semantic hit rates, precision, false hits, coverage and latency across three thresholds against the preliminary 98% precision target.
+  - [x] P11.02.1 Prepare the [unlabeled review worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and disagreement checks.
   - [ ] P11.02.1 Obtain independent corpus review and agree the acceptance threshold before confirmatory evaluation.
   - [x] P11.02.2 Matched mock baseline, provider call reduction, [cost sensitivity](CACHE_COST.md) and isolation tests.
   - [ ] P11.02.2 Measure representative net savings with actual avoided charges and incremental matching, embedding, storage and infrastructure costs.
@@ -305,7 +306,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Depends on** · P00 for final enforcement. Start workflow review during P00. **External** · GitHub repository administrator. **Spec** · §§0, 10, 17. **Gate** · G7.
 
 - [ ] P13.01 Protect the integration/main path.
-  - [ ] P13.01.1 Add or agree CODEOWNERS for accounting, security and infrastructure. Require review and green checks, block direct/force pushes, and verify stale-review behavior.
+  - [x] P13.01.1 Prepare the [ruleset proposal and read-only comparison](CI.md#read-only-main-rules-check).
+  - [x] P13.01.1 Add oki-dokii and xerlixx alongside COolAlien35 to existing CODEOWNERS paths.
+  - [ ] P13.01.1 Require review and green checks, block direct/force pushes, and verify stale-review behavior.
   - [ ] P13.01.2 Exercise a required check failure and verify merge is blocked. Verify a corrected candidate can pass. Record required job names and resulting checks.
 - [ ] P13.02 Review workflow safety and quality.
   - [ ] P13.02.1 Confirm minimal permissions, pinned actions, dependency update rules, timeouts, cancellation/concurrency, log redaction, artifact retention and always-run cleanup.
@@ -426,6 +429,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
 - [ ] P18.01 Merge source documentation before P15.00 and finalize the external evidence bundle after measurements. Finish README, architecture/sequence/schema diagrams, API and SDK examples, testing, security, deployment, monitoring, performance, disaster recovery, costs and cleanup documentation.
   - [x] P18.01 [Source guide](../README.md), [architecture](ARCHITECTURE.md) and [historical evidence inventory](RELEASE_EVIDENCE.md) prepared for review.
   - [x] P18.01.1 Review [implementation and PR credit, known limits, measured results and sanitized demo](ATTRIBUTION.md) and [runtime licenses](DEPENDENCIES.md).
+  - [x] P18.01.1 [Reconcile seven Team C commits](ATTRIBUTION.md#team-c-reconciliation) against the cumulative implementation.
   - [ ] P18.01.1 Confirm team credit, project license and final notices. Publish changelog only after release gates pass.
   - [x] P18.01.2 [Offline index and historical archive rehearsal](OFFLINE_BUNDLE.md).
   - [ ] P18.01.2 Archive all live evidence before cleanup. Link the candidate SHA and digest to CI/coverage, benchmarks, fault timelines, ledger audit, staging, rollback and restore. Verify access and checksums, and reserve the cleanup entry for P18.02.

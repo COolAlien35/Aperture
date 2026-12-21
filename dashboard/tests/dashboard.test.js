@@ -20,6 +20,8 @@ test('budget preserves nano-USD across large integer balances', () => {
   assert.ok(html.includes('$12,345,678.901234608'))
   assert.ok(html.includes('$0.000000041'))
   assert.ok(html.includes('$0.00'))
+  assert.match(html, /Settled spend shows actual charges/)
+  assert.match(html, /Estimated cache savings are unavailable/)
 })
 
 test('missing budget is distinct from a zero balance', () => {

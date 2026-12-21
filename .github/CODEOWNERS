@@ -1,17 +1,16 @@
-# Route accounting, access controls, infrastructure and CI to the repository owner.
-# Add independent maintainers with write access before requiring owner-authored PRs.
-/.github/            @COolAlien35
-/gateway/            @COolAlien35
-/consumer/           @COolAlien35
-/relay/              @COolAlien35
-/reconciliation/     @COolAlien35
-/scripts/            @COolAlien35
-/infra/              @COolAlien35
-/monitoring/         @COolAlien35
-/integration/        @COolAlien35
-/Dockerfile          @COolAlien35
-/.dockerignore       @COolAlien35
-/docker-compose.yml  @COolAlien35
-/Makefile            @COolAlien35
-/requirements*       @COolAlien35
-/dashboard/          @COolAlien35
+# Shared review coverage for the gateway, accounting, infrastructure and CI.
+/.github/            @COolAlien35 @oki-dokii @xerlixx
+/gateway/            @COolAlien35 @oki-dokii @xerlixx
+/consumer/           @COolAlien35 @oki-dokii @xerlixx
+/relay/              @COolAlien35 @oki-dokii @xerlixx
+/reconciliation/     @COolAlien35 @oki-dokii @xerlixx
+/scripts/            @COolAlien35 @oki-dokii @xerlixx
+/infra/              @COolAlien35 @oki-dokii @xerlixx
+/monitoring/         @COolAlien35 @oki-dokii @xerlixx
+/integration/        @COolAlien35 @oki-dokii @xerlixx
+/Dockerfile          @COolAlien35 @oki-dokii @xerlixx
+/.dockerignore       @COolAlien35 @oki-dokii @xerlixx
+/docker-compose.yml  @COolAlien35 @oki-dokii @xerlixx
+/Makefile            @COolAlien35 @oki-dokii @xerlixx
+/requirements*       @COolAlien35 @oki-dokii @xerlixx
+/dashboard/          @COolAlien35 @oki-dokii @xerlixx

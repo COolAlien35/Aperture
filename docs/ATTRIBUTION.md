@@ -1,6 +1,6 @@
 # Contributor and release review · 19 December 2026
 
-Review covers [fa6c8f6](https://github.com/COolAlien35/Aperture/commit/fa6c8f6e5aea2fd160bcbe67cf3f2369e312dc93) and the four [branch tips](RELEASE_EVIDENCE.md#branch-and-attribution-review). The examples below identify authorship in Git and associated GitHub accounts. Maintainers still need to confirm credit and ownership.
+Review covers [fa6c8f6](https://github.com/COolAlien35/Aperture/commit/fa6c8f6e5aea2fd160bcbe67cf3f2369e312dc93) and the four [branch tips](RELEASE_EVIDENCE.md#branch-and-attribution-review). The examples below identify authorship in Git and associated GitHub accounts. The team designated `COolAlien35` to confirm credit and project license terms. Both decisions remain pending.
 
 ## Pulkit Pandey
 
@@ -33,3 +33,25 @@ The reviewed tree supports bounded text chat, tenant budgets, settlement replay 
 [Hosted CI](https://github.com/COolAlien35/Aperture/actions/runs/50455665946) passed at fa6c8f6. The dashboard-browser-results artifact contained only the [SDK settlement log](evidence/p18/fa6c8f6/sdk.txt) and [three passing browser checks](evidence/p18/fa6c8f6/browser.txt). These copies preserve the original bytes with text extensions. Verify them with `shasum -a 256 -c SHA256SUMS` in their directory. No demo keys, screenshots or traces were included. Repeat these checks on the selected release candidate.
 
 The [completion plan](APERTURE_COMPLETION_PLAN.md) reserves the changelog and tag for passing release gates. Keep this review separate from published release notes. Team sign-off, approved license terms and the [remaining gates](RELEASE_EVIDENCE.md#gate-review) are open.
+
+## Team C reconciliation
+
+Compared the seven commits in `9e23404..cfaa96b` with the cumulative
+checkout. Git credits Soham Banerjee on all seven. Their history remains on
+the Team C branch. This review records overlap and omissions without merging
+the older implementation.
+
+| Commit | Comparison and decision |
+|---|---|
+| [a1f2f01](https://github.com/COolAlien35/Aperture/commit/a1f2f01) | Consumer, Compose and tests. Keep the [transactional projection](adr/002-consumer-projection.md), replay handling and [integration suite](INTEGRATION.md). Separate writes in the earlier consumer risk leaving a marker without usage. |
+| [51e4afa](https://github.com/COolAlien35/Aperture/commit/51e4afa) | Merge from main and bytecode cleanup. The main parent is already an ancestor of the checkout. Keep generated files out of version control. |
+| [a66b546](https://github.com/COolAlien35/Aperture/commit/a66b546) | Formatting of seven Python gateway files. Parsing the before and after versions with Python produced identical syntax trees for every file. |
+| [72fe0bd](https://github.com/COolAlien35/Aperture/commit/72fe0bd) and [937e0dc](https://github.com/COolAlien35/Aperture/commit/937e0dc) | Dashboard login and visual redesign. Keep the [authenticated TypeScript dashboard](../dashboard/src/App.tsx), its explicit error states and tenant data. Do not import the older fallback that displays synthetic usage when API calls fail. |
+| [5a95231](https://github.com/COolAlien35/Aperture/commit/5a95231) | The [governance API](../gateway/routes/governance.py) implements summaries, forecasts and budget requests. The current dashboard lacks those dedicated views. The older client uses different budget paths and can report successful approval after a failed call. Any future UI must use the current role checks and surface failures. Session attribution, cost per PR and coverage maps remain separate product decisions. No session field was added to the settlement contract. |
+| [cfaa96b](https://github.com/COolAlien35/Aperture/commit/cfaa96b) | README diagrams. Keep the [current architecture](ARCHITECTURE.md) and [ledger audit](LEDGER_AUDIT.md) aligned with durable holds and outbox delivery. |
+
+The [v1 dashboard requirements](APERTURE_COMPLETION_PLAN.md) cover tenant
+budgets, usage, key management, cache labeling and access control. Verify
+cache savings labeling separately. The dashboard reports actual charges
+and currently has no per-request estimate of avoided provider costs.
+Team review of credit, UI follow-ups and license terms remains open.

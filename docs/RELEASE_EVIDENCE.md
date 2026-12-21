@@ -12,7 +12,7 @@ phases. P11 and P13–P17 remain open. All 12 gates still require sign-off.
 
 | Work remaining | Evidence needed |
 |---|---|
-| Repository and team review | Reconcile Team C changes, confirm attribution, choose project license terms and check final notices. Independently review the cache corpus and agree its quality threshold before confirmatory testing. |
+| Repository and team review | Review the [Team C comparison](ATTRIBUTION.md#team-c-reconciliation), confirm attribution, choose project license terms and check final notices. Independently review the cache corpus and agree its quality threshold before confirmatory testing. |
 | GitHub administration | The read-only check found unprotected main, no matching branch rules and no environments. CODEOWNERS parsed without errors. Assign independent reviewers, enforce required checks, demonstrate a blocked merge and protect staging, staging-publish, staging-infra and release. The connected account has push access without admin rights. |
 | Implementation and candidate review | Complete credentialed build, provisioning, deployment, rollback and release integrations. The staging workflow currently rehearses contracts with fixtures. Review the cumulative changes on main and bind checks to the chosen SHA and immutable artifacts. |
 | Authorized staging and recovery | Approve account, region, spend, quotas and cleanup window. Bootstrap state, deploy, verify rollback, telemetry and provider smoke, measure cloud performance and net savings, then restore and reconcile in isolation. |

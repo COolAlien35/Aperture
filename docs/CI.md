@@ -64,7 +64,7 @@ on documentation changes. These jobs never deploy or request cloud tokens.
 
 ## Required checks and administrator handoff
 
-On 17 December 2026 GitHub reported no active rules on main and no classic
+At the follow-up check GitHub still reported no active rules on main and no classic
 protection. The connected account has push access without administration.
 The two gate jobs report check results. An administrator must enforce them.
 
@@ -90,8 +90,8 @@ pins, token permissions and report retention.
 ### Administrator verification
 
 1. Review the [ownership file](../.github/CODEOWNERS) with the repository
-   owner. Add an independent reviewer with write access on each relevant
-   line before requiring code owner approval on owner-authored PRs. GitHub
+   owner. The proposed file lists COolAlien35, oki-dokii and xerlixx on each
+   existing path. All three had write access at review. GitHub
    uses the base branch file for review requests.
 2. After the workflows are on main, confirm the six context names above
    on a PR targeting main. Bind them to GitHub Actions in an active main
@@ -111,3 +111,18 @@ contexts above apply to PRs and merge groups. On trusted main runs look for
 `Publish CodeQL (python)` and `Publish CodeQL (javascript-typescript)` instead
 of the two read-only CodeQL contexts. No deployment or cloud credentials
 are provisioned by these workflows.
+
+### Read-only main rules check
+
+Run `python3 -m scripts.main_rules --proposal` to print a draft for the
+strict up-to-date branch option. It names the six checks above and binds
+them to GitHub Actions app ID 15368, observed on the repository's check
+runs. Review all contexts on a PR and agree on independent owners before
+enabling enforcement. No settings are changed by the command.
+
+Run `python3 -m scripts.main_rules` to compare active ruleset rules on main
+with the proposal. Exit 1 reports missing protections and exit 2 reports
+an unavailable check. Classic protection, merge queue alternatives,
+bypass actors, actual reviewer independence and blocked-merge behavior
+still require separate inspection. Run `python3 -m scripts.check_staging`
+for the four environment checks. Neither command requests deployment access.
