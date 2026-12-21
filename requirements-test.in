@@ -5,5 +5,5 @@ moto[dynamodb]==5.1.17
 openai==2.15.0
 
 ruff==0.14.10
-coverage==7.13.1
+coverage==7.18.0
 mypy==1.19.1
