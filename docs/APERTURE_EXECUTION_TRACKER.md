@@ -62,7 +62,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · Release preparation on codex/p18-team-c-review, stacked on 9e23404. Release blocked.
+- **Incoming maintainer** · [COolAlien35 handoff and remaining work](MAINTAINER_HANDOFF.md). Continue on `codex/p18-team-c-review` from the verified 9cbb789 snapshot. AWS release blocked pending review, implementation and live evidence.
 - **Review** · [Team C comparison](ATTRIBUTION.md#team-c-reconciliation), [unlabeled cache worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and [main rules check](CI.md#read-only-main-rules-check) are available. No branch settings changed.
 - **Next item** · Obtain independent labels from oki-dokii and threshold, contributor credit and license decisions from COolAlien35. Verify required PR checks and staging protections after administrator setup. AWS remains the intended release scope.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
