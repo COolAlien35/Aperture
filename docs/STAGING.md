@@ -160,6 +160,7 @@ saved plans and state private. Log only sanitized identifiers and outcomes.
 | Digest verification | Fetch the exact single-platform manifest and config bytes. Hash the manifest for the registry reference. Hash the config for the local image ID. Verify the revision label, platform, scanned ID and integration ID. Independently verify signature, issuer, builder identity, subject and source. Check SBOM, provenance and dashboard bytes against trusted checksums. |
 | Deployment | Register only digest-pinned task definitions. Capture the healthy predecessor, including dashboard checksum and task revisions. First establish a healthy baseline in P15 before testing replacement. Wait for service stability and run authenticated JSON and SSE smoke through persisted usage. |
 | Failure | Restore the recorded healthy task revisions and dashboard after a failed rollout or smoke. Verify readiness and accounting again. Fail the deployment run even when recovery succeeds. Escalate an unsuccessful recovery. Never assume an infrastructure change can be reversed by a task rollback. |
+| Cleanup | [Recheck the archive and inventory](OFFLINE_BUNDLE.md#offline-cleanup-rehearsal), confirm disabled hooks and revoked keys, and reconcile actual survivors against approved retention. Stop on any difference. |
 
 The offline contract accepts a previously verified rollback image in the same
 repository. It does not implement the first deployment, AWS identity checks,

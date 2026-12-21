@@ -19,6 +19,22 @@ def identities(values):
     return set(values)
 
 
+def check_retention(retained, today):
+    require(isinstance(retained, dict), "invalid retention policy")
+    identities(list(retained))
+    for policy in retained.values():
+        require(
+            isinstance(policy, dict)
+            and set(policy) == {"owner", "monthly_budget_usd_cents", "review_date"}
+            and isinstance(policy["owner"], str)
+            and policy["owner"].strip()
+            and type(policy["monthly_budget_usd_cents"]) is int
+            and policy["monthly_budget_usd_cents"] >= 0
+            and date.fromisoformat(policy["review_date"]) > today,
+            "invalid retention policy",
+        )
+
+
 def check_disposition(record, observed, target, head, image, today, captured, reviewed):
     """Compare a signed report with independent inventory and retention approvals."""
     require(
@@ -71,20 +87,13 @@ def check_disposition(record, observed, target, head, image, today, captured, re
         "resource inventory mismatch",
     )
     require(retained == observed["approved_retention"], "unapproved retention")
-    for policy in retained.values():
-        require(
-            set(policy) == {"owner", "monthly_budget_usd_cents", "review_date"}
-            and isinstance(policy["owner"], str)
-            and policy["owner"].strip()
-            and type(policy["monthly_budget_usd_cents"]) is int
-            and policy["monthly_budget_usd_cents"] >= 0
-            and date.fromisoformat(policy["review_date"]) > today,
-            "invalid retention policy",
-        )
+    check_retention(retained, today)
+    check_retention(observed["approved_retention"], today)
     cost = record["posted_cost_usd_cents"]
     require(
         type(cost) is int
         and cost >= 0
+        and type(observed["posted_cost_usd_cents"]) is int
         and cost == observed["posted_cost_usd_cents"]
         and isinstance(record["billing_owner"], str)
         and record["billing_owner"].strip()

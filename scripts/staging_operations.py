@@ -1,9 +1,13 @@
 """Staging orchestration contracts. Only a simulated adapter is shipped."""
 
+import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from scripts.check_staging import REPOSITORY
+from scripts.disposition import check_retention, identities
+from scripts.evidence_bundle import build as build_index
 from scripts.release_checks import bind_runs
 from scripts.staging_contract import (
     check_candidate,
@@ -198,6 +202,48 @@ def activate(adapter, release):
         require(adapter.smoke(probe) is True, f"{probe} smoke failed")
 
 
+def cleanup_preflight(adapter, target, head, review, inventory):
+    """Validate independent observations before executing the reviewed cleanup."""
+    now = datetime.fromtimestamp(adapter.now(), timezone.utc)
+    image = review["image"]
+    registry = (
+        f"{target.account}.dkr.ecr.{target.region}.amazonaws.com/{target.repository}"
+    )
+    require(image.startswith(registry + "@"), "wrong cleanup image scope")
+    root, index = adapter.cleanup_archive(target)
+    require(
+        digest(index) == review["index_digest"]
+        and build_index(root, head, image, adapter.latest_runs(head)) == index,
+        "cleanup archive mismatch",
+    )
+    captured = datetime.strptime(
+        json.loads(index)["capture"]["utc"], "%Y-%m-%dT%H:%M:%SZ"
+    ).replace(tzinfo=timezone.utc)
+    require(captured <= now, "future cleanup archive")
+    observed = adapter.cleanup_readiness(target)
+    for field, state in (("fault_hooks", "disabled"), ("demo_keys", "revoked")):
+        expected = identities(review[field])
+        actual = observed.get(field)
+        require(
+            isinstance(actual, dict)
+            and set(actual) == expected
+            and all(value == state for value in actual.values()),
+            f"unsafe {field}",
+        )
+    removed = identities(list(inventory.values()))
+    retained = review["approved_retention"]
+    check_retention(retained, now.date())
+    survivors = set(retained)
+    require(
+        removed == identities(review["approved_removals"])
+        and not removed & survivors
+        and identities(observed["resources"]) == removed | survivors,
+        "cleanup inventory mismatch",
+    )
+    require(adapter.archived_and_drained() is True, "cleanup not ready")
+    return survivors
+
+
 def infrastructure(adapter, operation, target, head):
     with adapter.state_lock():
         review, plan = adapter.saved_plan()
@@ -236,7 +282,7 @@ def infrastructure(adapter, operation, target, head):
                     and review["expiry"],
                     "ownership mismatch",
                 )
-            require(adapter.archived_and_drained() is True, "cleanup not ready")
+            survivors = cleanup_preflight(adapter, target, head, review, inventory)
         else:
             require(
                 all(
@@ -257,4 +303,9 @@ def infrastructure(adapter, operation, target, head):
             adapter.verify_infrastructure(operation) is True,
             "infrastructure verification failed",
         )
+        if operation == "cleanup":
+            require(
+                identities(adapter.remaining_inventory(target)) == survivors,
+                "unexpected cleanup survivors",
+            )
         return digest(plan)

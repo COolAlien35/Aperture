@@ -210,7 +210,29 @@ def test_stale_failed_and_missing_checks(rehearsal, workflow):
 
 
 @pytest.fixture
-def operations(rehearsal):
+def bundle(tmp_path, rehearsal):
+    from scripts.evidence_bundle import REQUIRED
+
+    _, _, _, candidate, files = rehearsal
+    root = tmp_path / "review"
+    root.mkdir()
+    image = candidate["registry_ref"]
+    info = dict(
+        sha=HEAD,
+        image=image,
+        operator="fixture",
+        environment="test",
+        utc="2026-12-19T00:00:00Z",
+        runs=RUNS,
+    )
+    (root / "capture.json").write_text(json.dumps(info))
+    for name in REQUIRED:
+        (root / name).write_bytes(files.get(name, name.encode()))
+    return root, image
+
+
+@pytest.fixture
+def operations(rehearsal, bundle):
     from contextlib import nullcontext
     from unittest.mock import Mock
     from scripts.staging_operations import LOCK, ROLES, SERVICES, Release, trust
@@ -283,6 +305,34 @@ def operations(rehearsal):
             expiry="2027-01-01T00:00:00Z",
             confirmation=f"DESTROY {target.account} {target.region} aperture-staging {digest(plan)}",
         )
+        if operation == "cleanup":
+            from scripts.evidence_bundle import build
+
+            root, image = bundle
+            index = build(root, head, image, RUNS)
+            adapter.now.return_value = 1797724801
+            review.update(
+                reviewed_at=1797724800,
+                image=image,
+                index_digest=digest(index),
+                fault_hooks=["outage"],
+                demo_keys=["key-1"],
+                approved_removals=["id-1"],
+                approved_retention={
+                    "backup": dict(
+                        owner="ops",
+                        monthly_budget_usd_cents=200,
+                        review_date="2027-01-01",
+                    )
+                },
+            )
+            adapter.cleanup_archive.return_value = root, index
+            adapter.cleanup_readiness.return_value = dict(
+                resources=["id-1", "backup"],
+                fault_hooks={"outage": "disabled"},
+                demo_keys={"key-1": "revoked"},
+            )
+            adapter.remaining_inventory.return_value = ["backup"]
         adapter.saved_plan.return_value = review, plan
         adapter.disposable_inventory.return_value = {"aws_lb.gateway": "id-1"}
         adapter.changes.return_value = {
@@ -560,3 +610,93 @@ def test_required_runs_before_selection_and_before_writes(operations, operation,
         adapter.identity.assert_not_called()
     adapter.publish.assert_not_called()
     adapter.update_services.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "changed_asset",
+        "changed_index",
+        "approval",
+        "image",
+        "rerun",
+        "future",
+        "fault",
+        "missing_hook",
+        "live_key",
+        "unknown_key",
+        "missing_keys",
+        "unexpected",
+        "duplicate",
+        "retained_removal",
+        "unauthorized",
+        "expired",
+        "invalid_budget",
+    ],
+)
+def test_cleanup_preflight_rejections(operations, problem):
+    adapter = operations("cleanup")
+    review, _ = adapter.saved_plan.return_value
+    observed = adapter.cleanup_readiness.return_value
+    root, index = adapter.cleanup_archive.return_value
+    if problem == "changed_asset":
+        (root / "restore").write_bytes(b"changed evidence")
+    elif problem == "changed_index":
+        adapter.cleanup_archive.return_value = root, index + b" "
+    elif problem == "approval":
+        review["index_digest"] = digest(b"wrong")
+    elif problem == "image":
+        review["image"] = review["image"].replace(TARGET.account, "000000000000")
+    elif problem == "rerun":
+        adapter.latest_runs.return_value = RUNS | {"CI": RUNS["CI"] | {"attempt": 2}}
+    elif problem == "future":
+        review["reviewed_at"] = 100
+        adapter.now.return_value = 101
+    elif problem == "fault":
+        observed["fault_hooks"]["outage"] = "active"
+    elif problem == "missing_hook":
+        observed["fault_hooks"].clear()
+    elif problem == "live_key":
+        observed["demo_keys"]["key-1"] = "active"
+    elif problem == "unknown_key":
+        observed["demo_keys"]["unknown"] = "revoked"
+    elif problem == "missing_keys":
+        del observed["demo_keys"]
+    elif problem == "unexpected":
+        observed["resources"].append("unreviewed")
+    elif problem == "duplicate":
+        observed["resources"].append("backup")
+    elif problem == "retained_removal":
+        review["approved_retention"]["id-1"] = review["approved_retention"]["backup"]
+    elif problem == "unauthorized":
+        review["approved_removals"] = []
+    elif problem == "expired":
+        review["approved_retention"]["backup"]["review_date"] = "2026-12-20"
+    else:
+        review["approved_retention"]["backup"]["monthly_budget_usd_cents"] = False
+    with pytest.raises(ValueError):
+        execute(adapter, "cleanup")
+    adapter.execute_saved_plan.assert_not_called()
+    adapter.remaining_inventory.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "remaining",
+    [[], ["backup", "id-1"], ["backup", "unexpected"], ["backup", "backup"]],
+)
+def test_cleanup_inventory_drift_after_execution(operations, remaining):
+    adapter = operations("cleanup")
+    adapter.remaining_inventory.return_value = remaining
+    with pytest.raises(ValueError, match="survivors|duplicate"):
+        execute(adapter, "cleanup")
+    adapter.execute_saved_plan.assert_called_once_with(b"fixture-plan")
+
+
+def test_cleanup_all_removed(operations):
+    adapter = operations("cleanup")
+    review, _ = adapter.saved_plan.return_value
+    review["approved_retention"] = {}
+    adapter.cleanup_readiness.return_value["resources"] = ["id-1"]
+    adapter.remaining_inventory.return_value = []
+    assert execute(adapter, "cleanup") == review["digest"]
+    adapter.remaining_inventory.assert_called_once_with(TARGET)

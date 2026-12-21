@@ -103,3 +103,35 @@ The following adapter methods are offline contracts exercised with fixtures. The
 | `disposition_observations(approved_hash, target)` | Separately retained index_digest, before and after ID lists, approved_removals list, approved_retention mapping and posted_cost_usd_cents from billing |
 
 The approved removals and observed survivors must form an exact, disjoint partition of the original scoped inventory. Compare retained policies to the approved list. Stop on unknown resources or missing evidence and reconcile under the [cleanup plan](STAGING_PLAN.md#recovery-and-cleanup). The archive capture must precede or coincide with cleanup start, and G11 review must be dated on or after completion. A changed pre-cleanup asset or workflow attempt invalidates the candidate comparison.
+
+## Offline cleanup rehearsal
+
+Run these tests from the repository root with the test dependencies installed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_staging_contract.py tests/test_evidence_bundle.py tests/test_release_contract.py
+```
+
+The [staging contract](../scripts/staging_operations.py) exercises the cleanup
+decision with a simulated adapter under the staging and state locks. The
+reviewed plan supplies the image, pre-cleanup index digest, fault hook IDs,
+demo key IDs, approved removals and retention policies. Use identifiers only.
+Never include key material. The adapter supplies separate observations.
+
+| Observation | Check |
+|---|---|
+| `cleanup_archive(target)` | Retrieve the sanitized directory and original index bytes. Rebuild the index against the candidate SHA, target registry image and latest workflow attempts. Match both bytes and reviewed digest. Reject future captures. |
+| `cleanup_readiness(target)` | Match the complete fault hook and demo key maps to reviewed IDs. Every hook must be disabled and every key revoked. Empty sets require explicit empty inventories. |
+| `disposable_inventory(target)` | Match the reviewed removals and saved plan by address and resource ID. Require the observed resource list to equal removals plus approved retention, without overlaps or duplicates. |
+| `archived_and_drained()` | Independently confirm evidence preservation and completed drain. Keep the existing state, approval, ownership tag and plan checks. |
+| `remaining_inventory(target)` | After simulated execution and infrastructure verification, match the IDs exactly to the retention list. Include global resources and pending deletions. |
+
+Each retained ID needs an owner, nonnegative integer monthly budget in cents
+and a future review date. Even complete removal requires a later billing
+review in the final disposition. A mismatch after execution means cleanup
+is incomplete. Preserve the observations, inventory survivors and obtain a
+fresh review before any further action. Never retry deletion automatically.
+
+These tests neither collect cloud inventory nor disable hooks, revoke keys
+or remove resources. The live adapter, independent approvals, actual resource
+inventory and delayed billing evidence remain outstanding.

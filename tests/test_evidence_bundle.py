@@ -2,30 +2,15 @@ import json
 
 import pytest
 
-from scripts.evidence_bundle import REQUIRED, build, main
+from scripts.evidence_bundle import build, main
 from scripts.release_contract import ASSETS, GATES
 from scripts.staging_contract import digest
-from tests.test_staging_contract import HEAD, RUNS, rehearsal as rehearsal
-
-
-@pytest.fixture
-def bundle(tmp_path, rehearsal):
-    _, _, _, candidate, files = rehearsal
-    root = tmp_path / "review"
-    root.mkdir()
-    image = candidate["registry_ref"]
-    info = dict(
-        sha=HEAD,
-        image=image,
-        operator="fixture",
-        environment="test",
-        utc="2026-12-19T00:00:00Z",
-        runs=RUNS,
-    )
-    (root / "capture.json").write_text(json.dumps(info))
-    for name in REQUIRED:
-        (root / name).write_bytes(files.get(name, name.encode()))
-    return root, image
+from tests.test_staging_contract import (
+    HEAD,
+    RUNS,
+    bundle as bundle,
+    rehearsal as rehearsal,
+)
 
 
 def test_round_trip_and_independent_hash(bundle, tmp_path):

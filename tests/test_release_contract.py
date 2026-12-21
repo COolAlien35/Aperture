@@ -474,3 +474,19 @@ def test_tracker_inventory():
         tracker_review(text.replace("**Close P17**", ""), GATES)
     assert not tracker_review(text.replace("- [ ]", "- [x]"), GATES)
     assert tracker_review(text.replace("- [x]", "- [ ]"), GATES) == [*PHASES, *GATES]
+
+
+@pytest.mark.parametrize("field", ["budget", "cost"])
+def test_boolean_observations_cannot_approve_one_cent(promotion, field):
+    adapter, _, files = promotion
+    report = json.loads(files["disposition"])
+    observed = adapter.disposition_observations.return_value
+    if field == "budget":
+        report["retained"]["backup"]["monthly_budget_usd_cents"] = 1
+        observed["approved_retention"]["backup"]["monthly_budget_usd_cents"] = True
+    else:
+        report["posted_cost_usd_cents"] = 1
+        observed["posted_cost_usd_cents"] = True
+    replace_disposition(promotion, report)
+    with pytest.raises(ValueError, match="retention policy|billing evidence"):
+        validate(adapter, TARGET, HEAD)

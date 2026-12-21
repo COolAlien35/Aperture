@@ -62,9 +62,9 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Date and state** · 2026-12-20, P17 offline Redis and Kafka recovery on codex/p17-redis-replay, stacked on 95afa29.
-- **Review** · [Redis rebuild and replay](INCIDENT_RUNBOOKS.md#offline-redis-rebuild-and-kafka-replay). A cold Redis budget check recovered the restored balance. Two simulated consumer passes reconciled to two settlements.
-- **Next item** · Review P17.02 offline cleanup and retention checks against the existing disposition validator. Live recovery, resource changes and cloud measurements remain open.
+- **Date and state** · 2026-12-20, P17 offline cleanup rehearsal on codex/p17-cleanup-inventory, stacked on 0eba781.
+- **Review** · [Cleanup safeguards](OFFLINE_BUNDLE.md#offline-cleanup-rehearsal). Simulated execution checks the archive, hook and demo key state, approved removals and retained inventory. No live resources changed.
+- **Next item** · Review P18 release readiness against the current tracker and evidence inventory. Separate remaining repository work from external approvals, live cloud exercises and publication.
 - **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -407,6 +407,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P17.01.2 [Offline rehearsal and incident procedures](INCIDENT_RUNBOOKS.md) for all seven incidents.
   - [ ] P17.01.2 Live follow-up. Verify runbooks for stuck holds, ledger mismatch, DLQ, provider outage, leaked keys, excessive cost and broken deploy. Record measured recovery objectives and limitations.
 - [ ] P17.02 Exercise scoped teardown or explicit retention.
+  - [x] P17.02.1–2 [Offline cleanup rehearsal](OFFLINE_BUNDLE.md#offline-cleanup-rehearsal). Verify pre-cleanup evidence, simulated hook and key state, approved removal scope, remaining resources and retention policies.
   - [ ] P17.02.1 Verify the P18.01 archive, disable fault hooks and revoke demo keys. Validate account, region, tags and the authorized resource list before executing cleanup.
   - [ ] P17.02.2 Compare the final inventory to the approved retention list. Record each retained resource, accepted budget, owner and follow-up date for delayed billing.
 - [ ] **Close P17** when the restore/replay exercise reconciles and completed teardown or approved ongoing retention is documented and verified.
