@@ -1,6 +1,31 @@
-# Release evidence inventory · 20 December 2026
+# Release evidence inventory · 21 December 2026
 
 **Pre-release review only.** No candidate SHA or image digest has been approved. Each result below belongs to its own revision. A green historical run cannot sign off another revision.
+
+## Release readiness audit
+
+**Release blocked.** The 21 December review covered [c86186d](https://github.com/COolAlien35/Aperture/commit/c86186d).
+[CI](https://github.com/COolAlien35/Aperture/actions/runs/50726700911) and
+[Security](https://github.com/COolAlien35/Aperture/actions/runs/50726700898)
+passed on the feature branch. The tracker closes 12 of the 18 prerequisite
+phases. P11 and P13–P17 remain open. All 12 gates still require sign-off.
+
+| Work remaining | Evidence needed |
+|---|---|
+| Repository and team review | Reconcile Team C changes, confirm attribution, choose project license terms and check final notices. Independently review the cache corpus and agree its quality threshold before confirmatory testing. |
+| GitHub administration | The read-only check found unprotected main, no matching branch rules and no environments. CODEOWNERS parsed without errors. Assign independent reviewers, enforce required checks, demonstrate a blocked merge and protect staging, staging-publish, staging-infra and release. The connected account has push access without admin rights. |
+| Implementation and candidate review | Complete credentialed build, provisioning, deployment, rollback and release integrations. The staging workflow currently rehearses contracts with fixtures. Review the cumulative changes on main and bind checks to the chosen SHA and immutable artifacts. |
+| Authorized staging and recovery | Approve account, region, spend, quotas and cleanup window. Bootstrap state, deploy, verify rollback, telemetry and provider smoke, measure cloud performance and net savings, then restore and reconcile in isolation. |
+| Final disposition and release | Preserve and independently verify the external evidence bundle before cleanup. Verify resource removal or approved retention and delayed billing. Obtain phase and gate reviews before tagging or publication. |
+
+Run `python3 -m scripts.release_readiness` from the repository root for a
+JSON report. It rechecks archive contents, compares the gate table with the
+release contract and lists open tracker items. It exits nonzero on open work,
+blank license text or inconsistent evidence. After fetching origin, add
+`--branches` to compare the four tips with HEAD. Branch differences alone
+do not indicate missing behavior. Use `python3 -m scripts.check_staging` to
+refresh GitHub environment checks separately. These commands cannot grant
+approval or verify license rights.
 
 ## Verify the archived evidence
 
@@ -48,7 +73,7 @@ JSON gateway p95 fell from 268.205 to 140.344 ms across two hosted runs and stil
 
 See the [contributor review and sanitized demo receipts](ATTRIBUTION.md) and [runtime license inventory](DEPENDENCIES.md).
 
-Fetched tips relative to 43ece25 include main (99861dc), Team A (74ee8fa) and Team B (9b3fe02) as ancestors. [Team C](https://github.com/COolAlien35/Aperture/tree/cfaa96be46f8cc1d68fb5af06e7222f1c2f0fb55) has seven commits outside that history. Review the [transactional consumer changes](adr/002-consumer-projection.md) and compare the dashboard and schema against the [baseline](BASELINE.md). Preserve original authorship. The branch search did not identify contributor PRs for these team heads. Confirm PR links with maintainers. The [license file](../LICENSE) is empty. Obtain owner-approved terms before claiming redistribution rights.
+At c86186d, main (99861dc), Team A (74ee8fa) and Team B (9b3fe02) were ancestors. The checkout was 77 commits ahead of main. [Team C](https://github.com/COolAlien35/Aperture/tree/cfaa96be46f8cc1d68fb5af06e7222f1c2f0fb55) has seven commits outside that history. Review the [transactional consumer changes](adr/002-consumer-projection.md) and compare the dashboard and schema against the [baseline](BASELINE.md). Preserve original authorship. The branch search did not identify contributor PRs for these team heads. Confirm PR links with maintainers. The [license file](../LICENSE) is empty. Obtain owner-approved terms before claiming redistribution rights.
 
 ## Candidate handoff
 
