@@ -1,9 +1,12 @@
 # Staging approval and deployment contract
 
 P13 defines checks and handoffs for P14 and P15. Nothing here grants access,
-publishes a container, applies Terraform or starts AWS resources. The current
-CI and Security workflows build separately. Their results alone cannot prove
-that one image was both tested and scanned.
+publishes a container, applies Terraform or starts AWS resources. The full
+CI integration job builds one Linux amd64 runtime image, checks the image ID
+used by the gateway, relay and consumer, and uses that ID for runtime smoke,
+inventory and vulnerability scanning. The independent Security workflow
+also scans its own build. Publication still needs a protected handoff that
+preserves and verifies the tested image bytes.
 
 ## Repository prerequisites
 
@@ -86,7 +89,8 @@ Use [latest_runs](../scripts/release_checks.py) as the adapter's run reader.
 Resolve active workflow IDs by path. Query the newest main push for the exact
 SHA without filtering for success. Require completed successful jobs from
 that attempt, including both Python locks, both publishing CodeQL languages,
-both final gates, all 13 integration fault steps, cleanup and evidence upload.
+both final gates, the full integration fault suite, the integrated image scan,
+cleanup and evidence upload.
 A partial rerun missing required jobs needs a full rerun. The reader rejects
 a truncated jobs response. Keep expected jobs and steps in sync with the
 workflows using the drift test.
@@ -97,6 +101,12 @@ the build and before service updates. A superseding attempt invalidates the
 recorded selection even when both attempts passed. Archive signed evidence
 before short-lived CI artifacts expire. Successful upload steps alone cannot
 prove the contents of a release bundle.
+
+In the integration artifact, `runtime-image/` records the source revision,
+image ID, service image IDs, CycloneDX inventory, vulnerability results and
+checksums. The runner retains the actual image only for the duration of the
+job. This is evidence for the build and test workflow. Signatures, verified
+registry publication and deployment still require the protected adapter.
 
 ### Before P18 publication
 

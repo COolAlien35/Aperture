@@ -43,6 +43,7 @@ FAULTS = {
     "Verify request admission across gateway replicas",
     "Verify SIGTERM admission, stream drain and uncertain billing",
     "Verify hosted SSE lifecycle and proxy forwarding",
+    "Scan the integration-tested runtime image",
     "Remove disposable stack and volumes",
     "Save sanitized integration evidence",
 }
