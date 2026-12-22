@@ -62,10 +62,10 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 ### Latest handoff
 
-- **Incoming maintainer** · [COolAlien35 handoff and remaining work](MAINTAINER_HANDOFF.md). Continue on `codex/p18-team-c-review` from the verified 9cbb789 snapshot. AWS release blocked pending review, implementation and live evidence.
-- **Review** · [Team C comparison](ATTRIBUTION.md#team-c-reconciliation), [unlabeled cache worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and [main rules check](CI.md#read-only-main-rules-check) are available. No branch settings changed.
-- **Next item** · Obtain independent labels from oki-dokii and threshold, contributor credit and license decisions from COolAlien35. Verify required PR checks and staging protections after administrator setup. AWS remains the intended release scope.
-- **External dependencies** · GitHub admin for rulesets/environments. Approved AWS account, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
+- **Maintainer** · COolAlien35. The cumulative handoff merged at `74e45fd`. [Integration PR #45](https://github.com/COolAlien35/Aperture/pull/45) · [Original handoff](MAINTAINER_HANDOFF.md)
+- **Verified** · Main CI and Security passed on `74e45fd`. GitHub reports active main protection and four main-only environments with independent reviewers. The protected offline rehearsal passed 236 tests. [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/50736340212) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/50736340164) · [Ruleset](https://github.com/COolAlien35/Aperture/rules/30095762) · [Staging rehearsal](https://github.com/COolAlien35/Aperture/actions/runs/50740605440)
+- **Next item** · P14.02.3, add protected image publication and credentialed operations. Obtain independent labels from oki-dokii and threshold, contributor credit and license decisions from COolAlien35. Exercise failed-check and stale-review enforcement separately.
+- **External dependencies** · Approved AWS target, Paid plan for the managed Kafka deployment, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
 
@@ -374,7 +374,7 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [ ] P15.02.4 Prove traffic reaches both tasks via traces. Test negative authorization, cache isolation, budget rejection, managed database conflicts, Redis recovery, broker reconnect/rebalance and outbox drain. Recheck the selected healthy candidate after drills. Separate capped live provider checks from all synthetic loads.
 - [ ] **Close P15** when approved staging has passing smoke and fault evidence, exact SHA/digest and rollback record, including the outcomes of any real-provider checks.
 
-**Phase note** · Record approved environment, smoke/audit links, healthy task evidence, alert delivery and rollback here.
+**Single-host EC2 demo · 2026-12-22** · COolAlien35 ran the Docker Compose mock stack on Ubuntu 24.04 amd64 in N. Virginia from `74e45fd`. Kafka initialized, the gateway, relay, consumer and dashboard reported healthy, and the SDK smoke confirmed persisted usage. The Admin dashboard over SSH showed the 09:41:44 UTC request settled for 41 nano-USD with 13 tokens and 1,262 ms reporting lag. The provider and datastore were local fixtures. The operator reported stopping the instance. This verifies the demo. P15 still requires the managed deployment and its approved smoke, fault and rollback evidence. [Demo runbook](DEMO.md)
 
 ## P16 — Benchmark and independently audit the results
 

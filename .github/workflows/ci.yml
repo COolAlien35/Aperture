@@ -214,12 +214,23 @@ jobs:
       - name: Build service image and start isolated dependencies
         run: |
           docker compose config --quiet
-          docker compose build gateway
-          docker compose up -d --wait --wait-timeout 150 redis kafka dynamo mock collector
+          mkdir -p .reports/integration/runtime-image
+          docker build --pull --platform linux/amd64 --tag aperture-integration:local \
+            --iidfile .reports/integration/runtime-image/image.id \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          echo "$GITHUB_SHA" > .reports/integration/runtime-image/revision
+          docker compose up -d --no-build --wait --wait-timeout 150 redis kafka dynamo mock collector
       - name: Initialize disposable schema and topic
         run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
       - name: Start gateway and workers
-        run: docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+          expected=$(cat .reports/integration/runtime-image/image.id)
+          for service in gateway relay consumer; do
+            container=$(docker compose ps -q "$service")
+            test "$(docker inspect --format '{{.Image}}' "$container")" = "$expected"
+            printf '%s %s\n' "$service" "$expected"
+          done > .reports/integration/runtime-image/tested-services.txt
       - name: Check dispatch, budget, Kafka replay and independent ledger audit
         shell: bash
         run: |
@@ -351,6 +362,15 @@ jobs:
         run: |
           docker compose up -d --no-build --wait --wait-timeout 90 stream-gateway stream-proxy
           timeout 90 docker compose run --rm --no-deps probe python -m stream_lifecycle | tee .reports/integration/stream-lifecycle.log
+      - name: Scan the integration-tested runtime image
+        if: env.FULL_FAULTS == 'true'
+        run: |
+          reports=.reports/integration/runtime-image
+          image=$(cat "$reports/image.id")
+          test "$(docker image inspect --format '{{.Id}}' aperture-integration:local)" = "$image"
+          bash scripts/smoke_image.sh "$image"
+          bash scripts/scan_runtime_image.sh "$reports"
+          (cd "$reports" && sha256sum tested-services.txt >> SHA256SUMS)
       - name: Collect service status and selected diagnostics
         if: always()
         shell: bash
