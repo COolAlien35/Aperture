@@ -108,6 +108,21 @@ checksums. The runner retains the actual image only for the duration of the
 job. This is evidence for the build and test workflow. Signatures, verified
 registry publication and deployment still require the protected adapter.
 
+The [Staging publication check](../.github/workflows/staging-publication-check.yml)
+requires approval in `staging-publish` and uses GitHub read permissions.
+It selects the latest successful main CI and Security attempts, verifies the
+integration artifact against GitHub's archive digest, and independently checks
+the runtime checksums, three tested service image IDs and vulnerability policy.
+It checks the branch tip and run attempts again before printing the receipt.
+Run the same read-only check locally with an authenticated GitHub CLI.
+
+```sh
+python3 -m scripts.publication_evidence "$(git rev-parse origin/main)"
+```
+
+The receipt is input for the future ECR publisher. The workflow has no AWS
+credentials or image publication step.
+
 ### Before P18 publication
 
 Apply the [phase and disposition checks](OFFLINE_BUNDLE.md#final-disposition-and-gate-review) to the final evidence copy.
