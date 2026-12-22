@@ -394,7 +394,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: aperture-integration-${{ github.sha }}
+          name: aperture-integration-${{ github.sha }}${{ github.run_attempt != 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: .reports/integration/
           if-no-files-found: error
           include-hidden-files: true

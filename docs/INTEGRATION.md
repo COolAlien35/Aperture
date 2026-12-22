@@ -20,6 +20,7 @@ The Wednesday 03:43 UTC schedule uses the default branch. For a deliberate
 failure, enable `exercise_cleanup` on a manual main run. Expect the job and
 CI gate to fail after smoke. Confirm that diagnostics, removal and evidence
 upload succeeded. Download `aperture-integration-<sha>` within seven days
+(reruns append `-attempt-<number>`)
 and verify `drill.log`, `services.log`, `diagnostics.log` and `cleanup.log`.
 Run again without the flag on the same revision to obtain passing evidence.
 The drill does not execute on PRs or non-main manual dispatches.
@@ -47,7 +48,7 @@ The input bound of 100 and requested output limit of 10 require a reservation of
 | Replay | The probe republishes one original message on the same partition and waits for the reporting group to commit past the duplicate. |
 | Audit | Two attempts, two dashboard rows, zero reserved, 82 settled, 229 available and 82 committed to the key. The [independent audit](LEDGER_AUDIT.md) must pass. |
 
-The artifact named `aperture-integration-<commit>` retains the probe summary,
+The integration artifact retains the probe summary,
 container status and selected diagnostic fields for seven days. On failure,
 inspect the first failing step and the job artifact. The cleanup step runs
 even after a failed assertion and removes the project's containers and volumes.
