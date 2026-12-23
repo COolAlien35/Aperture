@@ -64,7 +64,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - **Maintainer** · COolAlien35. The cumulative handoff merged at `74e45fd`. [Integration PR #45](https://github.com/COolAlien35/Aperture/pull/45) · [Original handoff](MAINTAINER_HANDOFF.md)
 - **Verified** · Main CI and Security passed on `74e45fd`. GitHub reports active main protection and four main-only environments with independent reviewers. The protected offline rehearsal passed 236 tests. [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/50736340212) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/50736340164) · [Ruleset](https://github.com/COolAlien35/Aperture/rules/30095762) · [Staging rehearsal](https://github.com/COolAlien35/Aperture/actions/runs/50740605440)
-- **Next item** · P14.02.3, add protected image publication and credentialed operations. Obtain independent labels from oki-dokii and threshold and contributor credit decisions from COolAlien35. Exercise failed-check and stale-review enforcement separately.
+- **Next item** · P14.02.3, add protected image publication and credentialed operations. Obtain independent cache labels and contributor credit decisions. Exercise failed-check and stale-review enforcement separately.
 - **External dependencies** · Approved AWS target, Paid plan for the managed Kafka deployment, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -270,7 +270,8 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 - [ ] P11.02 Build a human-reviewed corpus with separate tuning and evaluation splits and hard negatives.
   - [x] P11.02.1 Report sample size, exact and semantic hit rates, precision, false hits, coverage and latency across three thresholds against the preliminary 98% precision target.
   - [x] P11.02.1 Prepare the [unlabeled review worksheet](CACHE_EVALUATION.md#independent-reviewer-worksheet) and disagreement checks.
-  - [ ] P11.02.1 Obtain independent corpus review and agree the acceptance threshold before confirmatory evaluation.
+  - [x] P11.02.1 Record the maintainer's approval of the [glossary acceptance criteria](CACHE_EVALUATION.md#december-23-worksheet-and-regression).
+  - [ ] P11.02.1 Obtain independent corpus review before confirmatory evaluation.
   - [x] P11.02.2 Matched mock baseline, provider call reduction, [cost sensitivity](CACHE_COST.md) and isolation tests.
   - [ ] P11.02.2 Measure representative net savings with actual avoided charges and incremental matching, embedding, storage and infrastructure costs.
 - [ ] **Close P11** when the agreed quality threshold and isolation tests pass and measurements with methodology, cost and limitations are published.
@@ -278,6 +279,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 **Phase note** · 2026-12-17, the gateway uses the 20-concept `glossary-en-v2` local embedding and a bounded Redis index with up to five independently expiring phrasings per compatible group. The unit suite compares the sparse matcher with exhaustive dense cosine and exercises cache isolation and safe bypass. All 372 local Python tests and 27 PR checks passed. GitHub recorded no independent reviewer approval. [PR #43](https://github.com/COolAlien35/Aperture/pull/43) · [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/49984826316) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/49984826260)
 
 - **P11.02 preliminary evidence** · At 0.94, the 36-pair synthetic evaluation observed 6 exact hits, 10 semantic hits and zero false hits. Each hosted mode replayed 72 requests. The provider received 72 uncached, 66 exact-mode and 56 semantic-mode calls. Every cache hit had a zero-cost audit. [Methodology and measurements](CACHE_EVALUATION.md)
+- **P11.02 criteria approval** · On December 23, 2026, COolAlien35 approved the existing 0.94 cutoff, at least 98% observed precision, at least one semantic hit, and zero isolation violations. The submitted worksheet matched all 46 corpus labels. Its recorded method was AI-assisted and non-blind, with human review reported by COolAlien35. [Worksheet and regression record](CACHE_EVALUATION.md#december-23-worksheet-and-regression)
 - **P11.02 remaining evidence** · Independently review the corpus labels and calculate net savings on a representative workload with managed infrastructure and actual provider prices.
 
 ## P12 — Validate instrumentation, alerts and shutdown

@@ -12,10 +12,11 @@ checks the reference similarity for every supported concept and phrasing.
 Redis GET, SET with expiry and Lua provide the index and fenced writes.
 Deployment needs no vector extension or embedding service.
 
-Keep the default threshold at **0.94** for the preregistered comparison.
-The preliminary target is at least **98% observed precision** on eligible
-positive and negative pairs with at least one semantic hit, plus zero
-cross-tenant or incompatible hits. Sweep 0.90, 0.94 and 0.98 separately.
+The approved default threshold is **0.94**. The evaluation requires at least
+**98% observed precision** among returned cache hits, at least one semantic
+hit, and zero cross-tenant or incompatible hits. Sweep 0.90, 0.94 and 0.98
+separately. The approval applies to the opt-in glossary cache and its
+versioned corpus.
 The corpus separates tuning concepts from evaluation concepts and includes
 exact repeats, aliases, changed entities, private context, numeric qualifiers
 and cross-tenant duplicates. The [v2 corpus](../benchmarks/datasets/glossary-v2.json)
@@ -159,7 +160,7 @@ At 0.94 the matcher accepted 9 of 10 equivalent pairs and rejected all 10 negati
 ## Independent reviewer worksheet
 
 The team designated `oki-dokii` for independent labeling. Corpus author
-`COolAlien35` reviews the threshold separately. Neither decision is recorded yet.
+`COolAlien35` approved the proposed evaluation criteria on December 23, 2026.
 Give the reviewer a copy of the [unlabeled worksheet](cache-review-v2.json).
 It mixes all 46 tuning and evaluation pairs without the current labels,
 split names or model scores. For each pair, set `reuse` to true only if the
@@ -181,3 +182,19 @@ any changed corpus before another run. Preserve the original trial evidence.
 A matching response cannot prove independence. Record reviewer identity,
 date, decision and corpus digest externally before confirmatory testing.
 Representative cost measurements remain a separate requirement.
+
+### December 23 worksheet and regression
+
+`COolAlien35` reported human review of the submitted worksheet and approved
+using it for the existing glossary evaluation. The original file identifies
+itself as AI-assisted and non-blind. All 46 submitted decisions match the
+corpus. The worksheet supports agreement with the existing labels.
+Independent blind validation remains open. The original is retained locally
+with SHA-256 `fcee96ae794663657dd868b24b723c51b0b8236f529d0c1d8f71d29e7683d8e7`.
+The threshold approval is recorded here separately from the original file.
+
+The local regression at 0.94 reproduced six exact and ten semantic hits
+across 36 evaluation pairs. All 16 hits matched the corpus and the cache
+isolation tests passed. Across the same pairs, 0.90 produced the same hits
+and 0.98 produced six exact hits and one semantic hit. The 18 focused cache
+and worksheet tests passed. Results apply to this fixed glossary corpus.
