@@ -24,6 +24,12 @@ resource "aws_msk_configuration" "broker" {
   PROPERTIES
 }
 
+resource "aws_kms_key" "broker" {
+  description             = "Aperture staging MSK broker storage"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+}
+
 resource "aws_msk_cluster" "broker" {
   cluster_name           = "aperture-staging"
   kafka_version          = "3.9.x"
@@ -55,6 +61,8 @@ resource "aws_msk_cluster" "broker" {
     }
   }
   encryption_info {
+    encryption_at_rest_kms_key_arn = aws_kms_key.broker.arn
+
     encryption_in_transit {
       client_broker = "TLS"
       in_cluster    = true
@@ -116,4 +124,9 @@ output "topic_specification" {
       "message.timestamp.type" = key == "dlq" ? "LogAppendTime" : "CreateTime"
     }
   } }
+}
+
+output "staging_broker_arn" {
+  description = "Approved cluster identifier for the private topic operator."
+  value       = aws_msk_cluster.broker.arn
 }

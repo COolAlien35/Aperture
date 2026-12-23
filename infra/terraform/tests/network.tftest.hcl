@@ -1,5 +1,9 @@
 mock_provider "aws" {}
 
+mock_provider "aws" {
+  alias = "edge"
+}
+
 variables {
   runtime = {
     digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -19,15 +23,16 @@ variables {
     index_writes     = 4
   }
   staging = {
-    account_id      = "123456789012"
-    region          = "ap-south-1"
-    zones           = ["ap-south-1a", "ap-south-1b"]
-    vpc_cidr        = "10.42.0.0/16"
-    hostname        = "api.staging.example.com"
-    hosted_zone_id  = "ZEXAMPLE"
-    certificate_arn = "arn:aws:acm:ap-south-1:123456789012:certificate/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-    owner           = "synthetic"
-    expiry          = "2099-01-01T00:00:00Z"
+    account_id            = "123456789012"
+    region                = "ap-south-1"
+    zones                 = ["ap-south-1a", "ap-south-1b"]
+    vpc_cidr              = "10.42.0.0/16"
+    hostname              = "api.staging.example.com"
+    hosted_zone_id        = "ZEXAMPLE"
+    certificate_arn       = "arn:aws:acm:ap-south-1:123456789012:certificate/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    owner                 = "synthetic"
+    provider_egress_cidrs = ["192.0.2.42/32"]
+    expiry                = "2099-01-01T00:00:00Z"
   }
 }
 
@@ -41,7 +46,9 @@ run "isolated_network" {
       alltrue([for subnet in aws_subnet.tier : !subnet.map_public_ip_on_launch]) &&
       length(aws_route_table_association.tier) == 6 &&
       length(aws_route.public) == 2 && length(aws_route.tasks) == 2 &&
-      length(aws_nat_gateway.tasks) == 2 && length(aws_vpc_endpoint.gateway) == 2
+      length(aws_nat_gateway.tasks) == 2 && length(aws_vpc_endpoint.gateway) == 2 &&
+      length(aws_vpc_endpoint.interface) == 4 &&
+      alltrue([for endpoint in aws_vpc_endpoint.interface : endpoint.private_dns_enabled])
     )
     error_message = "Expected six private-address subnets, two zonal exits and two gateway endpoints."
   }
@@ -53,7 +60,9 @@ run "isolated_network" {
       aws_lb_target_group.gateway.target_type == "ip" &&
       aws_lb_target_group.gateway.health_check[0].path == "/health/ready" &&
       aws_lb_target_group.gateway.deregistration_delay == "160" && aws_lb.gateway.idle_timeout == 160 &&
-      aws_lb.gateway.drop_invalid_header_fields && !aws_route53_record.gateway.allow_overwrite
+      aws_lb.gateway.drop_invalid_header_fields && aws_lb.gateway.internal &&
+      !aws_route53_record.gateway.allow_overwrite &&
+      aws_cloudfront_vpc_origin.gateway.vpc_origin_endpoint_config[0].origin_protocol_policy == "https-only"
     )
     error_message = "HTTPS, readiness, DNS collision or stream drain contract changed."
   }
@@ -71,6 +80,11 @@ run "isolated_network" {
 
   assert {
     condition = (
+      data.aws_ec2_managed_prefix_list.cloudfront.name == "com.amazonaws.global.cloudfront.origin-facing" &&
+      aws_vpc_security_group_ingress_rule.https.cidr_ipv4 == null &&
+      toset(keys(aws_vpc_security_group_egress_rule.provider)) == toset(["192.0.2.42/32"]) &&
+      toset(keys(aws_vpc_security_group_egress_rule.endpoints)) == local.tasks &&
+      length(aws_vpc_security_group_egress_rule.gateway_endpoints) == 8 &&
       aws_vpc_security_group_ingress_rule.https.from_port == 443 &&
       aws_vpc_security_group_ingress_rule.https.to_port == 443 &&
       length(aws_vpc_security_group_ingress_rule.private) == 5 &&
@@ -87,6 +101,14 @@ run "duplicate_zone" {
   command = plan
   variables {
     staging = merge(var.staging, { zones = ["ap-south-1a", "ap-south-1a"] })
+  }
+  expect_failures = [var.staging]
+}
+
+run "reject_unbounded_provider_egress" {
+  command = plan
+  variables {
+    staging = merge(var.staging, { provider_egress_cidrs = ["0.0.0.0/0"] })
   }
   expect_failures = [var.staging]
 }
@@ -116,6 +138,10 @@ run "private_dashboard" {
       aws_s3_bucket_public_access_block.dashboard.ignore_public_acls &&
       aws_s3_bucket_public_access_block.dashboard.restrict_public_buckets &&
       aws_cloudfront_origin_access_control.dashboard.signing_behavior == "always" &&
+      aws_wafv2_web_acl.dashboard.scope == "CLOUDFRONT" &&
+      length(aws_wafv2_web_acl.dashboard.rule) == 2 &&
+      one(aws_s3_bucket_server_side_encryption_configuration.dashboard.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "aws:kms" &&
+      aws_kms_key.dashboard.enable_key_rotation &&
       aws_cloudfront_distribution.dashboard.default_cache_behavior[0].viewer_protocol_policy == "https-only" &&
       aws_cloudfront_distribution.dashboard.ordered_cache_behavior[0].path_pattern == "/api/*" &&
       aws_cloudfront_distribution.dashboard.ordered_cache_behavior[0].viewer_protocol_policy == "https-only" &&
@@ -165,6 +191,14 @@ run "excess_table_writes" {
 
 run "private_dependencies" {
   command = plan
+
+  override_resource {
+    target          = aws_kms_key.broker
+    override_during = plan
+    values = {
+      arn = "arn:aws:kms:ap-south-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+    }
+  }
   assert {
     condition = (
       aws_elasticache_replication_group.cache.multi_az_enabled &&
@@ -178,6 +212,8 @@ run "private_dependencies" {
       aws_msk_cluster.broker.broker_node_group_info[0].connectivity_info[0].public_access[0].type == "DISABLED" &&
       aws_msk_cluster.broker.client_authentication[0].sasl[0].iam &&
       !aws_msk_cluster.broker.client_authentication[0].unauthenticated &&
+      aws_msk_cluster.broker.encryption_info[0].encryption_at_rest_kms_key_arn == aws_kms_key.broker.arn &&
+      aws_kms_key.broker.enable_key_rotation &&
       aws_msk_cluster.broker.encryption_info[0].encryption_in_transit[0].client_broker == "TLS" &&
       aws_msk_cluster.broker.encryption_info[0].encryption_in_transit[0].in_cluster &&
       strcontains(aws_msk_configuration.broker.server_properties, "min.insync.replicas=2") &&

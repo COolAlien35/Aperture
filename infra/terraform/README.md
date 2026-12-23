@@ -35,17 +35,18 @@ It does not automatically tear down resources.
 
 ## Network and ingress
 
-Each zone has separate /24 subnets and route tables for the load balancer,
-tasks and data services. The first two public subnets use the internet
-gateway. Each task subnet routes outbound traffic through its own zone's NAT.
-S3 and DynamoDB use gateway endpoints. Private task HTTPS egress permits
-provider APIs, ECR, logs and Secrets Manager. The TCP 443 rule does not
-filter destinations by hostname. Data subnets have no default internet
-route. Fargate services disable public IP assignment.
+Each zone has separate /24 public, task and data subnets. NAT lives in the
+public subnets. Fargate runs without public IPs. Only the gateway gets NAT
+egress to the reviewed IPv4 ranges in `staging.provider_egress_cidrs`. Use
+current provider-approved ranges and verify DNS resolution and HTTPS reachability
+before a live upstream test. An empty set disables external provider access.
+ECR API, ECR Docker, Logs and Secrets Manager use private interface endpoints.
+S3 image layers and DynamoDB use gateway endpoints and AWS prefix lists. The
+internal ALB runs in the data subnets and has no direct public ingress.
 
 | Source | Destination | TCP | Purpose |
 |---|---|---:|---|
-| Internet | ALB | 443 | Regional ACM certificate, known host only |
+| CloudFront VPC origin | Internal ALB | 443 | Regional ACM certificate and known origin host |
 | ALB | Gateway | 8000 | Private HTTP and readiness |
 | Gateway and reconciliation | Cache | 6379 | TLS client connections |
 | Relay and consumer | Broker | 9098 | MSK IAM listener |
@@ -59,12 +60,16 @@ replication and access from live tasks. No workloads are deployed.
 ## Dashboard and identities
 
 CloudFront serves the public application shell on its assigned HTTPS hostname.
-The versioned S3 bucket blocks public access. Only this distribution receives
-the bucket policy grant for signed object reads. No assets are shipped by
+The versioned S3 bucket blocks public access and defaults to SSE-KMS. The
+distribution has read-only access through signed S3 requests and a KMS policy
+scoped to its ARN. The deployment role needs KMS permissions for its asset
+upload and verification. CloudFront WAF applies an AWS managed rule group and
+a 2,000-request limit per source IP per five minutes. No assets are shipped by
 Terraform. The future deployment must verify the dashboard checksum, upload
 the versioned build, then switch the entry document. Preserve its previous
 version for rollback. The distribution strips the leading `/api` before
-forwarding to the API hostname over HTTPS. The origin request policy forwards
+forwarding through the VPC origin over HTTPS. SDK clients use the CloudFront
+host with base path `/api/v1`. The ACM-backed hostname is used by the origin. The origin request policy forwards
 authorization and query parameters and replaces the viewer host. Caching is
 disabled. The gateway CORS setting uses the exact CloudFront origin. Verify authentication, logout and cross-tenant isolation in staging.
 

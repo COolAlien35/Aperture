@@ -19,13 +19,19 @@ variable "capacity" {
   }
 }
 
+variable "retire_ledger" {
+  description = "Disable ledger deletion protection in a separately reviewed cleanup preparation plan."
+  type        = bool
+  default     = false
+}
+
 resource "aws_dynamodb_table" "ledger" {
   name                        = "aperture-staging-ledger"
   table_class                 = "STANDARD"
   billing_mode                = "PROVISIONED"
   read_capacity               = var.capacity.table_reads
   write_capacity              = var.capacity.table_writes
-  deletion_protection_enabled = true
+  deletion_protection_enabled = !var.retire_ledger
   hash_key                    = "PK"
   range_key                   = "SK"
 

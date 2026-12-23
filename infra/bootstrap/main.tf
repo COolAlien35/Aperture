@@ -83,11 +83,21 @@ resource "aws_s3_bucket_versioning" "state" {
   }
 }
 
+resource "aws_kms_key" "state" {
+  description         = "Aperture persistent Terraform state"
+  enable_key_rotation = true
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.state.arn
     }
   }
 }
@@ -149,6 +159,18 @@ resource "aws_iam_role_policy" "backend" {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${local.state_arn}.tflock"
+      },
+      {
+        Sid      = "StateEncryption"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt", "kms:GenerateDataKey"]
+        Resource = aws_kms_key.state.arn
+        Condition = {
+          StringEquals = {
+            "kms:ViaService"                   = "s3.${var.state.region}.amazonaws.com"
+            "kms:EncryptionContext:aws:s3:arn" = [local.state_arn, "${local.state_arn}.tflock"]
+          }
+        }
       }
     ]
   })
@@ -161,5 +183,6 @@ output "backend_config" {
     bucket              = "${local.bucket}"
     region              = "${var.state.region}"
     allowed_account_ids = ["${var.state.account_id}"]
+    kms_key_id          = "${aws_kms_key.state.arn}"
   CONFIG
 }

@@ -12,6 +12,13 @@ variables {
 
 run "protected_state" {
   command = plan
+  override_resource {
+    target          = aws_kms_key.state
+    override_during = plan
+    values = {
+      arn = "arn:aws:kms:ap-south-1:123456789012:key/11111111-1111-1111-1111-111111111111"
+    }
+  }
   assert {
     condition = (
       !aws_s3_bucket.state.force_destroy &&
@@ -21,13 +28,15 @@ run "protected_state" {
       aws_s3_bucket_public_access_block.state.restrict_public_buckets &&
       aws_s3_bucket_versioning.state.versioning_configuration[0].status == "Enabled" &&
       aws_s3_bucket_ownership_controls.state.rule[0].object_ownership == "BucketOwnerEnforced" &&
-      one(aws_s3_bucket_server_side_encryption_configuration.state.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256"
+      one(aws_s3_bucket_server_side_encryption_configuration.state.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "aws:kms" &&
+      one(aws_s3_bucket_server_side_encryption_configuration.state.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == aws_kms_key.state.arn &&
+      aws_kms_key.state.enable_key_rotation
     )
     error_message = "State storage must stay private, versioned, encrypted and protected from forced deletion."
   }
   assert {
     condition = (
-      length(jsondecode(aws_iam_role_policy.backend.policy).Statement) == 3 &&
+      length(jsondecode(aws_iam_role_policy.backend.policy).Statement) == 4 &&
       jsondecode(aws_iam_role_policy.backend.policy).Statement[1].Resource == local.state_arn &&
       !contains(jsondecode(aws_iam_role_policy.backend.policy).Statement[1].Action, "s3:DeleteObject") &&
       jsondecode(aws_iam_role_policy.backend.policy).Statement[2].Resource == "${local.state_arn}.tflock" &&

@@ -1,0 +1,63 @@
+name: Verify staging deployment candidate
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: aperture-staging-mutations
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'COolAlien35/Aperture' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: staging
+    permissions:
+      actions: read
+      contents: read
+      attestations: read
+      id-token: write
+    env:
+      STAGING_ACCOUNT: ${{ vars.STAGING_AWS_ACCOUNT }}
+      STAGING_REGION: ${{ vars.STAGING_AWS_REGION }}
+      STAGING_ROLE: ${{ vars.STAGING_DEPLOY_ROLE_ARN }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify latest protected publication and signed evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$STAGING_ACCOUNT" =~ ^[0-9]{12}$ ]]
+          [[ "$STAGING_REGION" =~ ^[a-z]{2}-[a-z]+-[0-9]+$ ]]
+          [[ "$STAGING_ROLE" =~ ^arn:aws:iam::${STAGING_ACCOUNT}:role/aperture-staging-deploy-[a-z0-9-]{1,40}$ ]]
+          python3 -m scripts.deployment_candidate "$GITHUB_SHA" "$RUNNER_TEMP/staging-candidate"
+
+      - name: Obtain short-lived AWS verification credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ env.STAGING_REGION }}
+          role-to-assume: ${{ env.STAGING_ROLE }}
+          role-session-name: aperture-deployment-check-${{ github.run_id }}
+          role-duration-seconds: 900
+          allowed-account-ids: ${{ env.STAGING_ACCOUNT }}
+          unset-current-credentials: true
+          inline-session-policy: >-
+            {"Version":"2012-10-17","Statement":[
+            {"Effect":"Allow","Action":"iam:GetRole","Resource":"${{ env.STAGING_ROLE }}"},
+            {"Effect":"Allow","Action":"ecr:BatchGetImage","Resource":"arn:aws:ecr:${{ env.STAGING_REGION }}:${{ env.STAGING_ACCOUNT }}:repository/aperture/runtime"}
+            ]}
+
+      - name: Verify staging ECR manifest
+        run: |
+          python3 -m scripts.deployment_candidate "$GITHUB_SHA" "$RUNNER_TEMP/staging-candidate" \
+            --registry "$STAGING_ACCOUNT" "$STAGING_REGION" "$STAGING_ROLE" "$GITHUB_RUN_ID"

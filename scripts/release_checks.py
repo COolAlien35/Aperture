@@ -113,7 +113,14 @@ def latest_runs(head, get=github):
             integration = next(
                 j for j in jobs if j["name"] == "Isolated settlement integration"
             )
-            successful(integration["steps"], FAULTS)
+            steps = integration["steps"]
+            if any(step["name"] == "Verify runtime integration" for step in steps):
+                successful(
+                    steps,
+                    {"Verify runtime integration", "Save sanitized integration evidence"},
+                )
+            else:
+                successful(steps, FAULTS)
         result[name] = {"workflow_id": workflow["id"], "id": run_id, "attempt": attempt}
     require(
         result["CI"]["id"] != result["Security"]["id"]

@@ -202,6 +202,9 @@ resource "aws_ecs_service" "service" {
   }
   depends_on = [
     aws_lb_listener_rule.gateway, aws_route.tasks, aws_route_table_association.tier,
+    aws_vpc_endpoint.gateway, aws_vpc_endpoint.interface,
+    aws_vpc_security_group_egress_rule.endpoints, aws_vpc_security_group_ingress_rule.endpoints,
+    aws_vpc_security_group_egress_rule.gateway_endpoints, aws_vpc_security_group_egress_rule.provider,
     aws_iam_role_policy.execution, aws_iam_role_policy.inject, aws_iam_role_policy.ledger,
     aws_iam_role_policy.cache, aws_iam_role_policy.broker
   ]

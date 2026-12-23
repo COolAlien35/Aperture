@@ -14,7 +14,7 @@ mock tests. No bucket has been provisioned by those checks.
   effective policies and permissions boundary separately. Do not reuse
   application, publisher or deployment roles.
 - S3 versioning, bucket-owner enforced ownership, public access blocking
-  and default SSE-S3 encryption protect the bucket. Policy denies non-TLS
+  and default SSE-KMS encryption with a dedicated rotating key protect the bucket. Policy denies non-TLS
   traffic and restricts object operations to the named role. The role
   can read and write the exact state and lock keys. It can remove only
   the lock. Bucket policy denies deletion of the state and its versions.
@@ -74,7 +74,7 @@ writers, retain the current version and verify lineage and serial privately.
 Use a separately reviewed recovery grant and restore the approved version
 as a new current version. Reconcile with live resources before any apply.
 
-Destroying staging must leave the bootstrap bucket and history intact.
+Destroying staging must leave the bootstrap bucket, history and its KMS key intact.
 Version storage, including previous lock versions, continues to accrue
 until retention decisions are made. Decommission only with separate
 approval after every consumer has migrated, the backup is verified and

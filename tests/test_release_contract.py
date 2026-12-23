@@ -81,14 +81,41 @@ def test_required_names_match_current_workflows(pages):
                 expected.add(job["name"])
         assert expected == JOBS[name]
         if name == "CI":
+            composite = yaml.safe_load(
+                Path(".github/actions/runtime-integration/action.yml").read_text()
+            )["runs"]["steps"]
             assert FAULTS == {
                 s["name"]
-                for s in jobs["integration"]["steps"]
+                for s in composite
                 if s.get("if") == "env.FULL_FAULTS == 'true'"
             } | {
                 "Remove disposable stack and volumes",
                 "Save sanitized integration evidence",
             }
+            assert (
+                jobs["integration"]["steps"][1]["name"] == "Verify runtime integration"
+            )
+
+
+def test_main_checks_require_successful_shared_runtime_action(pages):
+    ci = RUNS["CI"]
+    jobs = pages[f"actions/runs/{ci['id']}/attempts/{ci['attempt']}/jobs?per_page=100"][
+        "jobs"
+    ]
+    integration = next(
+        job for job in jobs if job["name"] == "Isolated settlement integration"
+    )
+    integration["steps"] = [
+        {"name": name, "status": "completed", "conclusion": "success"}
+        for name in (
+            "Verify runtime integration",
+            "Save sanitized integration evidence",
+        )
+    ]
+    assert latest_runs(HEAD, pages.__getitem__) == RUNS
+    integration["steps"][0]["conclusion"] = "failure"
+    with pytest.raises(ValueError, match="Verify runtime integration"):
+        latest_runs(HEAD, pages.__getitem__)
 
 
 @pytest.mark.parametrize(
