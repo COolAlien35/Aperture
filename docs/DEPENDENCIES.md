@@ -92,7 +92,7 @@ The direct package links retain upstream notices from the locked installation. T
 | d3-time-format | 4.1.0 | ISC | Lockfile |
 | d3-timer | 3.0.1 | ISC | Lockfile |
 | decimal.js-light | 2.5.1 | MIT | Lockfile |
-| es-toolkit | 1.52.0 | MIT | Lockfile |
+| es-toolkit | 1.54.0 | MIT | Lockfile |
 | eventemitter3 | 5.0.4 | MIT | Lockfile |
 | immer | 11.1.18 | MIT | Lockfile |
 | internmap | 2.0.3 | ISC | Lockfile |

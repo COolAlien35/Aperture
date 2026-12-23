@@ -64,7 +64,7 @@ At `c37684b`, [CI](https://github.com/COolAlien35/Aperture/blob/c37684b/.github/
 
 - **Maintainer** · COolAlien35. The cumulative handoff merged at `74e45fd`. [Integration PR #45](https://github.com/COolAlien35/Aperture/pull/45) · [Original handoff](MAINTAINER_HANDOFF.md)
 - **Verified** · Main CI and Security passed on `74e45fd`. GitHub reports active main protection and four main-only environments with independent reviewers. The protected offline rehearsal passed 236 tests. [Main CI](https://github.com/COolAlien35/Aperture/actions/runs/50736340212) · [Main Security](https://github.com/COolAlien35/Aperture/actions/runs/50736340164) · [Ruleset](https://github.com/COolAlien35/Aperture/rules/30095762) · [Staging rehearsal](https://github.com/COolAlien35/Aperture/actions/runs/50740605440)
-- **Next item** · P14.02.3, add protected image publication and credentialed operations. Obtain independent labels from oki-dokii and threshold, contributor credit and license decisions from COolAlien35. Exercise failed-check and stale-review enforcement separately.
+- **Next item** · P14.02.3, add protected image publication and credentialed operations. Obtain independent labels from oki-dokii and threshold and contributor credit decisions from COolAlien35. Exercise failed-check and stale-review enforcement separately.
 - **External dependencies** · Approved AWS target, Paid plan for the managed Kafka deployment, region and spend ceiling before provisioning. Provider credentials for bounded live smoke and notification credentials for staging delivery.
 
 ## P00 — Establish the integration baseline
@@ -430,7 +430,8 @@ P14.01.5 uses the SDK credential chain for staging DynamoDB, TLS and per-connect
   - [x] P18.01 [Source guide](../README.md), [architecture](ARCHITECTURE.md) and [historical evidence inventory](RELEASE_EVIDENCE.md) prepared for review.
   - [x] P18.01.1 Review [implementation and PR credit, known limits, measured results and sanitized demo](ATTRIBUTION.md) and [runtime licenses](DEPENDENCIES.md).
   - [x] P18.01.1 [Reconcile seven Team C commits](ATTRIBUTION.md#team-c-reconciliation) against the cumulative implementation.
-  - [ ] P18.01.1 Confirm team credit, project license and final notices. Publish changelog only after release gates pass.
+  - [x] P18.01.1 Record the team's choice of [MIT for original contributions](ATTRIBUTION.md#distribution-review), confirmed by COolAlien35 on December 23, 2026.
+  - [ ] P18.01.1 Confirm team credit and final notices. Publish changelog only after release gates pass.
   - [x] P18.01.2 [Offline index and historical archive rehearsal](OFFLINE_BUNDLE.md).
   - [ ] P18.01.2 Archive all live evidence before cleanup. Link the candidate SHA and digest to CI/coverage, benchmarks, fault timelines, ledger audit, staging, rollback and restore. Verify access and checksums, and reserve the cleanup entry for P18.02.
 - [x] P18.02 Offline rehearsal of archive, phase closure, inventory and billing checks with synthetic inputs.

@@ -75,7 +75,7 @@ These assignments are pending. No review requests have been sent.
 |---|---|---|
 | oki-dokii | Independently label all 46 pairs in a copy of the [blank worksheet](cache-review-v2.json). Fill in `reviewer` and every `reuse` decision before comparing with existing labels. | Dated response, corpus digest and disputed pair IDs |
 | COolAlien35 | Review the proposed 0.94 threshold, 98% minimum observed precision, at least one semantic hit and zero isolation violations. Fill in `protocol_reviewer` and `accept_protocol`. You authored the corpus, so keep the independent labeling separate. | Recorded decision before the confirmatory run |
-| COolAlien35 and contributors | Confirm [credit and ownership](ATTRIBUTION.md), missing PR links, diagram permissions and [dependency notices](DEPENDENCIES.md). The root [LICENSE](../LICENSE) is blank after MIT terms were removed. Obtain owner-approved terms before distribution. | Reviewed terms, final notices and attribution used by the release |
+| COolAlien35 and contributors | Confirm [credit and ownership](ATTRIBUTION.md), missing PR links, diagram permissions and [dependency notices](DEPENDENCIES.md). At handoff, the root [LICENSE](../LICENSE) was blank after MIT terms were removed. Obtain owner-approved terms before distribution. | Reviewed terms, final notices and attribution used by the release |
 
 Keep completed review files outside the checkout. Run the following command
 with the actual path to the completed copy.
