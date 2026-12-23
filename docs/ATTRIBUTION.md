@@ -1,6 +1,6 @@
 # Contributor and release review · 19 December 2026
 
-Review covers [fa6c8f6](https://github.com/COolAlien35/Aperture/commit/fa6c8f6e5aea2fd160bcbe67cf3f2369e312dc93) and the four [branch tips](RELEASE_EVIDENCE.md#branch-and-attribution-review). The examples below identify authorship in Git and associated GitHub accounts. The team designated `COolAlien35` to confirm credit and project license terms. Both decisions remain pending.
+Review covers [fa6c8f6](https://github.com/COolAlien35/Aperture/commit/fa6c8f6e5aea2fd160bcbe67cf3f2369e312dc93) and the four [branch tips](RELEASE_EVIDENCE.md#branch-and-attribution-review). The examples below identify authorship in Git and associated GitHub accounts. The team designated `COolAlien35` to confirm credit and project license terms.
 
 ## Pulkit Pandey
 
@@ -24,7 +24,16 @@ Pulkit also merged [the baseline PR](https://github.com/COolAlien35/Aperture/pul
 
 ## Distribution review
 
-The project [LICENSE](../LICENSE) was blank at the time of this review, after the original MIT terms were removed. Record the contributors' approval before adopting a project license. The [dependency inventory](DEPENDENCIES.md) records 48 Python pins and 49 dashboard runtime entries, with upstream notices for five direct dashboard packages. Recheck the final artifact and its SBOM for additional notices. Verify ownership or permission for the two legacy PNG diagrams and review any imported dashboard assets before redistribution.
+On December 23, 2026, `COolAlien35` confirmed the team's agreement to use the
+[MIT License](../LICENSE) for Aperture's original contributions. The notice
+preserves Pulkit Pandey's original attribution and credits Aperture
+contributors collectively.
+
+Third-party material retains its own terms. The [dependency inventory](DEPENDENCIES.md)
+records 48 Python pins and 49 dashboard runtime entries, with upstream notices
+for five direct dashboard packages. Recheck the final artifact and its SBOM for
+additional notices. Verify ownership or permission for the two legacy PNG
+diagrams and review imported dashboard assets before including them in a release.
 
 ## Release summary for review
 
@@ -32,7 +41,7 @@ The reviewed tree supports bounded text chat, tenant budgets, settlement replay 
 
 [Hosted CI](https://github.com/COolAlien35/Aperture/actions/runs/50455665946) passed at fa6c8f6. The dashboard-browser-results artifact contained only the [SDK settlement log](evidence/p18/fa6c8f6/sdk.txt) and [three passing browser checks](evidence/p18/fa6c8f6/browser.txt). These copies preserve the original bytes with text extensions. Verify them with `shasum -a 256 -c SHA256SUMS` in their directory. No demo keys, screenshots or traces were included. Repeat these checks on the selected release candidate.
 
-The [completion plan](APERTURE_COMPLETION_PLAN.md) reserves the changelog and tag for passing release gates. Keep this review separate from published release notes. Team sign-off, approved license terms and the [remaining gates](RELEASE_EVIDENCE.md#gate-review) are open.
+The [completion plan](APERTURE_COMPLETION_PLAN.md) reserves the changelog and tag for passing release gates. The final team sign-off and [remaining gates](RELEASE_EVIDENCE.md#gate-review) are open.
 
 ## Team C reconciliation
 
@@ -54,4 +63,4 @@ The [v1 dashboard requirements](APERTURE_COMPLETION_PLAN.md) cover tenant
 budgets, usage, key management, cache labeling and access control. Verify
 cache savings labeling separately. The dashboard reports actual charges
 and currently has no per-request estimate of avoided provider costs.
-Team review of credit, UI follow-ups and license terms remains open.
+Team review of credit and UI follow-ups remains open.

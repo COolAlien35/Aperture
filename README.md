@@ -69,8 +69,9 @@ The [request sequence and schema](docs/ARCHITECTURE.md) explain how the monthly 
 
 ## License and contributions
 
-Aperture uses the [MIT License](LICENSE). See [contributor attribution](docs/ATTRIBUTION.md)
-and [third-party notices](docs/DEPENDENCIES.md).
+Aperture's original project material uses the [MIT License](LICENSE).
+Third-party material remains subject to its own terms. See
+[contributor attribution](docs/ATTRIBUTION.md) and [third-party notices](docs/DEPENDENCIES.md).
 
 To propose a change, follow the [contribution guide](CONTRIBUTING.md) and open
 a pull request for the maintainers to review.
