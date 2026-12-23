@@ -67,4 +67,10 @@ The [request sequence and schema](docs/ARCHITECTURE.md) explain how the monthly 
 | Evaluate performance | [Benchmark method](docs/BENCHMARKS.md) and [measured results](docs/PERFORMANCE.md) |
 | Plan deployment and cleanup | [Staging plan and costs](docs/STAGING_PLAN.md), [deployment controls](docs/STAGING.md) and [infrastructure](infra/terraform/README.md) |
 
-See [contributor attribution](docs/ATTRIBUTION.md) and [third-party notices](docs/DEPENDENCIES.md). The repository [LICENSE](LICENSE) contains no license terms. Redistribution permissions require owner review.
+## License and contributions
+
+Aperture uses the [MIT License](LICENSE). See [contributor attribution](docs/ATTRIBUTION.md)
+and [third-party notices](docs/DEPENDENCIES.md).
+
+To propose a change, follow the [contribution guide](CONTRIBUTING.md) and open
+a pull request for the maintainers to review.

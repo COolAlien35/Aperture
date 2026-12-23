@@ -24,7 +24,7 @@ Pulkit also merged [the baseline PR](https://github.com/COolAlien35/Aperture/pul
 
 ## Distribution review
 
-The project [LICENSE](../LICENSE) is blank following the explicit removal of MIT terms. Owner approval of project terms remains open. The [dependency inventory](DEPENDENCIES.md) records 48 Python pins and 49 dashboard runtime entries, with upstream notices for five direct dashboard packages. Recheck the final artifact and its SBOM for additional notices. Verify ownership or permission for the two legacy PNG diagrams and review any imported dashboard assets before redistribution.
+The project [LICENSE](../LICENSE) was blank at the time of this review, after the original MIT terms were removed. Record the contributors' approval before adopting a project license. The [dependency inventory](DEPENDENCIES.md) records 48 Python pins and 49 dashboard runtime entries, with upstream notices for five direct dashboard packages. Recheck the final artifact and its SBOM for additional notices. Verify ownership or permission for the two legacy PNG diagrams and review any imported dashboard assets before redistribution.
 
 ## Release summary for review
 
