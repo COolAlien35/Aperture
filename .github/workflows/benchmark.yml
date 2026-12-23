@@ -164,7 +164,7 @@ jobs:
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
       - name: Save sanitized benchmark evidence
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aperture-benchmark-${{ matrix.profile }}-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/benchmark/
@@ -181,7 +181,7 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: Upload matched tenant evidence
         if: success() && env.PROFILE == 'matrix'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: aperture-tenants-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/tenants/
@@ -197,7 +197,7 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: Upload matched worker evidence
         if: success() && env.PROFILE == 'matrix'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: aperture-workers-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/workers/
@@ -213,7 +213,7 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: Upload matched scheduling evidence
         if: success() && env.PROFILE == 'matrix'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: aperture-switches-${{ github.sha }}-${{ github.run_attempt }}
           path: .reports/switches/
