@@ -79,3 +79,13 @@ resource "aws_vpc_endpoint" "gateway" {
   vpc_endpoint_type = "Gateway"
   route_table_ids   = [for zone in keys(local.zones) : aws_route_table.tier["tasks-${zone}"].id]
 }
+
+resource "aws_vpc_endpoint" "interface" {
+  for_each            = toset(["ecr.api", "ecr.dkr", "logs", "secretsmanager"])
+  vpc_id              = aws_vpc.staging.id
+  service_name        = "com.amazonaws.${var.staging.region}.${each.key}"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = [for zone in keys(local.zones) : aws_subnet.tier["tasks-${zone}"].id]
+  security_group_ids  = [aws_security_group.service["endpoints"].id]
+  private_dns_enabled = true
+}

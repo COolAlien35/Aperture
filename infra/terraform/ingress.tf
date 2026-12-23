@@ -1,12 +1,12 @@
 resource "aws_lb" "gateway" {
   name                       = "aperture-staging"
-  internal                   = false
+  internal                   = true
   load_balancer_type         = "application"
-  subnets                    = [for zone in keys(local.zones) : aws_subnet.tier["public-${zone}"].id]
+  subnets                    = [for zone in keys(local.zones) : aws_subnet.tier["data-${zone}"].id]
   security_groups            = [aws_security_group.service["alb"].id]
   idle_timeout               = 160
   drop_invalid_header_fields = true
-  depends_on                 = [aws_route.public]
+  depends_on                 = [aws_route_table_association.tier]
 }
 
 resource "aws_lb_target_group" "gateway" {
@@ -64,4 +64,19 @@ resource "aws_route53_record" "gateway" {
     zone_id                = aws_lb.gateway.zone_id
     evaluate_target_health = true
   }
+}
+
+resource "aws_cloudfront_vpc_origin" "gateway" {
+  vpc_origin_endpoint_config {
+    name                   = "aperture-staging-gateway"
+    arn                    = aws_lb.gateway.arn
+    http_port              = 80
+    https_port             = 443
+    origin_protocol_policy = "https-only"
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
+  depends_on = [aws_internet_gateway.public, aws_vpc_security_group_ingress_rule.https, aws_lb_listener_rule.gateway]
 }

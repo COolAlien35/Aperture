@@ -105,8 +105,9 @@ prove the contents of a release bundle.
 In the integration artifact, `runtime-image/` records the source revision,
 image ID, service image IDs, CycloneDX inventory, vulnerability results and
 checksums. The runner retains the actual image only for the duration of the
-job. This is evidence for the build and test workflow. Signatures, verified
-registry publication and deployment still require the protected adapter.
+job. This evidence proves the CI integration built and tested an image.
+The publishing job builds its own candidate once, runs the same integration
+action and scan on that runner, and publishes those tested bytes.
 
 The [Staging publication check](../.github/workflows/staging-publication-check.yml)
 requires approval in `staging-publish` and uses GitHub read permissions.
@@ -120,8 +121,46 @@ Run the same read-only check locally with an authenticated GitHub CLI.
 python3 -m scripts.publication_evidence "$(git rev-parse origin/main)"
 ```
 
-The receipt is input for the future ECR publisher. The workflow has no AWS
-credentials or image publication step.
+The [Publish staging runtime workflow](../.github/workflows/staging-publish.yml)
+runs only from protected main with approval in `staging-publish`. Configure
+`STAGING_AWS_ACCOUNT`, `STAGING_AWS_REGION`, and
+`STAGING_PUBLISH_ROLE_ARN` on that environment after reviewing the target.
+The role needs exact environment OIDC trust, permission to inspect its own role,
+and read and push access to the existing private `aperture/runtime` repository.
+The job limits its session to those operations and requires immutable tags
+and scan-on-push. GitHub-hosted runners attest and verify the OCI manifest,
+test evidence checksums and CycloneDX SBOM before requesting AWS credentials.
+
+The publisher rechecks main and the selected CI and Security attempts before
+writing the commit tag. It preserves the manifest digest during transfer and
+reads the tag back from ECR. An existing tag may be reused only if its digest
+matches. The publication artifact contains signed evidence and the confirmed
+digest. Image layers and AWS credentials stay out of GitHub artifacts. The
+deployment workflow must separately verify the publication and bind the
+dashboard, target account, and rollback evidence.
+
+The [Verify staging deployment candidate workflow](../.github/workflows/staging-deployment-check.yml)
+revalidates the latest successful publisher attempt and CI checks on protected
+main. It verifies the signed evidence before obtaining a session scoped to
+reading the ECR manifest and inspecting its own IAM role. Configure
+`STAGING_AWS_ACCOUNT`, `STAGING_AWS_REGION`, and `STAGING_DEPLOY_ROLE_ARN` in
+the protected `staging` environment. The AWS readback must match the signed OCI
+manifest byte for byte under the immutable commit tag. The preflight makes
+no ECS, S3 or Terraform changes.
+
+After image-free infrastructure is ready, create the first workload plan
+in the private administrator workspace using the verified ECR digest.
+Run the local guard on that saved plan before approving its checksum.
+
+```sh
+python3 -m scripts.check_workload_plan "$PLAN_FILE" "$VERIFIED_IMAGE"
+```
+
+This guard permits the initial creation of four ECS task definitions and
+services plus their scaling policies and alarms. It rejects drift, imports,
+replacements and changes to shared infrastructure. Keep the plan and its JSON
+private. The checksum is review input for the future apply step, alongside
+the Terraform state version, dashboard checksum and workload smoke criteria.
 
 ### Before P18 publication
 
@@ -206,24 +245,20 @@ Workflow lint runs separately. CI uses the same verified Trivy archive as
 the image job and its embedded Terraform checks. Review both pins together.
 
 [The first scan](https://github.com/COolAlien35/Aperture/actions/runs/50155170312/job/154663010930)
-identified nine high or critical deployment blockers. The [branch baseline](../infra/trivy-baseline.json)
-records severity, rule, resource, source filename and SHA-256 within each root.
-The branch check rejects additions, changed source bytes and stale entries.
-Remove resolved entries after reviewing the scan. Never refresh hashes automatically.
-Low and medium findings remain visible in job logs.
+identified nine high or critical findings. CI now evaluates both roots with
+`python3 scripts/check_iac.py "$RUNNER_TEMP"` and fails on every high or
+critical result. Low and medium findings remain visible in job logs.
 
-| Finding | Required review before deployment |
+| Finding | Terraform control and live verification |
 |---|---|
-| AWS-0104, four task groups | TCP 443 can reach any IPv4 destination through NAT. Evaluate private AWS endpoints for workers and restricted provider egress for the gateway. Test image pulls, logs and API reachability before removing routes. |
-| AWS-0053, public ALB | Confirm the public API requirement and restrict direct origin access if only CloudFront should reach it. The listener uses TLS and a default rejection response. |
-| AWS-0011, CloudFront | Evaluate WAF rules, rate limits, logging and cost. Application admission alone leaves the edge exposed. |
-| AWS-0132, two S3 buckets | State uses SSE-S3 and dashboard storage relies on bucket defaults. Review customer-managed keys, backend access and CloudFront origin decryption before changing encryption. |
-| AWS-0179, MSK | Terraform specifies transport encryption and relies on service defaults at rest. Verify the effective key and decide whether to require a dedicated key. |
+| AWS-0104, four task groups | AWS service traffic uses private VPC endpoints. Only the gateway can reach reviewed provider IPv4 ranges through NAT. Verify ECR pulls, log writes, secret retrieval, ledger calls, and provider reachability. |
+| AWS-0053, public ALB | The ALB is internal and admits HTTPS from the CloudFront origin-facing prefix list. Verify the VPC origin, certificate hostname, and lack of direct public access. |
+| AWS-0011, CloudFront | The edge uses a CloudFront-scoped WAF in `us-east-1` with AWS managed known-bad-input rules and a per-IP rate limit. Verify allowed JSON and streaming requests, the block response and WAF metrics. |
+| AWS-0132, two S3 buckets | The persistent state and dashboard buckets use separate rotating customer-managed KMS keys. Verify backend state and lock access, dashboard upload, and distribution-only CloudFront decryption. |
+| AWS-0179, MSK | Brokers use a dedicated rotating KMS key. Verify the applied key on the cluster. |
 
-For deployment run the same two scans from a trusted checkout and execute
-`python3 scripts/check_iac.py "$RUNNER_TEMP"` without a baseline. It rejects
-every high or critical finding. This remains a prerequisite for the future
-apply workflow. A successful branch check never authorizes provisioning.
+Include KMS grants, publisher access, endpoint costs and WAF in the review.
+A successful scan is a prerequisite for a reviewed cloud plan.
 
 ### Trust and rollback review
 

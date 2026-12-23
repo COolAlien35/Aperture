@@ -41,6 +41,11 @@ def test_reporting_and_permissions(workflow):
         for step in job["steps"]:
             assert "continue-on-error" not in step
             if "uses" in step:
+                if (
+                    name == "integration"
+                    and step["uses"] == "./.github/actions/runtime-integration"
+                ):
+                    continue
                 assert re.fullmatch(r"[\w./-]+@[a-f0-9]{40}", step["uses"])
                 if step["uses"].startswith("actions/checkout@"):
                     assert step["with"]["persist-credentials"] == "false"
@@ -116,20 +121,24 @@ def test_fault_drill_preserves_smoke_and_cleanup():
         "${{ github.event_name != 'pull_request' && "
         "(github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}"
     )
-    steps = job["steps"]
+    assert job["steps"][1]["uses"] == "./.github/actions/runtime-integration"
+    assert "inputs.exercise_cleanup" in job["steps"][1]["with"]["exercise-cleanup"]
+    steps = yaml.safe_load(
+        Path(".github/actions/runtime-integration/action.yml").read_text()
+    )["runs"]["steps"]
     drill = next(
-        i for i, step in enumerate(steps) if "exercise_cleanup" in step.get("if", "")
+        i for i, step in enumerate(steps) if "exercise-cleanup" in step.get("if", "")
     )
     assert "exit 1" in steps[drill]["run"]
     assert all("if" not in step for step in steps[:drill])
     assert "trace_probe" in steps[drill - 1]["run"]
-    assert len(steps[drill + 1 : -3]) >= 13
+    assert len(steps[drill + 1 : -2]) >= 13
     assert all(
-        step["if"] == "env.FULL_FAULTS == 'true'" for step in steps[drill + 1 : -3]
+        step["if"] == "env.FULL_FAULTS == 'true'" for step in steps[drill + 1 : -2]
     )
-    assert all(step["if"] == "always()" for step in steps[-3:])
-    assert "docker compose down --volumes" in steps[-2]["run"]
-    assert steps[-1]["with"]["if-no-files-found"] == "error"
+    assert all(step["if"] == "always()" for step in steps[-2:])
+    assert "docker compose down --volumes" in steps[-1]["run"]
+    assert job["steps"][-1]["with"]["if-no-files-found"] == "error"
 
 
 def test_security_matrix_coverage():
@@ -149,10 +158,10 @@ def test_security_matrix_coverage():
 )
 def test_cleanup_surfaces_failures(tmp_path, fault):
     """Run the workflow's shell against a stub. No daemon or host resources."""
-    config = yaml.load(
-        Path(".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
+    config = yaml.safe_load(
+        Path(".github/actions/runtime-integration/action.yml").read_text()
     )
-    cleanup = config["jobs"]["integration"]["steps"][-2]["run"]
+    cleanup = config["runs"]["steps"][-1]["run"]
     evidence = tmp_path / ".reports/integration"
     evidence.mkdir(parents=True)
     stub = """
@@ -173,3 +182,32 @@ def test_cleanup_surfaces_failures(tmp_path, fault):
     )
     assert (result.returncode == 0) == (fault == "none")
     assert (evidence / "cleanup.log").exists() == (fault == "none")
+
+
+def test_publisher_uses_protected_same_runner_evidence():
+    workflow = yaml.load(
+        Path(".github/workflows/staging-publish.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    assert workflow["concurrency"] == {
+        "group": "aperture-staging-mutations",
+        "cancel-in-progress": "false",
+    }
+    assert workflow["permissions"] == {}
+    job = workflow["jobs"]["publish"]
+    assert job["environment"] == "staging-publish"
+    assert "github.ref_protected" in job["if"]
+    assert "refs/heads/main" in job["if"]
+    assert job["env"]["FULL_FAULTS"] == "true"
+    steps = job["steps"]
+    assert steps[2]["uses"] == "./.github/actions/runtime-integration"
+    assert "scripts.publication_image" in steps[3]["run"]
+    assert "gh attestation verify" in steps[6]["run"]
+    assert steps[7]["uses"].startswith("aws-actions/configure-aws-credentials@")
+    assert "scripts/publish_runtime_image.sh" in steps[8]["run"]
+    assert all(
+        re.fullmatch(r"[\w./-]+@[a-f0-9]{40}", step["uses"])
+        for step in steps
+        if "uses" in step and step is not steps[2]
+    )

@@ -1,0 +1,194 @@
+name: Verify the runtime image
+description: Build once, run isolated integration checks and scan the tested image.
+inputs:
+  exercise-cleanup:
+    description: Fail after smoke to exercise diagnostic collection and cleanup.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+  - name: Build service image and start isolated dependencies
+    shell: bash
+    run: |
+      docker compose config --quiet
+      mkdir -p .reports/integration/runtime-image
+      docker build --pull --platform linux/amd64 --tag aperture-integration:local \
+        --iidfile .reports/integration/runtime-image/image.id \
+        --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+      echo "$GITHUB_SHA" > .reports/integration/runtime-image/revision
+      docker compose up -d --no-build --wait --wait-timeout 150 redis kafka dynamo mock collector
+  - name: Initialize disposable schema and topic
+    shell: bash
+    run: timeout 120 docker compose run --rm --no-deps probe python -m probe init
+  - name: Start gateway and workers
+    shell: bash
+    run: |
+      docker compose up -d --no-build --wait --wait-timeout 90 gateway relay consumer
+      expected=$(cat .reports/integration/runtime-image/image.id)
+      for service in gateway relay consumer; do
+        container=$(docker compose ps -q "$service")
+        test "$(docker inspect --format '{{.Image}}' "$container")" = "$expected"
+        printf '%s %s\n' "$service" "$expected"
+      done > .reports/integration/runtime-image/tested-services.txt
+  - name: Check dispatch, budget, Kafka replay and independent ledger audit
+    shell: bash
+    run: |
+      mkdir -p .reports/integration
+      timeout 180 docker compose run --rm --no-deps probe | tee .reports/integration/result.log
+  - name: Verify OTLP lineage, operation logs and metric labels
+    shell: bash
+    run: |
+      docker compose logs --no-color gateway relay consumer | timeout 30 docker compose exec -T collector python -m trace_probe | tee .reports/integration/tracing.log
+  - name: Exercise failure after successful smoke
+    if: inputs.exercise-cleanup == 'true'
+    shell: bash
+    run: |
+      echo 'Intentional cleanup drill' | tee .reports/integration/drill.log
+      exit 1
+  - name: Verify quarantine acknowledgements, replay and rebalance
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      timeout 240 docker compose run --rm --no-deps probe python -m quarantine_probe | tee .reports/integration/quarantine.log
+  - name: Verify Redis failure and restart with both gateways running
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      docker compose up -d --no-build --wait --wait-timeout 90 gateway-peer
+      gateways=$(docker compose ps -q gateway gateway-peer)
+      mapfile -t gateway_ids <<< "$gateways"
+      test "${#gateway_ids[@]}" -eq 2
+      running=$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "${gateway_ids[@]}")
+      timeout 30 docker compose run --rm --no-deps probe python -m probe redis-prepare
+      docker compose stop redis
+      timeout 60 docker compose run --rm --no-deps probe python -m probe redis-outage | tee .reports/integration/redis.log
+      restart_started=$SECONDS
+      docker compose start redis
+      timeout 75 docker compose run --rm --no-deps probe python -m probe redis-recovery | tee -a .reports/integration/redis.log
+      test "$(docker compose ps -q gateway gateway-peer)" = "$gateways"
+      test "$(docker inspect --format '{{.Id}} {{.State.StartedAt}} {{.RestartCount}}' "${gateway_ids[@]}")" = "$running"
+      printf 'Redis start through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/redis.log
+  - name: Verify projection recovery, late pricing and consumer rollback
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      legacy_worker=$(mktemp -d "$RUNNER_TEMP/aperture-legacy.XXXXXX")
+      git archive 2651d7fb28bc40a36a0900b2d5e62c9d8809b7b6 consumer gateway | tar -x -C "$legacy_worker"
+      chmod 755 "$legacy_worker"
+      timeout 240 docker compose run --rm --no-deps \
+        -v "$legacy_worker:/app/legacy-consumer:ro" probe python -m recovery \
+        | tee .reports/integration/recovery.log
+  - name: Verify shared budgets across gateway replicas
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      timeout 120 docker compose run --rm --no-deps probe python -m contention | tee .reports/integration/contention.log
+  - name: Verify UTC rollover during a live stream
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      timeout 90 docker compose run --rm --no-deps probe python -m rollover | tee .reports/integration/rollover.log
+  - name: Verify gateway permissions, tenant boundaries, and revocation
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: timeout 75 docker compose run --rm --no-deps probe python -m permissions | tee .reports/integration/permissions.log
+  - name: Verify provider failover and recovery probe fencing across gateway replicas
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: timeout 90 docker compose run --rm --no-deps probe python -m provider_routes | tee .reports/integration/provider-routes.log
+  - name: Compare uncached, exact and semantic cache workloads
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      export COMPOSE_FILE="$COMPOSE_FILE:integration/cache-sweep.yml"
+      thresholds=(0.94 0.90 0.98)
+      for round in 0 1 2; do
+        for slot in 0 1 2; do
+          export CACHE_THRESHOLD="${thresholds[(round + slot) % 3]}"
+          docker compose up -d --no-build --force-recreate --no-deps --wait --wait-timeout 90 cache-gateway
+          docker compose exec -T cache-gateway python -c 'from gateway.semantic import threshold; import sys; assert threshold() == float(sys.argv[1])' "$CACHE_THRESHOLD"
+          timeout 120 docker compose run --rm --no-deps probe python -m cache_probe "$round" "$slot" | tee -a .reports/integration/cache-probe.log
+        done
+      done
+  - name: Verify Kafka outage, bounded admission and relay crash recovery
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    env:
+      APERTURE_OUTBOX_MAX_PENDING: 2
+    run: |
+      docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
+      docker compose stop relay consumer kafka
+      timeout 45 docker compose run --rm --no-deps probe python -m outages kafka-offline | tee .reports/integration/kafka-outage.log
+      restart_started=$SECONDS
+      docker compose up -d --no-recreate --wait --wait-timeout 75 kafka
+      crash_code=0
+      timeout 30 docker compose run --rm --no-deps probe python -m outages relay-crash | tee -a .reports/integration/kafka-outage.log || crash_code=$?
+      test "$crash_code" -eq 87
+      docker compose start relay consumer
+      timeout 95 docker compose run --rm --no-deps probe python -m outages kafka-recovered | tee -a .reports/integration/kafka-outage.log
+      printf 'Kafka restart through audited recovery: %ss\n' "$((SECONDS - restart_started))" | tee -a .reports/integration/kafka-outage.log
+  - name: Verify DynamoDB outage, projection offsets and throttled admission
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      timeout 35 docker compose run --rm --no-deps probe python -m outages dynamo-prepare
+      docker compose pause dynamo
+      trap 'docker compose unpause dynamo' EXIT
+      timeout 65 docker compose run --rm --no-deps probe python -m outages dynamo-offline | tee .reports/integration/dynamo-outage.log
+      docker compose unpause dynamo
+      trap - EXIT
+      timeout 95 docker compose run --rm --no-deps probe python -m outages dynamo-recovered | tee -a .reports/integration/dynamo-outage.log
+  - name: Verify request admission across gateway replicas
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    env:
+      APERTURE_CHAT_BODY_BYTES: 512
+      APERTURE_CHAT_TENANT_RATE: 5
+      APERTURE_CHAT_KEY_RATE: 2
+      APERTURE_CHAT_TENANT_ACTIVE: 2
+      APERTURE_CHAT_KEY_ACTIVE: 1
+    run: |
+      docker compose up -d --no-build --force-recreate --wait --wait-timeout 90 gateway gateway-peer
+      timeout 90 docker compose run --rm --no-deps probe python -m request_limits | tee .reports/integration/request-limits.log
+  # Stream fault fixtures can open the shared provider circuit.
+  - name: Verify SIGTERM admission, stream drain and uncertain billing
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      timeout 90 docker compose run --rm --no-deps shutdown-probe | tee .reports/integration/shutdown.log
+  - name: Verify hosted SSE lifecycle and proxy forwarding
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      docker compose up -d --no-build --wait --wait-timeout 90 stream-gateway stream-proxy
+      timeout 90 docker compose run --rm --no-deps probe python -m stream_lifecycle | tee .reports/integration/stream-lifecycle.log
+  - name: Scan the integration-tested runtime image
+    if: env.FULL_FAULTS == 'true'
+    shell: bash
+    run: |
+      reports=.reports/integration/runtime-image
+      image=$(cat "$reports/image.id")
+      test "$(docker image inspect --format '{{.Id}}' aperture-integration:local)" = "$image"
+      bash scripts/smoke_image.sh "$image"
+      bash scripts/scan_runtime_image.sh "$reports"
+      (cd "$reports" && sha256sum tested-services.txt >> SHA256SUMS)
+  - name: Collect service status and selected diagnostics
+    if: always()
+    shell: bash
+    run: |
+      mkdir -p .reports/integration
+      docker compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' | tee .reports/integration/services.log
+      docker compose logs --no-color --tail 100 | python3 integration/diagnostics.py | tee .reports/integration/diagnostics.log
+  - name: Remove disposable stack and volumes
+    if: always()
+    shell: bash
+    run: |
+      docker compose down --volumes --remove-orphans --timeout 15
+      filter="label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+      for kind in container network volume; do
+        options=(-q --filter "$filter")
+        if [[ "$kind" == container ]]; then options+=(-a); fi
+        remaining=$(docker "$kind" ls "${options[@]}")
+        test -z "$remaining"
+      done
+      echo "Project containers, networks and volumes removed" > .reports/integration/cleanup.log

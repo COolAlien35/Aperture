@@ -2,13 +2,14 @@
 
 **Draft for review, 18 December 2026.** Mumbai (`ap-south-1`) matches the
 mock tests. No target, budget, expiry, change window or teardown owner has
-been approved. No AWS plan was generated. The [nine scan findings and GitHub
-controls](STAGING.md#p14021-infrastructure-and-release-review) block deployment.
+been approved. No AWS plan was generated. The [infrastructure and release review](STAGING.md#p14021-infrastructure-and-release-review) records the controls requiring live verification.
 
 ## Cost scenarios
 
 Run `python3 -m scripts.staging_cost` from the repository root. These are
-USD on-demand planning subtotals before credits, tax and discounts. Four hours
+USD on-demand planning subtotals before credits, tax and discounts. The table
+uses the original public-ALB design. Reprice the current private origin,
+interface endpoints, WAF and KMS before using it for an approval. Four hours
 means four billable hours for every service, including setup and teardown.
 Extend the window for provisioning delays. Monthly units are prorated over
 730 hours. Totals use unrounded amounts. Min and max vary only ECS task
@@ -67,8 +68,9 @@ estimate for the selected region and measured traffic. Add CloudFront requests,
 functions and delivery GB, inter-zone and internet transfer, DNS, SNS,
 Container Insights, traces, scaling alarms, log retention and queries,
 ECR storage and scans, DynamoDB storage and backups, object versions, API
-calls, any WAF or key changes, support and taxes. Price external model tokens
-separately using the approved catalog and retry limits. Include retained
+calls, four interface endpoints per availability zone, WAF, three KMS keys
+and their requests, support and taxes.
+Price external model tokens separately using the approved catalog and retry limits. Include retained
 storage beyond the window. Attach both scenarios, the calculator export,
 owner, expiry in UTC, a spend ceiling and a cutoff time allowing teardown.
 Confirm budget and forecast notifications reach the owner, check quotas and
@@ -87,9 +89,9 @@ authorize deletion.
 
 | Scope | Allowed changes after approval |
 |---|---|
-| Network | One VPC, six subnets, route tables and associations, internet gateway, two NAT gateways and EIPs, S3 and DynamoDB gateway endpoints, seven service groups and reviewed rules |
-| Edge | One ALB, HTTPS listener, host rule, target group, dedicated DNS alias, private versioned dashboard bucket, CloudFront distribution, access control and path function |
-| Data | One protected ledger and team index, two-node Valkey group with ACL users, two-broker MSK cluster and configuration, usage and DLQ topics via a private operator |
+| Network | One VPC, six subnets, route tables and associations, internet gateway, two NAT gateways and EIPs, two gateway endpoints, four interface endpoints across both zones, eight security groups and reviewed rules |
+| Edge | One internal ALB, HTTPS listener, host rule, target group, dedicated origin DNS alias, private versioned dashboard bucket and key, CloudFront distribution and VPC origin, access control, path function and WAF in us-east-1 |
+| Data | One protected ledger and team index, two-node Valkey group with ACL users, two-broker MSK cluster, configuration and dedicated key, usage and DLQ topics via a private operator |
 | Runtime | One immutable ECR repo, ECS cluster, four task families and services, scaling for gateway and consumer, scoped execution and task roles and policies, four empty secret containers, log groups and alarms |
 
 Keep the existing hosted zone, certificate, alert topic, identity provider,
@@ -149,3 +151,70 @@ Do not create shared dependencies implicitly.
   inventories and global CloudFront, then recheck billing after usage posts.
   Keep state history and approved evidence. Never claim zero cost from an
   empty staging state alone.
+
+## Private operator commands
+
+Run from the repository root at the approved, clean protected main commit.
+Use the initialized staging backend and one private directory outside the
+checkout on the operator volume. Keep that directory at mode `0700` and use
+it for apply and rollback so they share the same local lock. Freeze GitHub
+staging mutations while the operator owns the maintenance window. The
+Terraform S3 lock protects state writes and Terraform rejects a stale saved
+plan even if a competing writer finishes before apply.
+
+1. Prepare target inputs privately. Run
+   `terraform -chdir=infra/terraform plan -input=false -lock-timeout=0s -var-file="$TARGET_VARS" -out="$PLAN_FILE"`.
+   Use an absolute private output path. Review `terraform show` only on the
+   operator machine. Record the current S3 state object version, or
+   `absent` before the first write. For workload activation run
+   `python3 -m scripts.check_workload_plan "$PLAN_FILE" "$VERIFIED_IMAGE"`.
+2. Put the independently reviewed record in a private JSON file. Include
+   `sha`, `operation` (`bootstrap`, `workloads`, `maintenance` or
+   `cleanup`), `account_id`, `region`, `owner`, `expiry`, `role_name`,
+   `bucket`, `kms_key_id`, `state_version`, `plan_digest`, and
+   `reviewed_at` as UTC epoch seconds. Use `sha256:<hex>` for digests.
+   The `changes` object maps every changed Terraform address to `create`
+   or `update`. Workloads also require `image` with the complete verified
+   ECR digest reference. Configure strict Trivy 0.77.0 and Terraform 1.13.5.
+   Run `python3 -m scripts.staging_operator "$PLAN_FILE" "$REVIEW_FILE" "$APPROVED_REVIEW_DIGEST"`.
+   The operator revalidates the target, plan, state version and published
+   workload image before apply. Output stays in the private apply log.
+3. Create the Kafka topics from the private operator with an approved workload
+   IAM role that can reach the MSK brokers and read the regional STS identity.
+   Set `APERTURE_ENV=staging`, `AWS_DEFAULT_REGION` to the target region,
+   `KAFKA_SECURITY_PROTOCOL=SASL_SSL` and `KAFKA_SASL_MECHANISM=OAUTHBEARER`.
+   Run `python -m scripts.staging_topics "$STAGING_BROKER_ARN"` using the
+   `staging_broker_arn` Terraform output. The script creates missing topics
+   and checks both topics' settings and in-sync replicas.
+4. Build the dashboard at the same reviewed revision with
+   `npm --prefix dashboard ci` and `npm --prefix dashboard run build`.
+   Approve its file manifest before upload. Use the `staging_dashboard`
+   Terraform output to identify the versioned bucket and HTTPS origin. Upload
+   content-addressed assets first and the verified `index.html` last. Retain
+   and checksum earlier assets and index versions for rollback. Create a
+   disposable tenant admin key and verify readiness, JSON, SSE and settlement
+   on the resulting URL using the approved low-cost model.
+5. For rollback, approve a private JSON record with `account`, `region`,
+   `role`, `reason`, `reviewed_at`, `from_tasks` (service names to current
+   revision ARNs), `tasks` (service, predecessor revision ARN and predecessor
+   image tuples), `image`, `dashboard_digest`, `dashboard_bucket`,
+   `dashboard_version`, `distribution` and `smoke_model`. With
+   `APERTURE_STAGING_SMOKE_TOKEN` set privately, run
+   `python -m scripts.staging_rollback "$REVIEW_FILE" "$APPROVED_REVIEW_DIGEST"`.
+   The command validates predecessor task definitions and the dashboard object
+   before modifying either. It confirms ECS stability before restoring the
+   dashboard and runs HTTPS, JSON, SSE and settlement smoke afterward.
+6. When retiring the disposable ledger, use a separately reviewed
+   `maintenance` plan with `retire_ledger=true`. Review and dispose of
+   retained dashboard object versions, ECR images, and inactive ECS revisions
+   under their own retention approvals. With hooks disabled, keys revoked
+   and the environment drained, create a private `terraform plan -destroy`.
+   For `cleanup`, `changes` maps every deleted address to its exact AWS
+   resource ID. The review also requires `cleanup_digest` and
+   `confirmation` in the format
+   `DESTROY <account> <region> aperture-staging <plan_digest>`. Pass
+   `--cleanup-evidence "$EVIDENCE_FILE"` with the independently collected
+   private JSON fields `fault_hooks_disabled`, `demo_keys_revoked`, `drained`,
+   `archive_verified` and `inventory` (exact address-to-ID map). After
+   apply, reconcile AWS resources and retained costs against the private
+   archive, including CloudFront, KMS and asynchronous service deletions.

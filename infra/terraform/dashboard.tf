@@ -5,6 +5,46 @@ resource "aws_s3_bucket" "dashboard" {
   force_destroy = false
 }
 
+resource "aws_kms_key" "dashboard" {
+  description             = "Aperture staging dashboard objects"
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+}
+
+resource "aws_kms_key_policy" "dashboard" {
+  key_id = aws_kms_key.dashboard.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AccountAdministration"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:aws:iam::${var.staging.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+      }, {
+      Sid       = "CloudFrontDecrypt"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "kms:Decrypt"
+      Resource  = "*"
+      Condition = {
+        StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.dashboard.arn }
+      }
+    }]
+  })
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "dashboard" {
+  bucket = aws_s3_bucket.dashboard.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.dashboard.arn
+    }
+  }
+  depends_on = [aws_kms_key_policy.dashboard]
+}
+
 resource "aws_s3_bucket_public_access_block" "dashboard" {
   bucket                  = aws_s3_bucket.dashboard.id
   block_public_acls       = true
@@ -48,6 +88,8 @@ resource "aws_cloudfront_distribution" "dashboard" {
   default_root_object = "index.html"
   is_ipv6_enabled     = true
   price_class         = "PriceClass_100"
+  web_acl_id          = aws_wafv2_web_acl.dashboard.arn
+  depends_on          = [aws_route53_record.gateway]
 
   origin {
     origin_id                = "assets"
@@ -58,11 +100,10 @@ resource "aws_cloudfront_distribution" "dashboard" {
   origin {
     origin_id   = "gateway"
     domain_name = var.staging.hostname
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
+    vpc_origin_config {
+      vpc_origin_id            = aws_cloudfront_vpc_origin.gateway.id
+      origin_read_timeout      = 60
+      origin_keepalive_timeout = 5
     }
   }
 
@@ -114,4 +155,69 @@ resource "aws_s3_bucket_policy" "dashboard" {
     }]
   })
   depends_on = [aws_s3_bucket_public_access_block.dashboard]
+}
+
+resource "aws_wafv2_web_acl" "dashboard" {
+  provider    = aws.edge
+  name        = "aperture-staging"
+  scope       = "CLOUDFRONT"
+  description = "Aperture staging public edge protection"
+
+  default_action {
+    allow {}
+  }
+
+  rule {
+    name     = "PerIPRateLimit"
+    priority = 0
+    action {
+      block {}
+    }
+    statement {
+      rate_based_statement {
+        aggregate_key_type    = "IP"
+        evaluation_window_sec = 300
+        limit                 = 2000
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "ApertureStagingPerIPRateLimit"
+      sampled_requests_enabled   = false
+    }
+  }
+
+  rule {
+    name     = "KnownBadInputs"
+    priority = 1
+    override_action {
+      none {}
+    }
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "ApertureStagingKnownBadInputs"
+      sampled_requests_enabled   = false
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "ApertureStagingEdge"
+    sampled_requests_enabled   = false
+  }
+}
+
+output "staging_dashboard" {
+  description = "Dashboard publication target and public HTTPS hostname."
+  value = {
+    bucket          = aws_s3_bucket.dashboard.bucket
+    distribution_id = aws_cloudfront_distribution.dashboard.id
+    origin          = "https://${aws_cloudfront_distribution.dashboard.domain_name}"
+  }
 }

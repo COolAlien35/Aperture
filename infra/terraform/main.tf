@@ -11,17 +11,26 @@ terraform {
 variable "staging" {
   description = "Reviewed staging target. Never pass credentials or secret values."
   type = object({
-    account_id      = string
-    region          = string
-    zones           = tuple([string, string])
-    vpc_cidr        = string
-    hostname        = string
-    hosted_zone_id  = string
-    certificate_arn = string
-    owner           = string
-    expiry          = string
+    account_id            = string
+    region                = string
+    zones                 = tuple([string, string])
+    vpc_cidr              = string
+    hostname              = string
+    hosted_zone_id        = string
+    certificate_arn       = string
+    owner                 = string
+    expiry                = string
+    provider_egress_cidrs = optional(set(string), [])
   })
   nullable = false
+
+  validation {
+    condition = alltrue([
+      for cidr in var.staging.provider_egress_cidrs :
+      can(cidrnetmask(cidr)) && can(regex("/(2[4-9]|3[0-2])$", cidr))
+    ])
+    error_message = "Provider egress must use reviewed IPv4 CIDRs between /24 and /32."
+  }
 
   validation {
     condition = (
@@ -56,6 +65,20 @@ variable "staging" {
 
 provider "aws" {
   region              = var.staging.region
+  allowed_account_ids = [var.staging.account_id]
+  default_tags {
+    tags = {
+      Project     = "Aperture"
+      Environment = "staging"
+      Owner       = var.staging.owner
+      ExpiryDate  = var.staging.expiry
+    }
+  }
+}
+
+provider "aws" {
+  alias               = "edge"
+  region              = "us-east-1"
   allowed_account_ids = [var.staging.account_id]
   default_tags {
     tags = {
